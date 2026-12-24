@@ -22,6 +22,17 @@ export interface Article {
   score: number;
 }
 
+export const TOPICS = ['markets', 'business', 'politics', 'society', 'other'] as const;
+export type Topic = (typeof TOPICS)[number];
+
+/** One event, reported by one or more outlets. articles[0] is the lead. */
+export interface Story {
+  id: string;
+  topic: Topic | null; // null when Gemini did not run
+  articles: Article[];
+  score: number;
+}
+
 export interface SourceStatus {
   id: string;
   name: string;
@@ -33,6 +44,8 @@ export interface SourceStatus {
 export interface FeedSnapshot {
   fetchedAt: string;
   articles: Article[];
+  stories: Story[];
+  grouping: 'gemini' | 'basic';
   sourceStatuses: SourceStatus[];
 }
 
