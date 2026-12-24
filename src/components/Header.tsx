@@ -3,35 +3,26 @@
 import { getCopy } from '@/lib/i18n';
 import type { Lang } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
+import { IconUser } from './Icons';
 
 interface HeaderProps {
   ui: Lang;
-  onChangeUi: (next: Lang) => void;
-  liveCount: number;
-  totalCount: number;
   refreshing: boolean;
-  onOpenHealth: () => void;
+  settingsOpen: boolean;
+  onChangeUi: (next: Lang) => void;
+  onOpenSettings: () => void;
   onBrandClick: () => void;
 }
 
 export function Header({
   ui,
-  onChangeUi,
-  liveCount,
-  totalCount,
   refreshing,
-  onOpenHealth,
+  settingsOpen,
+  onChangeUi,
+  onOpenSettings,
   onBrandClick,
 }: HeaderProps) {
   const t = getCopy(ui);
-  const hasCounts = totalCount > 0;
-  const dotClass = !hasCounts
-    ? 'zb-live-dot'
-    : liveCount === 0
-      ? 'zb-live-dot is-offline'
-      : liveCount < Math.ceil(totalCount * 0.65)
-        ? 'zb-live-dot is-degraded'
-        : 'zb-live-dot';
 
   const handleLang = (next: Lang) => {
     if (next === ui) return;
@@ -44,7 +35,7 @@ export function Header({
       <div className="zb-header-inner">
         <button
           type="button"
-          className="zb-brand-btn"
+          className="zb-brand-btn zb-press"
           onClick={() => {
             triggerHaptic('light');
             onBrandClick();
@@ -53,63 +44,60 @@ export function Header({
           <span className="zb-monogram zb-ethiopic" aria-hidden="true">
             ዜ
           </span>
-          <span className="zb-wordmark" lang={ui}>
-            {t.brand.name}
+          <span className="zb-brand-text">
+            <span className="zb-wordmark" lang={ui}>
+              {t.brand.name}
+            </span>
+            <span className="zb-header-tagline" lang={ui}>
+              {t.brand.tagline}
+            </span>
           </span>
         </button>
 
         <div className="zb-header-actions">
-          <div className="zb-touch-wrap">
+          <div className="zb-lang-tabs" role="tablist" aria-label={t.profile.languageTitle}>
             <button
               type="button"
-              className="zb-live-pill"
-              onClick={() => {
-                triggerHaptic('light');
-                onOpenHealth();
-              }}
-              aria-label={t.sourceHealth.title}
+              role="tab"
+              aria-selected={ui === 'en'}
+              className={`zb-lang-tab zb-press${ui === 'en' ? ' is-active' : ''}`}
+              onClick={() => handleLang('en')}
             >
-              <span className={dotClass} aria-hidden="true" />
-              <span className="zb-tabular">
-                {hasCounts
-                  ? `${liveCount}/${totalCount} ${ui === 'am' ? 'ቀጥታ' : 'Live'}`
-                  : ui === 'am'
-                    ? 'በመጫን…'
-                    : 'Sync'}
-              </span>
+              EN
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={ui === 'am'}
+              lang="am"
+              className={`zb-lang-tab zb-ethiopic zb-press${ui === 'am' ? ' is-active' : ''}`}
+              onClick={() => handleLang('am')}
+            >
+              አማርኛ
             </button>
           </div>
 
-          <div className="zb-touch-wrap">
-            <div className="zb-lang-toggle" role="group" aria-label="Interface language">
-              <button
-                type="button"
-                className={`zb-lang-btn${ui === 'en' ? ' is-active' : ''}`}
-                aria-pressed={ui === 'en'}
-                onClick={() => handleLang('en')}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                className={`zb-lang-btn zb-ethiopic${ui === 'am' ? ' is-active' : ''}`}
-                aria-pressed={ui === 'am'}
-                onClick={() => handleLang('am')}
-                lang="am"
-              >
-                አማ
-              </button>
-            </div>
-          </div>
+          <button
+            type="button"
+            className={`zb-avatar-btn zb-press${settingsOpen ? ' is-active' : ''}`}
+            aria-label={t.header.profileAria}
+            aria-pressed={settingsOpen}
+            onClick={() => {
+              triggerHaptic('light');
+              onOpenSettings();
+            }}
+          >
+            <IconUser size={18} />
+          </button>
         </div>
       </div>
 
       <div
-        className={`zb-progress-track${refreshing ? ' is-active' : ''}`}
+        className={`zb-refresh-bar${refreshing ? ' is-active' : ''}`}
         role={refreshing ? 'progressbar' : undefined}
         aria-label={refreshing ? t.header.refreshing : undefined}
       >
-        {refreshing && <span className="zb-progress-bar" />}
+        <div className="zb-refresh-bar-fill" />
       </div>
     </header>
   );

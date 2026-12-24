@@ -62,16 +62,16 @@ export function SimulatedCheckoutSheet({
 
         <div className="zb-sheet-header">
           <div>
-            <h2 id="zb-checkout-title" className="zb-sheet-title" lang={ui}>
-              {t.pro.checkoutTitle}
+            <h2 id="zb-checkout-title" className="zb-section-title" lang={ui}>
+              {t.checkout.title}
             </h2>
-            <p className="zb-sheet-subtitle" lang={ui}>
-              {t.pro.checkoutSubtitle}
+            <p className="zb-section-sub" lang={ui}>
+              {t.checkout.subtitle}
             </p>
           </div>
           <button
             type="button"
-            className="zb-icon-btn"
+            className="zb-icon-action"
             aria-label={t.common.close}
             onClick={onClose}
           >
@@ -80,112 +80,89 @@ export function SimulatedCheckoutSheet({
         </div>
 
         <div className="zb-sheet-body">
-          <div className="zb-amber-banner" role="note" style={{ marginTop: 0 }}>
-            <div className="zb-amber-banner-body">
-              <IconShieldCheck size={16} style={{ marginTop: 1, flexShrink: 0 }} />
-              <span lang={ui}>
-                {ui === 'am'
-                  ? 'ማሳያ ብቻ — ዛሬ 0 ብር ይከፈላል። ምንም እውነተኛ ክፍያ አይካሄድም።'
-                  : 'Sandbox preview — 0 ETB charged today. No payment leaves your wallet.'}
-              </span>
+          <div className="zb-notice is-warning" role="note">
+            <div className="zb-notice-lead">
+              <IconShieldCheck size={16} style={{ marginTop: 2, flexShrink: 0 }} />
+              <span lang={ui}>{t.checkout.sandboxBanner}</span>
             </div>
           </div>
 
-          <div className="zb-provider-grid" role="group" aria-label="Payment provider">
+          <div className="zb-provider-grid" role="group" aria-label={t.checkout.providerLabel}>
             <button
               type="button"
-              className="zb-provider-btn"
+              className="zb-provider-btn zb-press"
               aria-pressed={provider === 'telebirr'}
               onClick={() => {
                 triggerHaptic('select');
                 setProvider('telebirr');
               }}
             >
-              <span>{t.pro.providerTelebirr}</span>
+              {t.checkout.providerTelebirr}
             </button>
             <button
               type="button"
-              className="zb-provider-btn"
+              className="zb-provider-btn zb-press"
               aria-pressed={provider === 'chapa'}
               onClick={() => {
                 triggerHaptic('select');
                 setProvider('chapa');
               }}
             >
-              <span>{t.pro.providerChapa}</span>
+              {t.checkout.providerChapa}
             </button>
           </div>
 
-          <div className="zb-summary-box">
-            <div className="zb-summary-row">
-              <span style={{ color: 'var(--zb-muted)' }}>
-                {ui === 'am' ? 'እቅድ' : 'Plan'}
-              </span>
-              <strong>{ui === 'am' ? 'ፕሮ ማጠቃለያ (Pro Briefing)' : 'Pro Briefing'}</strong>
+          <div className="zb-panel-card" style={{ backgroundColor: 'var(--zb-surface)', padding: 12, gap: 8 }}>
+            <div className="zb-section-head" style={{ fontSize: 13 }}>
+              <span style={{ color: 'var(--zb-on-surface-variant)' }}>{t.checkout.planLabel}</span>
+              <strong>{t.checkout.planName}</strong>
             </div>
-            <div className="zb-summary-row">
-              <span style={{ color: 'var(--zb-muted)' }}>
-                {ui === 'am' ? 'የታቀደ ዋጋ' : 'Planned rate'}
-              </span>
-              <span>200 ETB / {ui === 'am' ? 'ወር' : 'mo'}</span>
+            <div className="zb-section-head" style={{ fontSize: 13 }}>
+              <span style={{ color: 'var(--zb-on-surface-variant)' }}>{t.checkout.plannedRateLabel}</span>
+              <span className="zb-tabular">{t.checkout.plannedRateValue}</span>
             </div>
-            <div className="zb-summary-row">
-              <span style={{ color: 'var(--zb-muted)' }}>
-                {ui === 'am' ? 'የክፍያ መንገድ' : 'Provider'}
+            <div className="zb-section-head" style={{ fontSize: 13 }}>
+              <span style={{ color: 'var(--zb-on-surface-variant)' }}>{t.checkout.providerLabel}</span>
+              <span>
+                {provider === 'chapa' ? t.checkout.providerChapa : t.checkout.providerTelebirr}
               </span>
-              <span>{provider === 'chapa' ? t.pro.providerChapa : t.pro.providerTelebirr}</span>
             </div>
             <div
-              className="zb-summary-row"
+              className="zb-section-head"
               style={{
                 paddingTop: 8,
-                marginTop: 2,
-                borderTop: '1px solid var(--zb-divider)',
+                borderTop: '1px solid var(--zb-outline)',
+                fontSize: 13.5,
               }}
             >
-              <strong>{ui === 'am' ? 'ዛሬ የሚከፈል' : '0 ETB charged today'}</strong>
-              <strong style={{ color: 'var(--zb-brand)' }}>0 ETB</strong>
+              <strong>{t.checkout.dueTodayLabel}</strong>
+              <strong style={{ color: 'var(--zb-primary)' }}>{t.checkout.dueTodayValue}</strong>
             </div>
           </div>
 
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--zb-muted)' }} lang={ui}>
-              {provider === 'chapa'
-                ? ui === 'am'
-                  ? 'ኢሜይል ወይም ስልክ (አማራጭ ሙከራ)'
-                  : 'Phone or email (optional mock input)'
-                : ui === 'am'
-                  ? 'ስልክ ቁጥር (አማራጭ ሙከራ)'
-                  : 'Telebirr phone (optional mock input)'}
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--zb-on-surface-variant)' }} lang={ui}>
+              {provider === 'chapa' ? t.checkout.chapaLabel : t.checkout.phoneLabel}
             </span>
             <input
               type="text"
               className="zb-input"
-              style={{ height: 46, padding: '0 12px' }}
               value={mockPhone}
               onChange={(e) => setMockPhone(e.target.value)}
-              placeholder={t.pro.phonePlaceholder}
+              placeholder={t.checkout.phonePlaceholder}
               autoComplete="off"
             />
           </label>
 
-          <p
-            style={{
-              margin: 0,
-              fontSize: 11.5,
-              lineHeight: 1.48,
-              color: 'var(--zb-muted)',
-            }}
-            lang={ui}
-          >
-            {t.pro.simulationDisclaimer}
+          <p className="zb-section-sub" style={{ lineHeight: 1.5 }} lang={ui}>
+            {t.checkout.disclaimer}
           </p>
         </div>
 
         <div className="zb-sheet-footer">
           <button
             type="button"
-            className="zb-btn-primary"
+            className="zb-btn-primary zb-press"
             style={{ flex: '1 1 auto' }}
             onClick={() => {
               triggerHaptic('success');
@@ -193,12 +170,10 @@ export function SimulatedCheckoutSheet({
             }}
           >
             <IconCheckCircle size={16} />
-            <span lang={ui}>
-              {ui === 'am' ? 'ማሳያውን አረጋግጥ (0 ብር)' : 'Confirm Simulation'}
-            </span>
+            <span lang={ui}>{t.checkout.confirm}</span>
           </button>
-          <button type="button" className="zb-btn-secondary" onClick={onClose}>
-            {t.pro.cancelBtn}
+          <button type="button" className="zb-btn-secondary zb-press" onClick={onClose}>
+            {t.checkout.cancel}
           </button>
         </div>
       </div>

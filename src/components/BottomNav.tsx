@@ -1,25 +1,27 @@
 'use client';
 
+import { getCopy } from '@/lib/i18n';
 import type { Lang } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
-import { IconCrown, IconNewspaper, IconSparkles } from './Icons';
+import {
+  IconBookmark,
+  IconCompass,
+  IconMessageSquare,
+  IconNewspaper,
+} from './Icons';
 
-export type AppTab = 'briefing' | 'ask' | 'pro';
+export type AppTab = 'home' | 'discover' | 'ask' | 'saved';
 
 interface BottomNavProps {
   ui: Lang;
   activeTab: AppTab;
-  proActive: boolean;
   onSelectTab: (tab: AppTab) => void;
 }
 
-export function BottomNav({ ui, activeTab, proActive, onSelectTab }: BottomNavProps) {
-  const labels: Record<AppTab, string> =
-    ui === 'am'
-      ? { briefing: 'ዜናዎች', ask: 'ጠይቅ', pro: 'ፕሮ' }
-      : { briefing: 'Briefing', ask: 'Ask News', pro: 'Pro' };
+export function BottomNav({ ui, activeTab, onSelectTab }: BottomNavProps) {
+  const t = getCopy(ui);
 
-  const handleSelect = (tab: AppTab) => {
+  const select = (tab: AppTab) => {
     if (tab === activeTab) return;
     triggerHaptic('select');
     onSelectTab(tab);
@@ -29,33 +31,42 @@ export function BottomNav({ ui, activeTab, proActive, onSelectTab }: BottomNavPr
     <nav className="zb-bottom-nav" aria-label="Primary navigation">
       <button
         type="button"
-        className={`zb-nav-btn${activeTab === 'briefing' ? ' is-active' : ''}`}
-        aria-current={activeTab === 'briefing' ? 'page' : undefined}
-        onClick={() => handleSelect('briefing')}
+        className={`zb-nav-btn zb-press${activeTab === 'home' ? ' is-active' : ''}`}
+        aria-current={activeTab === 'home' ? 'page' : undefined}
+        onClick={() => select('home')}
       >
-        <IconNewspaper size={20} />
-        <span lang={ui}>{labels.briefing}</span>
+        <IconNewspaper size={20} filled={activeTab === 'home'} />
+        <span lang={ui}>{t.nav.home}</span>
       </button>
 
       <button
         type="button"
-        className={`zb-nav-btn${activeTab === 'ask' ? ' is-active' : ''}`}
+        className={`zb-nav-btn zb-press${activeTab === 'discover' ? ' is-active' : ''}`}
+        aria-current={activeTab === 'discover' ? 'page' : undefined}
+        onClick={() => select('discover')}
+      >
+        <IconCompass size={20} filled={activeTab === 'discover'} />
+        <span lang={ui}>{t.nav.discover}</span>
+      </button>
+
+      <button
+        type="button"
+        className={`zb-nav-btn zb-press${activeTab === 'ask' ? ' is-active' : ''}`}
         aria-current={activeTab === 'ask' ? 'page' : undefined}
-        onClick={() => handleSelect('ask')}
+        onClick={() => select('ask')}
       >
-        <IconSparkles size={20} />
-        <span lang={ui}>{labels.ask}</span>
+        <IconMessageSquare size={20} filled={activeTab === 'ask'} />
+        <span lang={ui}>{t.nav.ask}</span>
       </button>
 
       <button
         type="button"
-        className={`zb-nav-btn${activeTab === 'pro' ? ' is-active' : ''}`}
-        aria-current={activeTab === 'pro' ? 'page' : undefined}
-        onClick={() => handleSelect('pro')}
+        className={`zb-nav-btn zb-press${activeTab === 'saved' ? ' is-active' : ''}`}
+        aria-current={activeTab === 'saved' ? 'page' : undefined}
+        onClick={() => select('saved')}
       >
-        <IconCrown size={20} />
-        {proActive && <span className="zb-nav-dot" aria-hidden="true" />}
-        <span lang={ui}>{labels.pro}</span>
+        <IconBookmark size={20} filled={activeTab === 'saved'} />
+        <span lang={ui}>{t.nav.saved}</span>
       </button>
     </nav>
   );

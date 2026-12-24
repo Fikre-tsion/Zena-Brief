@@ -20,46 +20,11 @@ function baseProps(size: number, className?: string, props?: SVGProps<SVGSVGElem
   };
 }
 
-export function IconClock({ size = 16, className, ...props }: IconProps) {
+export function IconArrowLeft({ size = 18, className, ...props }: IconProps) {
   return (
     <svg {...baseProps(size, className, props)}>
-      <circle cx="12" cy="12" r="9" />
-      <polyline points="12 7 12 12 15.5 14" />
-    </svg>
-  );
-}
-
-export function IconWifiOff({ size = 18, className, ...props }: IconProps) {
-  return (
-    <svg {...baseProps(size, className, props)}>
-      <line x1="2" y1="2" x2="22" y2="22" />
-      <path d="M8.5 16.5a5 5 0 0 1 7 0" />
-      <path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
-      <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
-      <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
-      <path d="M5 13a10 10 0 0 1 5.24-2.76" />
-      <line x1="12" y1="20" x2="12.01" y2="20" />
-    </svg>
-  );
-}
-
-export function IconScale({ size = 16, className, ...props }: IconProps) {
-  return (
-    <svg {...baseProps(size, className, props)}>
-      <path d="M12 3v18" />
-      <path d="M5 7h14" />
-      <path d="m5 7-3 7a3.5 3.5 0 0 0 6 0L5 7Z" />
-      <path d="m19 7-3 7a3.5 3.5 0 0 0 6 0l-3-7Z" />
-      <path d="M8 21h8" />
-    </svg>
-  );
-}
-
-export function IconCopy({ size = 15, className, ...props }: IconProps) {
-  return (
-    <svg {...baseProps(size, className, props)}>
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+      <line x1="19" y1="12" x2="5" y2="12" />
+      <polyline points="11 18 5 12 11 6" />
     </svg>
   );
 }
@@ -69,6 +34,31 @@ export function IconArrowRight({ size = 16, className, ...props }: IconProps) {
     <svg {...baseProps(size, className, props)}>
       <line x1="5" y1="12" x2="19" y2="12" />
       <polyline points="13 6 19 12 13 18" />
+    </svg>
+  );
+}
+
+export function IconArrowUp({ size = 18, className, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size, className, props)}>
+      <line x1="12" y1="19" x2="12" y2="5" />
+      <polyline points="6 11 12 5 18 11" />
+    </svg>
+  );
+}
+
+export function IconBookmark({ size = 19, filled = false, className, ...props }: IconProps & { filled?: boolean }) {
+  return (
+    <svg {...baseProps(size, className, props)} fill={filled ? 'currentColor' : 'none'}>
+      <path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17l-6-3.8L6 21V4Z" />
+    </svg>
+  );
+}
+
+export function IconCheck({ size = 15, className, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size, className, props)}>
+      <polyline points="20 6 9 17 4 12" />
     </svg>
   );
 }
@@ -90,38 +80,29 @@ export function IconChevronRight({ size = 16, className, ...props }: IconProps) 
   );
 }
 
-export function IconBookmark({ size = 17, filled = false, className, ...props }: IconProps & { filled?: boolean }) {
+export function IconClock({ size = 15, className, ...props }: IconProps) {
   return (
-    <svg
-      {...baseProps(size, className, props)}
-      fill={filled ? 'currentColor' : 'none'}
-    >
-      <path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17l-6-3.8L6 21V4Z" />
+    <svg {...baseProps(size, className, props)}>
+      <circle cx="12" cy="12" r="9" />
+      <polyline points="12 7 12 12 15.5 14" />
     </svg>
   );
 }
 
-export function IconCheck({ size = 15, className, ...props }: IconProps) {
+export function IconCompass({ size = 20, filled = false, className, ...props }: IconProps & { filled?: boolean }) {
   return (
     <svg {...baseProps(size, className, props)}>
-      <polyline points="20 6 9 17 4 12" />
+      <circle cx="12" cy="12" r="9" fill={filled ? 'currentColor' : 'none'} fillOpacity={filled ? 0.14 : 0} />
+      <polygon points="15.8 8.2 13.8 13.8 8.2 15.8 10.2 10.2 15.8 8.2" fill={filled ? 'currentColor' : 'none'} />
     </svg>
   );
 }
 
-export function IconChevronDown({ size = 16, className, ...props }: IconProps) {
+export function IconCopy({ size = 15, className, ...props }: IconProps) {
   return (
     <svg {...baseProps(size, className, props)}>
-      <polyline points="6 9 12 15 18 9" />
-    </svg>
-  );
-}
-
-export function IconCrown({ size = 19, className, ...props }: IconProps) {
-  return (
-    <svg {...baseProps(size, className, props)}>
-      <path d="m3 8 4 3 5-6 5 6 4-3-2 10H5L3 8Z" />
-      <path d="M5 20h14" />
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
     </svg>
   );
 }
@@ -136,7 +117,28 @@ export function IconExternalLink({ size = 14, className, ...props }: IconProps) 
   );
 }
 
-export function IconLayers({ size = 16, className, ...props }: IconProps) {
+export function IconFileText({ size = 16, className, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size, className, props)}>
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
+      <polyline points="14 3 14 8 19 8" />
+      <line x1="9" y1="13" x2="15" y2="13" />
+      <line x1="9" y1="17" x2="13" y2="17" />
+    </svg>
+  );
+}
+
+export function IconInfo({ size = 16, className, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size, className, props)}>
+      <circle cx="12" cy="12" r="9" />
+      <line x1="12" y1="16" x2="12" y2="12" />
+      <line x1="12" y1="8" x2="12.01" y2="8" />
+    </svg>
+  );
+}
+
+export function IconLayers({ size = 15, className, ...props }: IconProps) {
   return (
     <svg {...baseProps(size, className, props)}>
       <polygon points="12 3 3 8 12 13 21 8 12 3" />
@@ -146,10 +148,28 @@ export function IconLayers({ size = 16, className, ...props }: IconProps) {
   );
 }
 
-export function IconNewspaper({ size = 19, className, ...props }: IconProps) {
+export function IconMessageSquare({ size = 20, filled = false, className, ...props }: IconProps & { filled?: boolean }) {
   return (
     <svg {...baseProps(size, className, props)}>
-      <path d="M4 5h13a1 1 0 0 1 1 1v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1Z" />
+      <path
+        d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-4 4V6a2 2 0 0 1 2-2Z"
+        fill={filled ? 'currentColor' : 'none'}
+        fillOpacity={filled ? 0.14 : 0}
+      />
+      <line x1="8" y1="9" x2="16" y2="9" />
+      <line x1="8" y1="13" x2="13" y2="13" />
+    </svg>
+  );
+}
+
+export function IconNewspaper({ size = 20, filled = false, className, ...props }: IconProps & { filled?: boolean }) {
+  return (
+    <svg {...baseProps(size, className, props)}>
+      <path
+        d="M4 5h13a1 1 0 0 1 1 1v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1Z"
+        fill={filled ? 'currentColor' : 'none'}
+        fillOpacity={filled ? 0.14 : 0}
+      />
       <path d="M18 9h2a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2" />
       <line x1="7" y1="9" x2="14" y2="9" />
       <line x1="7" y1="13" x2="14" y2="13" />
@@ -176,15 +196,6 @@ export function IconSearch({ size = 17, className, ...props }: IconProps) {
   );
 }
 
-export function IconSend({ size = 18, className, ...props }: IconProps) {
-  return (
-    <svg {...baseProps(size, className, props)}>
-      <line x1="22" y1="2" x2="11" y2="13" />
-      <polygon points="22 2 15 22 11 13 2 9 22 2" />
-    </svg>
-  );
-}
-
 export function IconShare({ size = 17, className, ...props }: IconProps) {
   return (
     <svg {...baseProps(size, className, props)}>
@@ -206,11 +217,25 @@ export function IconShieldCheck({ size = 13, className, ...props }: IconProps) {
   );
 }
 
-export function IconSparkles({ size = 18, className, ...props }: IconProps) {
+export function IconUser({ size = 18, className, ...props }: IconProps) {
   return (
     <svg {...baseProps(size, className, props)}>
-      <path d="m12 3-1.4 4.2a2 2 0 0 1-1.3 1.3L5 10l4.3 1.5a2 2 0 0 1 1.3 1.3L12 17l1.4-4.2a2 2 0 0 1 1.3-1.3L19 10l-4.3-1.5a2 2 0 0 1-1.3-1.3L12 3Z" />
-      <path d="M19 3v3M20.5 4.5h-3M5 18v2M6 19H4" />
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 19.5a7 7 0 0 1 14 0" />
+    </svg>
+  );
+}
+
+export function IconWifiOff({ size = 19, className, ...props }: IconProps) {
+  return (
+    <svg {...baseProps(size, className, props)}>
+      <line x1="2" y1="2" x2="22" y2="22" />
+      <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+      <path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
+      <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
+      <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
+      <path d="M5 13a10 10 0 0 1 5.24-2.76" />
+      <line x1="12" y1="20" x2="12.01" y2="20" />
     </svg>
   );
 }

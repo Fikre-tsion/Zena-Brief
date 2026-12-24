@@ -6,12 +6,12 @@ import { triggerHaptic } from '@/lib/telegram';
 import {
   IconArrowRight,
   IconBookmark,
+  IconCompass,
   IconSearch,
-  IconSparkles,
   IconWifiOff,
 } from './Icons';
 
-export type EmptyKind = 'search' | 'filter' | 'saved' | 'error';
+export type EmptyKind = 'search' | 'filter' | 'forYou' | 'saved' | 'error';
 
 interface EmptyStateProps {
   kind: EmptyKind;
@@ -20,7 +20,8 @@ interface EmptyStateProps {
   onRetry?: () => void;
   onResetFilters?: () => void;
   onAskQuery?: (q: string) => void;
-  onBrowseTop5?: () => void;
+  onOpenDiscover?: () => void;
+  onBrowseAll?: () => void;
 }
 
 export function EmptyState({
@@ -30,52 +31,59 @@ export function EmptyState({
   onRetry,
   onResetFilters,
   onAskQuery,
-  onBrowseTop5,
+  onOpenDiscover,
+  onBrowseAll,
 }: EmptyStateProps) {
   const t = getCopy(ui);
 
   const icon =
     kind === 'error' ? (
-      <IconWifiOff size={20} />
+      <IconWifiOff size={22} />
     ) : kind === 'saved' ? (
-      <IconBookmark size={20} />
+      <IconBookmark size={22} />
+    ) : kind === 'forYou' ? (
+      <IconCompass size={22} />
     ) : (
-      <IconSearch size={20} />
+      <IconSearch size={22} />
     );
 
   const title =
     kind === 'error'
       ? t.empty.errorTitle
       : kind === 'saved'
-        ? t.empty.savedTitle
-        : kind === 'search'
-          ? t.empty.searchTitle
-          : t.empty.filterTitle;
+        ? t.saved.emptyTitle
+        : kind === 'forYou'
+          ? t.empty.forYouTitle
+          : kind === 'search'
+            ? t.empty.searchTitle
+            : t.empty.filterTitle;
 
   const body =
     kind === 'error'
       ? t.empty.errorBody
       : kind === 'saved'
-        ? t.empty.savedBody
-        : kind === 'search'
-          ? t.empty.searchBody(query)
-          : t.empty.filterBody;
+        ? t.saved.emptyBody
+        : kind === 'forYou'
+          ? t.empty.forYouBody
+          : kind === 'search'
+            ? t.empty.searchBody(query)
+            : t.empty.filterBody;
 
   return (
     <div className="zb-empty" role={kind === 'error' ? 'alert' : 'status'}>
       <span className="zb-empty-icon">{icon}</span>
-      <h2 className="zb-empty-title" lang={ui}>
+      <h2 className="zb-section-title" lang={ui}>
         {title}
       </h2>
-      <p className="zb-empty-body" lang={ui}>
+      <p className="zb-section-sub" style={{ maxWidth: 320, lineHeight: 1.5 }} lang={ui}>
         {body}
       </p>
 
-      <div className="zb-empty-actions">
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 4 }}>
         {kind === 'error' && onRetry && (
           <button
             type="button"
-            className="zb-btn-primary"
+            className="zb-btn-primary zb-press"
             onClick={() => {
               triggerHaptic('light');
               onRetry();
@@ -88,13 +96,12 @@ export function EmptyState({
         {kind === 'search' && query.trim() && onAskQuery && (
           <button
             type="button"
-            className="zb-btn-primary"
+            className="zb-btn-primary zb-press"
             onClick={() => {
               triggerHaptic('light');
               onAskQuery(query.trim());
             }}
           >
-            <IconSparkles size={15} />
             <span lang={ui}>{t.empty.askAbout(query.trim())}</span>
             <IconArrowRight size={15} />
           </button>
@@ -103,7 +110,7 @@ export function EmptyState({
         {(kind === 'search' || kind === 'filter') && onResetFilters && (
           <button
             type="button"
-            className="zb-btn-secondary"
+            className="zb-btn-secondary zb-press"
             onClick={() => {
               triggerHaptic('light');
               onResetFilters();
@@ -113,16 +120,29 @@ export function EmptyState({
           </button>
         )}
 
-        {kind === 'saved' && onBrowseTop5 && (
+        {kind === 'forYou' && onOpenDiscover && (
           <button
             type="button"
-            className="zb-btn-primary"
+            className="zb-btn-primary zb-press"
             onClick={() => {
               triggerHaptic('light');
-              onBrowseTop5();
+              onOpenDiscover();
             }}
           >
-            {t.empty.browseTop5}
+            {t.empty.forYouCta}
+          </button>
+        )}
+
+        {kind === 'saved' && onBrowseAll && (
+          <button
+            type="button"
+            className="zb-btn-primary zb-press"
+            onClick={() => {
+              triggerHaptic('light');
+              onBrowseAll();
+            }}
+          >
+            {t.saved.browseHome}
           </button>
         )}
       </div>

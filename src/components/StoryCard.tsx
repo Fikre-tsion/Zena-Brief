@@ -1,57 +1,50 @@
 'use client';
 
-import { useState } from 'react';
-import { detectScriptLang, relativeTime } from '@/lib/format';
+import { detectScriptLang, getOutletColor, getOutletInitials, relativeTime } from '@/lib/format';
 import { getCopy } from '@/lib/i18n';
-import type { Lang, Regulator, Story } from '@/lib/sources';
-import { getConfidenceMeta } from '@/lib/story-helpers';
-import { openExternal, shareStory, triggerHaptic } from '@/lib/telegram';
-import {
-  IconBookmark,
-  IconChevronDown,
-  IconClock,
-  IconExternalLink,
-  IconLayers,
-  IconShare,
-  IconShieldCheck,
-  IconSparkles,
-} from './Icons';
-import { ProofDrawer } from './ProofDrawer';
+import type { Lang, Story } from '@/lib/sources';
+import { getUniqueSources } from '@/lib/story-helpers';
+import { triggerHaptic } from '@/lib/telegram';
+import { IconBookmark, IconLayers, IconShieldCheck } from './Icons';
 import { SourceAvatarStack } from './SourceAvatarStack';
 
 interface StoryCardProps {
   story: Story;
-  rank: number;
   ui: Lang;
-  variant: 'hero' | 'regular';
+  isLead?: boolean;
+  selected?: boolean;
   saved: boolean;
-  followedRegulators?: readonly Regulator[];
+  onSelect: (story: Story) => void;
   onToggleSave: (storyId: string) => void;
-  onAskAbout: (prompt: string) => void;
 }
 
 export function StoryCard({
   story,
-  rank,
   ui,
-  variant,
+  isLead = false,
+  selected = false,
   saved,
-  followedRegulators = [],
+  onSelect,
   onToggleSave,
-  onAskAbout,
 }: StoryCardProps) {
-  const [proofOpen, setProofOpen] = useState(false);
   const t = getCopy(ui);
   const lead = story.articles[0];
   if (!lead) return null;
 
-  const isOfficial = story.articles.some((a) => a.isOfficial) || (story.regulators?.length ?? 0) > 0;
-  const conf = getConfidenceMeta(story, ui);
-  const rankLabel = String(rank).padStart(2, '0');
+  const uniqueSources = getUniqueSources(story.articles);
+  const outletCount = uniqueSources.length;
+  const hasEn = story.articles.some((a) => a.lang === 'en');
+  const hasAm = story.articles.some((a) => a.lang === 'am');
   const titleLang = detectScriptLang(lead.title);
-  const drawerId = `proof-${story.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
 
-  // Honest summarySource resolution — never label cached or excerpt text as fresh AI Brief.
+  // Single authoritative official badge — never emit duplicate "Official" tags.
+  const firstRegulator = story.regulators?.[0] ?? lead.regulator;
+  const hasOfficial = story.articles.some((a) => a.isOfficial) || Boolean(firstRegulator);
+  const officialLabel = firstRegulator
+    ? `${firstRegulator} ${t.story.officialBadge}`
+    : lead.badge || t.story.officialBadge;
+
+  // Honest summarySource resolution — never claim AI summary for cached or excerpt text.
   const preferredSummary =
     story.summary?.[ui]?.trim() ||
     story.summary?.en?.trim() ||
@@ -65,184 +58,140 @@ export function StoryCard({
         ? 'gemini'
         : 'excerpt'
     : 'excerpt';
-  const briefText = hasSummary ? preferredSummary : lead.snippet.trim();
+  const briefText = hasSummary ? preferredSummary : isLead ? lead.snippet.trim() : '';
   const briefLang = briefText ? detectScriptLang(briefText) : ui;
   const briefKicker =
     briefKind === 'gemini'
-      ? ui === 'am'
-        ? 'የAI ማጠቃለያ'
-        : 'AI Brief'
+      ? t.story.summaryAi
       : briefKind === 'carried'
-        ? ui === 'am'
-          ? 'የተቀመጠ AI ማጠቃለያ'
-          : 'Cached AI Brief'
-        : ui === 'am'
-          ? 'ቅንጫቢ'
-          : 'Excerpt';
+        ? t.story.summaryCarried
+        : t.story.summaryExcerpt;
 
-  const scoreLabel = Number.isInteger(story.score)
-    ? String(story.score)
-    : story.score.toFixed(1);
-
-  const regulators = story.regulators ?? (lead.regulator ? [lead.regulator] : []);
-  const followedSet = new Set(followedRegulators);
-  const showReadMoreLabel = t.story.openArticle;
-  const askLabel = ui === 'am' ? 'AI ጠይቅ' : 'Ask AI';
-
-  const handleAsk = () => {
-    triggerHaptic('light');
-    const prompt =
-      ui === 'am'
-        ? `ስለዚህ ዜና አጠቃላይ መረጃ ስጠኝ፡ ${lead.title.slice(0, 110)}`
-        : `Summarize the context and key facts on: ${lead.title.slice(0, 120)}`;
-    onAskAbout(prompt);
-  };
+  const related = isLead ? uniqueSources.slice(1, 3) : [];
+  const leadLangBadge =
+    hasEn && hasAm ? (
+      <span className="zb-badge zb-badge-en">EN + አማ</span>
+    ) : hasAm ? (
+      <span className="zb-badge zb-badge-am" lang="am">
+        አማ
+      </span>
+    ) : (
+      <span className="zb-badge zb-badge-en">EN</span>
+    );
 
   return (
-    <article className={`zb-card${variant === 'hero' ? ' is-hero' : ''}`}>
-      {variant === 'hero' && (
-        <div
-          className={`zb-card-accent${isOfficial ? ' is-official' : ''}`}
-          aria-hidden="true"
-        />
-      )}
-
-      <div className="zb-card-meta-top">
-        <div className="zb-card-meta-left">
-          <span className={`zb-rank${isOfficial ? ' is-official' : ''}`}>{rankLabel}</span>
-          <SourceAvatarStack articles={story.articles} />
-          <span
-            className={`zb-conf-label${conf.level === 'high' ? ' is-high' : ''}`}
-            lang={ui}
-          >
-            {conf.label}
-          </span>
+    <article
+      className={`zb-story-card${isLead ? ' is-lead' : ''}${selected ? ' is-selected' : ''}`}
+      onClick={() => {
+        triggerHaptic('light');
+        onSelect(story);
+      }}
+    >
+      <div className="zb-story-top-row">
+        <div className="zb-story-source-row">
+          {outletCount >= 2 ? (
+            <SourceAvatarStack articles={story.articles} max={2} />
+          ) : (
+            <span
+              className={`zb-outlet-mono${lead.isOfficial ? ' is-official' : ''}`}
+              style={{ backgroundColor: getOutletColor(lead.sourceId) }}
+              aria-hidden="true"
+            >
+              {getOutletInitials(lead.sourceId, lead.sourceName)}
+            </span>
+          )}
+          <span className="zb-source-name">{lead.sourceName}</span>
         </div>
 
-        <time className="zb-card-time" dateTime={lead.publishedAt} suppressHydrationWarning>
-          {relativeTime(lead.publishedAt, ui)}
-        </time>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+          {hasOfficial && (
+            <span className="zb-badge zb-badge-official">
+              <IconShieldCheck size={11} />
+              <span>{officialLabel}</span>
+            </span>
+          )}
+          {leadLangBadge}
+        </div>
       </div>
 
-      <div className="zb-badge-row">
-        {variant === 'hero' && (
-          <span className="zb-badge zb-badge-lead" lang={ui}>
-            {t.story.topPick}
-          </span>
-        )}
-        {regulators.map((reg) => (
-          <span
-            key={reg}
-            className={`zb-badge zb-badge-official${followedSet.has(reg) ? ' zb-badge-followed' : ''}`}
-          >
-            <IconShieldCheck size={11} />
-            {reg} {ui === 'am' ? 'ይፋዊ' : 'Official'}
-          </span>
-        ))}
-        {regulators.length === 0 && isOfficial && (
-          <span className="zb-badge zb-badge-official" lang={ui}>
-            <IconShieldCheck size={11} />
-            {lead.badge || t.story.officialBadge}
-          </span>
-        )}
-        {story.topic && (
-          <span className="zb-badge zb-badge-topic" lang={ui}>
-            {t.filters.topics[story.topic]}
-          </span>
-        )}
-      </div>
-
-      <h2 className="zb-headline" lang={titleLang}>
-        {lead.title}
-      </h2>
+      <button
+        type="button"
+        className="zb-story-headline-btn"
+        onClick={(e) => {
+          e.stopPropagation();
+          triggerHaptic('light');
+          onSelect(story);
+        }}
+      >
+        <h2 className="zb-story-headline" lang={titleLang}>
+          {lead.title}
+        </h2>
+      </button>
 
       {briefText && (
-        <div
-          className={`zb-brief-box${briefKind === 'carried' ? ' is-carried' : briefKind === 'excerpt' ? ' is-excerpt' : ''}`}
+        <p
+          className={`zb-summary-note${briefKind !== 'gemini' ? ` is-${briefKind}` : ''}`}
+          lang={briefLang}
         >
-          <span className="zb-brief-kicker" lang={ui}>
-            {briefKind === 'gemini' ? (
-              <IconSparkles size={11} />
-            ) : briefKind === 'carried' ? (
-              <IconClock size={11} />
-            ) : null}
-            <span>{briefKicker}</span>
+          <span className="zb-summary-kicker" lang={ui}>
+            {briefKicker}
           </span>
-          <p className="zb-brief-text" lang={briefLang}>
-            {briefText}
-          </p>
+          {briefText}
+        </p>
+      )}
+
+      {related.length > 0 && (
+        <div className="zb-related-stack">
+          {related.map((item) => (
+            <div key={item.id} className="zb-related-item">
+              <span className="zb-related-meta">
+                {item.sourceName} · {item.lang === 'am' ? 'አማ' : 'EN'}
+              </span>
+              <span className="zb-related-title" lang={detectScriptLang(item.title)}>
+                {item.title}
+              </span>
+            </div>
+          ))}
         </div>
       )}
 
-      <div className="zb-proof-trigger-row">
-        <button
-          type="button"
-          className="zb-proof-trigger"
-          aria-expanded={proofOpen}
-          aria-controls={drawerId}
-          onClick={() => {
-            triggerHaptic('select');
-            setProofOpen((prev) => !prev);
-          }}
-        >
-          <IconLayers size={13} />
-          <span lang={ui}>{t.story.whyRanked}</span>
-          <span className="zb-score-pill zb-tabular">{scoreLabel} pts</span>
-          <IconChevronDown size={14} className={`zb-chevron${proofOpen ? ' is-open' : ''}`} />
-        </button>
-
-        <span className="zb-card-time" lang={ui}>
-          {lead.sourceName}
+      <footer className="zb-story-footer">
+        <span className="zb-story-time" suppressHydrationWarning>
+          {relativeTime(lead.publishedAt, ui)}
+          {outletCount === 1 ? ` · ${t.story.singleSource}` : ''}
         </span>
-      </div>
 
-      <ProofDrawer id={drawerId} open={proofOpen} story={story} ui={ui} />
+        <div className="zb-story-footer-actions">
+          {outletCount >= 2 && (
+            <button
+              type="button"
+              className="zb-coverage-pill zb-press"
+              onClick={(e) => {
+                e.stopPropagation();
+                triggerHaptic('light');
+                onSelect(story);
+              }}
+            >
+              <IconLayers size={14} style={{ color: 'var(--zb-primary)' }} />
+              <span lang={ui}>{t.story.fullCoverage(outletCount)}</span>
+            </button>
+          )}
 
-      <div className="zb-card-actions">
-        <button
-          type="button"
-          className="zb-btn-primary"
-          onClick={() => {
-            triggerHaptic('light');
-            openExternal(lead.url);
-          }}
-        >
-          <span lang={ui}>{showReadMoreLabel}</span>
-          <IconExternalLink size={14} />
-        </button>
-
-        <button type="button" className="zb-btn-secondary" onClick={handleAsk}>
-          <IconSparkles size={14} />
-          <span lang={ui}>{askLabel}</span>
-        </button>
-
-        <button
-          type="button"
-          className="zb-icon-btn"
-          aria-label={t.story.share}
-          title={t.story.share}
-          onClick={() => {
-            triggerHaptic('light');
-            shareStory(lead, briefText);
-          }}
-        >
-          <IconShare size={17} />
-        </button>
-
-        <button
-          type="button"
-          className="zb-icon-btn"
-          aria-pressed={saved}
-          aria-label={saved ? t.story.saved : t.story.save}
-          title={saved ? t.story.saved : t.story.save}
-          onClick={() => {
-            triggerHaptic(saved ? 'light' : 'success');
-            onToggleSave(story.id);
-          }}
-        >
-          <IconBookmark size={17} filled={saved} />
-        </button>
-      </div>
+          <button
+            type="button"
+            className="zb-footer-icon-btn zb-press"
+            aria-pressed={saved}
+            aria-label={saved ? t.story.saved : t.story.save}
+            onClick={(e) => {
+              e.stopPropagation();
+              triggerHaptic(saved ? 'light' : 'success');
+              onToggleSave(story.id);
+            }}
+          >
+            <IconBookmark size={18} filled={saved} />
+          </button>
+        </div>
+      </footer>
     </article>
   );
 }

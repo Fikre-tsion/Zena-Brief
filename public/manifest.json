@@ -1,12 +1,12 @@
 {
   "name": "Zena Brief • ዜና ብሪፍ",
   "short_name": "Zena Brief",
-  "description": "Ethiopian news and market intelligence briefing in English and Amharic.",
+  "description": "Calm bilingual Ethiopian news discovery and full-coverage briefing in English and Amharic.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#faf9f6",
-  "theme_color": "#0b6b53",
+  "background_color": "#F7F8FA",
+  "theme_color": "#167D78",
   "icons": [
     {
       "src": "/icon.svg",

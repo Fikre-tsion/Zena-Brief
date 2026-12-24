@@ -41,10 +41,8 @@ export function SourceHealthSheet({
   const total = feed?.health.total ?? 0;
   const persistenceLabel =
     feed?.persistence === 'upstash'
-      ? 'Upstash Redis'
-      : ui === 'am'
-        ? 'In-memory (ጊዜያዊ)'
-        : 'In-memory';
+      ? t.sourceHealth.storageUpstash
+      : t.sourceHealth.storageMemory;
 
   return (
     <div
@@ -64,16 +62,16 @@ export function SourceHealthSheet({
 
         <div className="zb-sheet-header">
           <div>
-            <h2 id="zb-health-title" className="zb-sheet-title" lang={ui}>
+            <h2 id="zb-health-title" className="zb-section-title" lang={ui}>
               {t.sourceHealth.title}
             </h2>
-            <p className="zb-sheet-subtitle" lang={ui}>
+            <p className="zb-section-sub" lang={ui}>
               {total > 0 ? t.sourceHealth.subtitle(live, total) : t.common.loading}
             </p>
           </div>
           <button
             type="button"
-            className="zb-icon-btn"
+            className="zb-icon-action"
             aria-label={t.sourceHealth.close}
             onClick={onClose}
           >
@@ -84,11 +82,11 @@ export function SourceHealthSheet({
         <div className="zb-sheet-body">
           {feed && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              <span className="zb-provenance-pill is-ai" lang={ui}>
+              <span className="zb-badge zb-badge-topic" lang={ui}>
                 {groupingLabel(feed.grouping, feed.groupingModel, feed.groupingCachedAt, ui)}
               </span>
-              <span className="zb-provenance-pill">{persistenceLabel}</span>
-              <span className="zb-provenance-pill zb-tabular">
+              <span className="zb-badge zb-badge-neutral">{persistenceLabel}</span>
+              <span className="zb-badge zb-badge-neutral zb-mono">
                 <IconClock size={12} />
                 {formatClock(feed.fetchedAt)} EAT
               </span>
@@ -96,11 +94,11 @@ export function SourceHealthSheet({
           )}
 
           {!feed || feed.sourceStatuses.length === 0 ? (
-            <p className="zb-empty-body" style={{ padding: '16px 0' }} lang={ui}>
+            <p className="zb-section-sub" style={{ padding: '16px 0' }} lang={ui}>
               {t.sourceHealth.empty}
             </p>
           ) : (
-            <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 7 }}>
+            <div className="zb-panel-list">
               {feed.sourceStatuses.map((status) => {
                 const stateClass = !status.ok
                   ? 'is-offline'
@@ -114,60 +112,67 @@ export function SourceHealthSheet({
                     : t.sourceHealth.statusLive;
 
                 return (
-                  <li key={status.id} className="zb-source-row">
-                    <div className="zb-source-left">
+                  <div
+                    key={status.id}
+                    className="zb-panel-row"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '10px 12px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                       <span
-                        className={`zb-avatar${status.isOfficial ? ' is-official' : ''}`}
-                        style={{
-                          width: 28,
-                          height: 28,
-                          fontSize: 10,
-                          backgroundColor: getOutletColor(status.id),
-                        }}
+                        className={`zb-outlet-mono is-md${status.isOfficial ? ' is-official' : ''}`}
+                        style={{ backgroundColor: getOutletColor(status.id) }}
                         aria-hidden="true"
                       >
                         {getOutletInitials(status.id, status.name)}
                       </span>
 
                       <div style={{ minWidth: 0 }}>
-                        <div className="zb-source-name">
-                          {status.name}
-                        </div>
-                        <div className="zb-source-sub">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--zb-on-surface)' }}>
+                            {status.name}
+                          </span>
                           {status.isOfficial && (
                             <span className="zb-badge zb-badge-official">
                               <IconShieldCheck size={10} />
-                              {status.badge || t.sourceHealth.officialTag}
+                              {t.sourceHealth.officialTag}
                             </span>
                           )}
+                        </div>
+                        <div className="zb-story-time">
                           {status.ok ? (
-                            <span>{t.sourceHealth.itemsCount(status.count)}</span>
+                            t.sourceHealth.itemsCount(status.count)
                           ) : (
-                            <span style={{ color: 'var(--zb-danger)' }}>
+                            <span style={{ color: 'var(--zb-danger-solid)' }}>
                               {status.error || t.sourceHealth.statusOffline}
                             </span>
                           )}
-                          {typeof status.latencyMs === 'number' && status.latencyMs > 0 && (
-                            <span>· {t.sourceHealth.latencyMs(status.latencyMs)}</span>
-                          )}
+                          {typeof status.latencyMs === 'number' && status.latencyMs > 0
+                            ? ` · ${t.sourceHealth.latencyMs(status.latencyMs)}`
+                            : ''}
                         </div>
                       </div>
                     </div>
 
-                    <span className={`zb-status-pill ${stateClass}`} lang={ui}>
+                    <span className={`zb-pill-status ${stateClass}`} lang={ui}>
                       {stateLabel}
                     </span>
-                  </li>
+                  </div>
                 );
               })}
-            </ul>
+            </div>
           )}
         </div>
 
         <div className="zb-sheet-footer">
           <button
             type="button"
-            className="zb-btn-primary"
+            className="zb-btn-primary zb-press"
             style={{ flex: '1 1 auto' }}
             disabled={refreshing}
             onClick={() => {
@@ -178,7 +183,7 @@ export function SourceHealthSheet({
             <IconRefresh size={16} className={refreshing ? 'zb-spin' : undefined} />
             <span lang={ui}>{refreshing ? t.header.refreshing : t.header.refresh}</span>
           </button>
-          <button type="button" className="zb-btn-secondary" onClick={onClose}>
+          <button type="button" className="zb-btn-secondary zb-press" onClick={onClose}>
             {t.common.close}
           </button>
         </div>

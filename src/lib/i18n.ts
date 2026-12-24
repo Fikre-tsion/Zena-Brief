@@ -13,16 +13,20 @@ export interface Copy {
     langToggle: string;
     refresh: string;
     refreshing: string;
+    profileAria: string;
     sourcesLive: (live: number, total: number) => string;
   };
   masthead: {
+    briefingTitle: string;
     editionTop5: string;
     editionAll: string;
+    editionForYou: string;
     editionSaved: string;
     updatedAt: (time: string) => string;
     staleNotice: string;
+    refreshFailedNotice: string;
     sourcesBtn: string;
-    followAlerts: string;
+    bilingualTag: string;
   };
   sourceHealth: {
     title: string;
@@ -50,6 +54,13 @@ export interface Copy {
       society: string;
       other: string;
     };
+    topicDescs: {
+      markets: string;
+      business: string;
+      politics: string;
+      society: string;
+      other: string;
+    };
     langs: {
       all: string;
       en: string;
@@ -61,30 +72,115 @@ export interface Copy {
     topPick: string;
     officialBadge: string;
     singleSource: string;
-    outletsCount: (count: number) => string;
+    sourcesCount: (count: number) => string;
+    fullCoverage: (count: number) => string;
     moreOutlets: (count: number) => string;
     openArticle: string;
+    readOn: (source: string) => string;
     share: string;
     save: string;
     saved: string;
     whyRanked: string;
-    summaryLabel: string;
     summaryAi: string;
     summaryCarried: string;
+    summaryExcerpt: string;
     regulatorsLabel: string;
     alsoCoveredBy: string;
+    askAboutStory: string;
+    fromFollowed: string;
+  };
+  detail: {
+    headerTitle: string;
+    coverageHeading: string;
+    publishersCount: (count: number) => string;
+    groundedNote: string;
+    filterAll: (count: number) => string;
+    filterEn: (count: number) => string;
+    filterAm: (count: number) => string;
+    rankingHeading: string;
+    emptyPaneTitle: string;
+    emptyPaneBody: string;
+    askHandoff: string;
+    alsoIn: (lang: string) => string;
+  };
+  discover: {
+    title: string;
+    subtitle: string;
+    searchPlaceholder: string;
+    matchesCount: (count: number) => string;
+    topicsTitle: string;
+    topicsSubtitle: string;
+    regulatorsTitle: string;
+    regulatorsSubtitle: string;
+    clustersTitle: string;
+    clustersSubtitle: string;
+    sourcesTitle: string;
+    sourcesSubtitle: (live: number, total: number) => string;
+    follow: string;
+    following: string;
+    compare: string;
+    viewAll: string;
+    noMatches: (query: string) => string;
+    clearSearch: string;
+  };
+  saved: {
+    title: string;
+    subtitle: string;
+    countLabel: (count: number) => string;
+    searchPlaceholder: string;
+    emptyTitle: string;
+    emptyBody: string;
+    browseHome: string;
+    removedToast: string;
+    savedToast: string;
+    undo: string;
+    unsave: string;
+  };
+  profile: {
+    title: string;
+    subtitle: string;
+    readerFallback: string;
+    connectedTg: (username?: string) => string;
+    browserGuest: string;
+    languageTitle: string;
+    languageDesc: string;
+    appearanceTitle: string;
+    appearanceDesc: string;
+    themeSystem: string;
+    themeLight: string;
+    themeDark: string;
+    followedTopicsTitle: string;
+    followedTopicsDesc: string;
+    followedRegulatorsTitle: string;
+    followedRegulatorsDesc: string;
+    sourceHealthTitle: string;
+    sourceHealthAction: string;
+    plansTitle: string;
+    plansSubtitle: string;
+    simulationBanner: string;
+    tierFree: string;
+    tierPro: string;
+    tierEnterprise: string;
+    currentPlan: string;
+    featured: string;
+    teams: string;
+    previewTelebirr: string;
+    previewChapa: string;
+    switchFree: string;
+    activeStatus: (provider: string) => string;
+    enterpriseNote: string;
+    aboutTitle: string;
+    aboutBody: string;
+    privacyTitle: string;
+    privacyBody: string;
+    transparencyFooter: string;
   };
   proof: {
-    title: string;
-    close: string;
     formulaLabel: string;
     outletRow: (count: number) => string;
     officialBonusRow: string;
     recencyRow: string;
     totalRow: string;
-    sourcesCovered: string;
-    shareStory: string;
-    openLead: string;
     confidenceHigh: string;
     confidenceMedium: string;
     confidenceSingle: string;
@@ -94,67 +190,67 @@ export interface Copy {
     searchBody: (query: string) => string;
     filterTitle: string;
     filterBody: string;
-    savedTitle: string;
-    savedBody: string;
+    forYouTitle: string;
+    forYouBody: string;
+    forYouCta: string;
     errorTitle: string;
     errorBody: string;
     retry: string;
     resetFilters: string;
     askAbout: (query: string) => string;
-    browseTop5: string;
+    browseAll: string;
   };
   ask: {
     title: string;
     subtitle: string;
+    groundingNotice: string;
     placeholder: string;
     submit: string;
     thinking: string;
-    quotaLeft: (left: number, limit: number) => string;
+    quotaFree: (left: number, limit: number) => string;
+    quotaPro: string;
     quotaReached: string;
     quotaReachedCta: string;
     examplesTitle: string;
     examples: readonly string[];
     notCoveredTitle: string;
     notCoveredBody: string;
+    browseDiscover: string;
     sourcesTitle: string;
     citationHint: string;
     copyBrief: string;
     copied: string;
     clear: string;
     errorText: string;
+    rateLimitText: string;
     corpusNote: (count: number) => string;
   };
-  pro: {
+  checkout: {
     title: string;
-    badge: string;
     subtitle: string;
-    priceLabel: string;
-    simulationBanner: string;
-    benefitsTitle: string;
-    benefits: ReadonlyArray<{ title: string; desc: string }>;
-    followTitle: string;
-    followDesc: string;
-    activeStatus: (provider: string) => string;
-    activateBtn: string;
-    manageBtn: string;
-    checkoutTitle: string;
-    checkoutSubtitle: string;
+    sandboxBanner: string;
     providerTelebirr: string;
     providerChapa: string;
-    providerNote: string;
+    planLabel: string;
+    planName: string;
+    plannedRateLabel: string;
+    plannedRateValue: string;
+    providerLabel: string;
+    dueTodayLabel: string;
+    dueTodayValue: string;
+    phoneLabel: string;
+    chapaLabel: string;
     phonePlaceholder: string;
-    confirmSimulated: string;
-    cancelBtn: string;
-    resetPreview: string;
-    simulationDisclaimer: string;
+    confirm: string;
+    cancel: string;
+    disclaimer: string;
     activatedToast: string;
   };
   nav: {
-    top5: string;
-    all: string;
-    saved: string;
+    home: string;
+    discover: string;
     ask: string;
-    pro: string;
+    saved: string;
   };
   common: {
     close: string;
@@ -163,7 +259,6 @@ export interface Copy {
     error: string;
     copy: string;
     copied: string;
-    shareViaBot: string;
   };
 }
 
@@ -171,25 +266,29 @@ const EN_COPY: Copy = {
   brand: {
     name: 'Zena Brief',
     otherName: 'ዜና ብሪፍ',
-    tagline: 'Ethiopian news & market desk',
+    tagline: 'Discover beyond the headlines',
   },
   header: {
     searchToggle: 'Search stories',
-    searchPlaceholder: 'Search headlines, NBE, forex…',
+    searchPlaceholder: 'Search headlines, NBE, forex...',
     clearSearch: 'Clear search',
-    langToggle: 'አማ',
-    refresh: 'Refresh feed',
-    refreshing: 'Refreshing…',
+    langToggle: 'አማርኛ',
+    refresh: 'Refresh feeds',
+    refreshing: 'Refreshing...',
+    profileAria: 'Profile and Settings',
     sourcesLive: (live, total) => `${live}/${total} live`,
   },
   masthead: {
-    editionTop5: 'Top 5 Brief',
-    editionAll: 'All Coverage',
-    editionSaved: 'Saved Stories',
-    updatedAt: (time) => `Updated ${time} EAT`,
+    briefingTitle: 'Your briefing',
+    editionTop5: 'Top 5',
+    editionAll: 'All',
+    editionForYou: 'For you',
+    editionSaved: 'Saved',
+    updatedAt: (time) => `Updated ${time}`,
     staleNotice: 'Showing cached snapshot while sources reconnect.',
+    refreshFailedNotice: 'Refresh failed — showing the last cached snapshot.',
     sourcesBtn: 'Sources',
-    followAlerts: 'Alerts',
+    bilingualTag: 'EN & አማ',
   },
   sourceHealth: {
     title: 'Source Health',
@@ -202,20 +301,27 @@ const EN_COPY: Copy = {
     itemsCount: (count) => (count === 1 ? '1 item' : `${count} items`),
     latencyMs: (ms) => `${Math.round(ms)} ms`,
     empty: 'No source diagnostics available yet.',
-    storageUpstash: 'Shared snapshot cache',
-    storageMemory: 'In-memory snapshot',
+    storageUpstash: 'Upstash Redis',
+    storageMemory: 'In-memory cache',
   },
   filters: {
     topicAria: 'Filter by topic',
     langAria: 'Filter by language',
     topics: {
-      all: 'All',
+      all: 'Top stories',
       official: 'Official',
       markets: 'Markets',
       business: 'Business',
       politics: 'Politics',
       society: 'Society',
       other: 'Other',
+    },
+    topicDescs: {
+      markets: 'FX, banking, ESX & capital markets',
+      business: 'Companies, trade, telecom & startups',
+      politics: 'Policy, parliament & public affairs',
+      society: 'Education, infrastructure & civic life',
+      other: 'General national & regional coverage',
     },
     langs: {
       all: 'All langs',
@@ -228,132 +334,208 @@ const EN_COPY: Copy = {
     topPick: 'Lead story',
     officialBadge: 'Official',
     singleSource: 'Single source',
-    outletsCount: (count) => (count === 1 ? '1 outlet' : `${count} outlets`),
+    sourcesCount: (count) => (count === 1 ? '1 source' : `${count} sources`),
+    fullCoverage: (count) => `Full coverage (${count})`,
     moreOutlets: (count) => `+${count}`,
-    openArticle: 'Read source',
+    openArticle: 'Read original',
+    readOn: (source) => `Read on ${source}`,
     share: 'Share',
-    save: 'Save',
+    save: 'Save story',
     saved: 'Saved',
-    whyRanked: 'Why ranked',
-    summaryLabel: 'Brief',
-    summaryAi: 'AI summary',
-    summaryCarried: 'Lead summary',
+    whyRanked: 'Ranking breakdown',
+    summaryAi: 'Zena Summary',
+    summaryCarried: 'Cached AI summary',
+    summaryExcerpt: 'Publisher excerpt',
     regulatorsLabel: 'Regulator',
     alsoCoveredBy: 'Also covered by',
+    askAboutStory: 'Ask Zena',
+    fromFollowed: 'Followed',
+  },
+  detail: {
+    headerTitle: 'Full Coverage',
+    coverageHeading: 'Coverage of this story',
+    publishersCount: (count) => (count === 1 ? '1 publisher' : `${count} publishers`),
+    groundedNote: 'Synthesized strictly from linked original reports.',
+    filterAll: (count) => `All (${count})`,
+    filterEn: (count) => `EN (${count})`,
+    filterAm: (count) => `አማርኛ (${count})`,
+    rankingHeading: 'Why this story ranked here',
+    emptyPaneTitle: 'Select a story to inspect full coverage',
+    emptyPaneBody:
+      'Compare English and Amharic publisher headlines, verify official regulator notices, and inspect transparent ranking math.',
+    askHandoff: 'Ask Zena about this story',
+    alsoIn: (lang) => `Also reported in ${lang}`,
+  },
+  discover: {
+    title: 'Discover',
+    subtitle: 'Topics, regulators & verified public sources',
+    searchPlaceholder: 'Search topics, publishers, or events...',
+    matchesCount: (count) => (count === 1 ? '1 match' : `${count} matches`),
+    topicsTitle: 'Topics & Sectors',
+    topicsSubtitle: 'Follow topics to personalize your briefing',
+    regulatorsTitle: 'Regulators Watchlist',
+    regulatorsSubtitle: 'Official circulars from NBE, ECMA & ESX',
+    clustersTitle: 'Developing Multi-Source Stories',
+    clustersSubtitle: 'Corroborated clusters across outlets',
+    sourcesTitle: 'Verified Sources Directory',
+    sourcesSubtitle: (live, total) => `${live}/${total} live public feeds`,
+    follow: 'Follow',
+    following: 'Following',
+    compare: 'Compare',
+    viewAll: 'Open in feed',
+    noMatches: (query) => `No indexed stories or sources match "${query}".`,
+    clearSearch: 'Clear search',
+  },
+  saved: {
+    title: 'Saved Stories',
+    subtitle: 'Your reading list',
+    countLabel: (count) => (count === 1 ? '1 story' : `${count} stories`),
+    searchPlaceholder: 'Filter saved stories...',
+    emptyTitle: 'No saved stories yet',
+    emptyBody:
+      'Tap the bookmark icon on any story card or coverage page to keep it here across your Telegram devices.',
+    browseHome: 'Browse Home Feed',
+    removedToast: 'Removed from Saved',
+    savedToast: 'Saved to reading list',
+    undo: 'Undo',
+    unsave: 'Remove bookmark',
+  },
+  profile: {
+    title: 'Profile & Settings',
+    subtitle: 'Preferences & transparency',
+    readerFallback: 'Telegram Reader',
+    connectedTg: (username) =>
+      username ? `Connected via Telegram · @${username}` : 'Connected via Telegram',
+    browserGuest: 'Guest browser session · zero login required',
+    languageTitle: 'Reading Language',
+    languageDesc: 'Interface labels and default summary preference',
+    appearanceTitle: 'Appearance',
+    appearanceDesc: 'Sync with Telegram theme or choose light / dark',
+    themeSystem: 'System',
+    themeLight: 'Light',
+    themeDark: 'Dark',
+    followedTopicsTitle: 'Followed Topics',
+    followedTopicsDesc: 'Shown in your "For you" feed filter',
+    followedRegulatorsTitle: 'Followed Regulators',
+    followedRegulatorsDesc: 'Highlighted across feed & coverage views',
+    sourceHealthTitle: 'Live Source Health',
+    sourceHealthAction: 'Inspect all feeds',
+    plansTitle: 'Subscription Tiers',
+    plansSubtitle: 'Transparent roadmap pricing — simulation only',
+    simulationBanner:
+      'Hackathon MVP Simulation — 0 ETB charged. No real payment, OTP, or wallet debit occurs.',
+    tierFree: 'Free',
+    tierPro: 'Pro Briefing',
+    tierEnterprise: 'Enterprise Monitor',
+    currentPlan: 'Current',
+    featured: 'Featured',
+    teams: 'Teams',
+    previewTelebirr: 'Preview Telebirr',
+    previewChapa: 'Preview Chapa',
+    switchFree: 'Switch to Free',
+    activeStatus: (provider) => `Pro Preview active (${provider})`,
+    enterpriseNote: 'Roadmap tier for banks, brokers & research desks. Post-MVP rollout.',
+    aboutTitle: 'About Zena Brief',
+    aboutBody:
+      'Zena Brief is a bilingual Ethiopian news discovery platform — not a news publisher. Every brief links directly to original reporting.',
+    privacyTitle: 'Privacy',
+    privacyBody:
+      'Only your Telegram display name and reading preferences are stored locally and optionally in Telegram CloudStorage. Zero ad tracking.',
+    transparencyFooter:
+      'Public sources only · snippets capped at 180 chars · no paywall bypass · direct publisher attribution',
   },
   proof: {
-    title: 'Why this story ranked here',
-    close: 'Close ranking breakdown',
-    formulaLabel: 'Outlets × 3 + Official + Recency = Score',
+    formulaLabel: 'Outlets × 3 + Official + Recency = Total',
     outletRow: (count) => `${count} ${count === 1 ? 'outlet' : 'outlets'} × 3`,
     officialBonusRow: 'Official regulator bonus',
     recencyRow: 'Recency weight',
     totalRow: 'Total score',
-    sourcesCovered: 'Sources covering this event',
-    shareStory: 'Share on Telegram',
-    openLead: 'Open lead report',
     confidenceHigh: 'High confidence — corroborated across multiple independent outlets.',
     confidenceMedium: 'Cross-checked — verified by a second outlet or official regulator.',
     confidenceSingle: 'Single source — treat as developing until corroborated.',
   },
   empty: {
     searchTitle: 'No matching stories',
-    searchBody: (query) => `Nothing in the current brief matches “${query}”.`,
+    searchBody: (query) => `Nothing in the current brief matches "${query}".`,
     filterTitle: 'No stories for these filters',
     filterBody: 'Try another topic or switch back to all languages.',
-    savedTitle: 'No saved stories yet',
-    savedBody: 'Bookmark any headline to read it later across your Telegram devices.',
+    forYouTitle: 'Follow topics to build your feed',
+    forYouBody: 'Pick sectors or regulators in Discover to see personalized coverage here.',
+    forYouCta: 'Open Discover',
     errorTitle: 'Could not reach the news desk',
     errorBody: 'Check your connection and retry to pull the latest Ethiopian feeds.',
     retry: 'Retry',
     resetFilters: 'Clear filters',
-    askAbout: (query) => `Ask the News about “${query}”`,
-    browseTop5: 'Browse Top 5',
+    askAbout: (query) => `Ask Zena about "${query}"`,
+    browseAll: 'Browse Top stories',
   },
   ask: {
-    title: 'Ask the News',
-    subtitle: 'Answers strictly grounded in today’s live headlines and official releases.',
-    placeholder: 'Ask about NBE, ESX, fuel, telecom, policy…',
-    submit: 'Ask',
-    thinking: 'Checking today’s sources…',
-    quotaLeft: (left, limit) => `${left}/${limit} free asks today`,
-    quotaReached: 'Daily free limit reached. Activate Pro Preview for unlimited asks.',
-    quotaReachedCta: 'Open Pro Preview',
-    examplesTitle: 'Try asking',
+    title: 'Ask Zena',
+    subtitle: 'Grounded intelligence from indexed Ethiopian coverage',
+    groundingNotice:
+      'Answers are strictly grounded in recent collected stories and official releases — never outside speculation.',
+    placeholder: 'Ask about NBE, ESX, fuel, telecom, policy...',
+    submit: 'Send question',
+    thinking: 'Checking recent sources...',
+    quotaFree: (left, limit) => `${left}/${limit} free today`,
+    quotaPro: 'Pro Unlimited',
+    quotaReached: 'Daily free limit reached. Activate Pro Preview in Settings for unlimited asks.',
+    quotaReachedCta: 'Open Settings',
+    examplesTitle: 'Suggested questions',
     examples: [
       'Any new directives from NBE today?',
       'What happened on the ESX or ECMA this week?',
       'Latest Ethiopian telecom or banking updates?',
       'Summarize today’s top business stories.',
     ],
-    notCoveredTitle: 'Not covered in today’s brief',
-    notCoveredBody: 'No verified source in the current feed addresses this question.',
-    sourcesTitle: 'Cited sources',
-    citationHint: 'Tap inline numbers like [1] to open the exact source report.',
+    notCoveredTitle: 'Not covered in recent collected stories.',
+    notCoveredBody:
+      'No verified publisher report in the current feed addresses this question. Zena Brief will not speculate.',
+    browseDiscover: 'Browse coverage in Discover',
+    sourcesTitle: 'Supporting Sources',
+    citationHint: 'Select inline citation numbers to jump to the matching source report.',
     copyBrief: 'Copy brief',
     copied: 'Copied',
     clear: 'Clear',
     errorText: 'Could not answer right now. Please try again shortly.',
-    corpusNote: (count) => `Grounded in ${count} live items`,
+    rateLimitText: 'Too many requests. Please wait a moment and try again.',
+    corpusNote: (count) => `${count} indexed items`,
   },
-  pro: {
-    title: 'Zena Brief Pro',
-    badge: 'Preview',
-    subtitle: 'Built for Ethiopian founders, analysts, and market watchers.',
-    priceLabel: 'ETB 299 / mo · preview',
-    simulationBanner: 'Hackathon MVP Simulation — 0 ETB charged',
-    benefitsTitle: 'Included in Pro Preview',
-    benefits: [
-      {
-        title: 'Regulator alerts',
-        desc: 'Follow NBE, ECMA, and ESX notices directly inside your brief.',
-      },
-      {
-        title: 'Higher daily Ask quota',
-        desc: 'Unlock expanded grounded Q&A across English and Amharic coverage.',
-      },
-      {
-        title: 'Cross-outlet signal view',
-        desc: 'Spot fast-developing market stories verified across multiple desks.',
-      },
-      {
-        title: 'Morning brief sync',
-        desc: 'Keep followed regulators and bookmarks synced across Telegram clients.',
-      },
-    ],
-    followTitle: 'Followed regulators',
-    followDesc: 'Select which official desks to highlight in your preview.',
-    activeStatus: (provider) => `Pro Preview active (${provider})`,
-    activateBtn: 'Try Pro Preview (0 ETB)',
-    manageBtn: 'Manage preview',
-    checkoutTitle: 'Simulated Checkout',
-    checkoutSubtitle: 'Choose a local payment rail to test the flow.',
+  checkout: {
+    title: 'Simulated Checkout',
+    subtitle: 'Sandbox preview of Ethiopian payment rails',
+    sandboxBanner: 'Sandbox preview — 0 ETB charged today. No payment leaves your wallet.',
     providerTelebirr: 'Telebirr',
     providerChapa: 'Chapa',
-    providerNote: 'No real payment, OTP, or wallet debit occurs.',
+    planLabel: 'Plan',
+    planName: 'Pro Briefing',
+    plannedRateLabel: 'Planned rate',
+    plannedRateValue: '200 ETB / mo',
+    providerLabel: 'Provider',
+    dueTodayLabel: '0 ETB charged today',
+    dueTodayValue: '0 ETB',
+    phoneLabel: 'Telebirr phone (optional mock input)',
+    chapaLabel: 'Phone or email (optional mock input)',
     phonePlaceholder: '09XX XXX XXX (optional mock input)',
-    confirmSimulated: 'Activate Preview (0 ETB)',
-    cancelBtn: 'Cancel',
-    resetPreview: 'Deactivate preview',
-    simulationDisclaimer:
+    confirm: 'Confirm Simulation',
+    cancel: 'Cancel',
+    disclaimer:
       'Hackathon MVP Simulation — 0 ETB charged. Production billing verifies Telegram initData HMAC on the server before activating.',
-    activatedToast: 'Pro Preview enabled — 0 ETB charged.',
+    activatedToast: 'Pro Preview activated — 0 ETB charged.',
   },
   nav: {
-    top5: 'Top 5',
-    all: 'All',
+    home: 'Home',
+    discover: 'Discover',
+    ask: 'Ask Zena',
     saved: 'Saved',
-    ask: 'Ask',
-    pro: 'Pro',
   },
   common: {
     close: 'Close',
     back: 'Back',
-    loading: 'Loading…',
+    loading: 'Loading...',
     error: 'Something went wrong',
     copy: 'Copy',
     copied: 'Copied',
-    shareViaBot: 'via @ZenaBriefBot',
   },
 };
 
@@ -361,25 +543,29 @@ const AM_COPY: Copy = {
   brand: {
     name: 'ዜና ብሪፍ',
     otherName: 'Zena Brief',
-    tagline: 'የኢትዮጵያ ዜና እና ገበያ ዴስክ',
+    tagline: 'ከርዕሰ ዜናዎች ባሻገር ይረዱ',
   },
   header: {
     searchToggle: 'ዜና ይፈልጉ',
-    searchPlaceholder: 'ርዕስ፣ NBE፣ ምንዛሪ ይፈልጉ…',
+    searchPlaceholder: 'ርዕስ፣ NBE፣ ምንዛሪ ይፈልጉ...',
     clearSearch: 'ፍለጋ አጽዳ',
     langToggle: 'EN',
-    refresh: 'ዜና አድስ',
-    refreshing: 'በማደስ ላይ…',
+    refresh: 'ምንጮችን አድስ',
+    refreshing: 'በማደስ ላይ...',
+    profileAria: 'መገለጫ እና ቅንብሮች',
     sourcesLive: (live, total) => `${live}/${total} ቀጥታ`,
   },
   masthead: {
-    editionTop5: 'ዋና 5 ዜናዎች',
-    editionAll: 'ሁሉም ሽፋን',
-    editionSaved: 'የተቀመጡ ዜናዎች',
-    updatedAt: (time) => `የተዘመነው ${time} EAT`,
+    briefingTitle: 'የዛሬው የዜና ማጠቃለያ',
+    editionTop5: 'ዋና 5',
+    editionAll: 'ሁሉም',
+    editionForYou: 'ለእርስዎ',
+    editionSaved: 'የተቀመጡ',
+    updatedAt: (time) => `የተዘመነው ${time}`,
     staleNotice: 'ምንጮች እንደገና እስኪገናኙ የተቀመጠ እትም እየታየ ነው።',
+    refreshFailedNotice: 'ማደስ አልተቻለም — የመጨረሻው የተቀመጠ እትም እየታየ ነው።',
     sourcesBtn: 'ምንጮች',
-    followAlerts: 'ማሳወቂያ',
+    bilingualTag: 'EN እና አማ',
   },
   sourceHealth: {
     title: 'የምንጮች ሁኔታ',
@@ -392,20 +578,27 @@ const AM_COPY: Copy = {
     itemsCount: (count) => (count === 1 ? '1 ዜና' : `${count} ዜናዎች`),
     latencyMs: (ms) => `${Math.round(ms)} ms`,
     empty: 'እስካሁን የምንጭ መረጃ የለም።',
-    storageUpstash: 'የተጋራ መሸጎጫ',
-    storageMemory: 'የጊዜያዊ ማህደረ ትውስታ መሸጎጫ',
+    storageUpstash: 'Upstash Redis',
+    storageMemory: 'ጊዜያዊ መሸጎጫ',
   },
   filters: {
     topicAria: 'በርዕስ አጣራ',
     langAria: 'በቋንቋ አጣራ',
     topics: {
-      all: 'ሁሉም',
+      all: 'ዋና ዜናዎች',
       official: 'ይፋዊ',
       markets: 'ገበያ',
       business: 'ቢዝነስ',
       politics: 'ፖለቲካ',
       society: 'ማህበረሰብ',
       other: 'ሌላ',
+    },
+    topicDescs: {
+      markets: 'ምንዛሪ፣ ባንክ፣ ESX እና የካፒታል ገበያ',
+      business: 'ኩባንያዎች፣ ንግድ፣ ቴሌኮም እና ስታርትአፕ',
+      politics: 'ፖሊሲ፣ ፓርላማ እና የህዝብ ጉዳዮች',
+      society: 'ትምህርት፣ መሠረተ ልማት እና ማህበረሰብ',
+      other: 'አጠቃላይ ሀገራዊ እና ክልላዊ ዘገባዎች',
     },
     langs: {
       all: 'ሁሉም ቋንቋ',
@@ -418,57 +611,152 @@ const AM_COPY: Copy = {
     topPick: 'ዋና ዜና',
     officialBadge: 'ይፋዊ',
     singleSource: 'ነጠላ ምንጭ',
-    outletsCount: (count) => (count === 1 ? '1 ምንጭ' : `${count} ምንጮች`),
+    sourcesCount: (count) => (count === 1 ? '1 ምንጭ' : `${count} ምንጮች`),
+    fullCoverage: (count) => `ሙሉ ሽፋን (${count})`,
     moreOutlets: (count) => `+${count}`,
-    openArticle: 'ምንጩን ክፈት',
+    openArticle: 'ዋናውን አንብብ',
+    readOn: (source) => `በ${source} አንብብ`,
     share: 'አጋራ',
     save: 'አስቀምጥ',
     saved: 'ተቀምጧል',
     whyRanked: 'የደረጃ ስሌት',
-    summaryLabel: 'ማጠቃለያ',
-    summaryAi: 'የAI ማጠቃለያ',
-    summaryCarried: 'ከዋናው ዘገባ',
+    summaryAi: 'የዜና ማጠቃለያ',
+    summaryCarried: 'የተቀመጠ AI ማጠቃለያ',
+    summaryExcerpt: 'የዘገባ ቅንጫቢ',
     regulatorsLabel: 'ተቆጣጣሪ',
     alsoCoveredBy: 'በተጨማሪ የዘገቡ',
+    askAboutStory: 'ዜናን ጠይቅ',
+    fromFollowed: 'የሚከተሉት',
+  },
+  detail: {
+    headerTitle: 'ሙሉ ሽፋን',
+    coverageHeading: 'የዚህ ዜና ሽፋን',
+    publishersCount: (count) => (count === 1 ? '1 ምንጭ' : `${count} ምንጮች`),
+    groundedNote: 'ከተገናኙ ዋና ዘገባዎች ብቻ የተጠናቀረ።',
+    filterAll: (count) => `ሁሉም (${count})`,
+    filterEn: (count) => `EN (${count})`,
+    filterAm: (count) => `አማርኛ (${count})`,
+    rankingHeading: 'ይህ ዜና እዚህ ደረጃ ላይ የቀረበበት ምክንያት',
+    emptyPaneTitle: 'ሙሉ ሽፋን ለማየት ዜና ይምረጡ',
+    emptyPaneBody:
+      'የእንግሊዝኛ እና የአማርኛ ርዕሶችን ያወዳድሩ፣ ይፋዊ የተቆጣጣሪ መግለጫዎችን ያረጋግጡ፣ የደረጃ ስሌቱንም ይመልከቱ።',
+    askHandoff: 'ስለዚህ ዜና ዜናን ይጠይቁ',
+    alsoIn: (lang) => `በ${lang}ም ተዘግቧል`,
+  },
+  discover: {
+    title: 'ያግኙ',
+    subtitle: 'ርዕሶች፣ ተቆጣጣሪዎች እና የተረጋገጡ ምንጮች',
+    searchPlaceholder: 'ርዕስ፣ ምንጭ ወይም ክስተት ይፈልጉ...',
+    matchesCount: (count) => (count === 1 ? '1 ውጤት' : `${count} ውጤቶች`),
+    topicsTitle: 'ርዕሶች እና ዘርፎች',
+    topicsSubtitle: 'የእርስዎን ማጠቃለያ ለማስተካከል ርዕሶችን ይከተሉ',
+    regulatorsTitle: 'የተቆጣጣሪዎች ክትትል',
+    regulatorsSubtitle: 'ከNBE፣ ECMA እና ESX የወጡ ይፋዊ መግለጫዎች',
+    clustersTitle: 'በበርካታ ምንጮች የተዘገቡ',
+    clustersSubtitle: 'በምንጮች መካከል የተረጋገጡ ዜናዎች',
+    sourcesTitle: 'የተረጋገጡ ምንጮች ዝርዝር',
+    sourcesSubtitle: (live, total) => `${live}/${total} ቀጥታ ይፋዊ ምንጮች`,
+    follow: 'ተከተል',
+    following: 'እየተከተሉ',
+    compare: 'አወዳድር',
+    viewAll: 'በዜናው ክፈት',
+    noMatches: (query) => `ከ"${query}" ጋር የሚዛመድ ዜና ወይም ምንጭ አልተገኘም።`,
+    clearSearch: 'ፍለጋ አጽዳ',
+  },
+  saved: {
+    title: 'የተቀመጡ ዜናዎች',
+    subtitle: 'የማንበቢያ ዝርዝርዎ',
+    countLabel: (count) => (count === 1 ? '1 ዜና' : `${count} ዜናዎች`),
+    searchPlaceholder: 'የተቀመጡ ዜናዎችን አጣራ...',
+    emptyTitle: 'የተቀመጠ ዜና የለም',
+    emptyBody: 'በማንኛውም ዜና ላይ ያለውን የማስቀመጫ ምልክት በመጫን በቴሌግራም መሳሪያዎችዎ በኋላ ያንብቡ።',
+    browseHome: 'የመነሻ ዜናዎችን እይ',
+    removedToast: 'ከተቀመጡ ተወግዷል',
+    savedToast: 'ወደ ማንበቢያ ዝርዝር ተቀምጧል',
+    undo: 'መልስ',
+    unsave: 'ማስቀመጫ አንሳ',
+  },
+  profile: {
+    title: 'መገለጫ እና ቅንብሮች',
+    subtitle: 'ምርጫዎች እና ግልጽነት',
+    readerFallback: 'የቴሌግራም አንባቢ',
+    connectedTg: (username) =>
+      username ? `በቴሌግራም የተገናኘ · @${username}` : 'በቴሌግራም የተገናኘ',
+    browserGuest: 'የእንግዳ ብራውዘር ክፍለ ጊዜ · መግባት አያስፈልግም',
+    languageTitle: 'የንባብ ቋንቋ',
+    languageDesc: 'የመተግበሪያ ቋንቋ እና ነባሪ ማጠቃለያ',
+    appearanceTitle: 'ገጽታ',
+    appearanceDesc: 'ከቴሌግራም ገጽታ ጋር ያመሳስሉ ወይም ይምረጡ',
+    themeSystem: 'ስርዓት',
+    themeLight: 'ብሩህ',
+    themeDark: 'ጨለማ',
+    followedTopicsTitle: 'የሚከተሏቸው ርዕሶች',
+    followedTopicsDesc: 'በ«ለእርስዎ» ማጣሪያ ውስጥ ይታያሉ',
+    followedRegulatorsTitle: 'የሚከተሏቸው ተቆጣጣሪዎች',
+    followedRegulatorsDesc: 'በዜናው እና በሙሉ ሽፋን ውስጥ ጎልተው ይታያሉ',
+    sourceHealthTitle: 'የምንጮች ቀጥታ ሁኔታ',
+    sourceHealthAction: 'ሁሉንም ምንጮች እይ',
+    plansTitle: 'የአገልግሎት እቅዶች',
+    plansSubtitle: 'የታቀደ ዋጋ — የማሳያ ፍሰት ብቻ',
+    simulationBanner:
+      'የሃካቶን MVP ማሳያ — 0 ብር ይከፈላል። ምንም እውነተኛ ክፍያ፣ OTP ወይም የሂሳብ ቅነሳ አይካሄድም።',
+    tierFree: 'ነጻ',
+    tierPro: 'ፕሮ ማጠቃለያ',
+    tierEnterprise: 'ኢንተርፕራይዝ ክትትል',
+    currentPlan: 'የአሁኑ',
+    featured: 'ተመራጭ',
+    teams: 'ለቡድኖች',
+    previewTelebirr: 'Telebirr ሙከራ',
+    previewChapa: 'Chapa ሙከራ',
+    switchFree: 'ወደ ነጻ ተመለስ',
+    activeStatus: (provider) => `ፕሮ ማሳያ ንቁ ነው (${provider})`,
+    enterpriseNote: 'ለባንኮች፣ ደላሎች እና የምርምር ቡድኖች የታቀደ እቅድ።',
+    aboutTitle: 'ስለ ዜና ብሪፍ',
+    aboutBody:
+      'ዜና ብሪፍ የኢትዮጵያ ሁለት-ቋንቋ የዜና መፈለጊያ መድረክ ነው — አሳታሚ አይደለም። እያንዳንዱ ማጠቃለያ ወደ ዋናው ዘገባ በቀጥታ ይመራል።',
+    privacyTitle: 'ግላዊነት',
+    privacyBody:
+      'የቴሌግራም መጠሪያ ስምዎ እና የንባብ ምርጫዎችዎ ብቻ በመሳሪያዎ ወይም በTelegram CloudStorage ይቀመጣሉ። ምንም የማስታወቂያ ክትትል የለም።',
+    transparencyFooter:
+      'ይፋዊ ምንጮች ብቻ · እስከ 180 ፊደላት ቅንጫቢ · ምንም የክፍያ ግድግዳ ማለፍ የለም · ቀጥተኛ የምንጭ ጥቅስ',
   },
   proof: {
-    title: 'ይህ ዜና እዚህ ደረጃ ላይ የቀረበበት ምክንያት',
-    close: 'የደረጃ ስሌቱን ዝጋ',
     formulaLabel: 'ምንጮች × 3 + ይፋዊ + ቅርብነት = ነጥብ',
     outletRow: (count) => (count === 1 ? '1 ምንጭ × 3' : `${count} ምንጮች × 3`),
     officialBonusRow: 'የይፋዊ ተቆጣጣሪ ቦነስ',
     recencyRow: 'የቅርብነት ክብደት',
     totalRow: 'ጠቅላላ ነጥብ',
-    sourcesCovered: 'ይህን ጉዳይ የዘገቡ ምንጮች',
-    shareStory: 'በቴሌግራም አጋራ',
-    openLead: 'ዋናውን ዘገባ ክፈት',
     confidenceHigh: 'ከፍተኛ እምነት — በበርካታ ነጻ ምንጮች የተረጋገጠ።',
     confidenceMedium: 'ተረጋግጧል — በሁለተኛ ምንጭ ወይም በይፋዊ ተቆጣጣሪ የተደገፈ።',
     confidenceSingle: 'ነጠላ ምንጭ — ተጨማሪ ማረጋገጫ እስኪገኝ በጥንቃቄ ያንብቡ።',
   },
   empty: {
     searchTitle: 'ተዛማጅ ዜና አልተገኘም',
-    searchBody: (query) => `በአሁኑ ዜና ውስጥ «${query}»ን የሚመስል አልተገኘም።`,
+    searchBody: (query) => `በአሁኑ ዜና ውስጥ ከ"${query}" ጋር የሚዛመድ አልተገኘም።`,
     filterTitle: 'በዚህ ማጣሪያ ዜና የለም',
     filterBody: 'ሌላ ርዕስ ይምረጡ ወይም ወደ ሁሉም ቋንቋ ይመለሱ።',
-    savedTitle: 'የተቀመጠ ዜና የለም',
-    savedBody: 'ማንኛውንም ርዕስ አስቀምጠው በቴሌግራም መሳሪያዎችዎ በኋላ ያንብቡ።',
+    forYouTitle: 'ማጠቃለያዎን ለመገንባት ርዕሶችን ይከተሉ',
+    forYouBody: 'በእርስዎ ፍላጎት የተመረጠ ዜና ለማየት በ«ያግኙ» ውስጥ ዘርፎችን ወይም ተቆጣጣሪዎችን ይምረጡ።',
+    forYouCta: 'ያግኙን ክፈት',
     errorTitle: 'ዜናውን ማግኘት አልተቻለም',
     errorBody: 'ግንኙነትዎን ያረጋግጡና የቅርብ ጊዜ ዜናዎችን ለማግኘት እንደገና ይሞክሩ።',
     retry: 'እንደገና ሞክር',
     resetFilters: 'ማጣሪያ አጽዳ',
-    askAbout: (query) => `ስለ «${query}» ዜናውን ጠይቅ`,
-    browseTop5: 'ዋና 5 እይ',
+    askAbout: (query) => `ስለ "${query}" ዜናን ጠይቅ`,
+    browseAll: 'ዋና ዜናዎችን እይ',
   },
   ask: {
-    title: 'ዜናውን ጠይቅ',
-    subtitle: 'መልሶች ሙሉ በሙሉ በዛሬው ቀጥታ ዜና እና ይፋዊ መግለጫዎች ላይ የተመሰረቱ ናቸው።',
-    placeholder: 'ስለ NBE፣ ESX፣ ነዳጅ፣ ቴሌኮም ይጠይቁ…',
-    submit: 'ጠይቅ',
-    thinking: 'የዛሬ ምንጮችን በመፈተሽ ላይ…',
-    quotaLeft: (left, limit) => `ዛሬ ${left}/${limit} ነጻ ጥያቄ ቀርቷል`,
-    quotaReached: 'የዛሬው ነጻ ገደብ ተጠናቋል። ፕሮ ማሳያን በማንቃት ይቀጥሉ።',
-    quotaReachedCta: 'ፕሮ ማሳያ ክፈት',
+    title: 'ዜናን ይጠይቁ',
+    subtitle: 'በተሰበሰቡ የኢትዮጵያ ዜናዎች ላይ የተመሰረተ መልስ',
+    groundingNotice:
+      'መልሶች በቅርብ ጊዜ በተሰበሰቡ ዜናዎች እና ይፋዊ መግለጫዎች ላይ ብቻ የተመሰረቱ ናቸው — ከውጭ ግምት የለም።',
+    placeholder: 'ስለ NBE፣ ESX፣ ነዳጅ፣ ቴሌኮም ይጠይቁ...',
+    submit: 'ጥያቄ ላክ',
+    thinking: 'የቅርብ ምንጮችን በመፈተሽ ላይ...',
+    quotaFree: (left, limit) => `ዛሬ ${left}/${limit} ነጻ`,
+    quotaPro: 'ፕሮ ያልተገደበ',
+    quotaReached: 'የዛሬው ነጻ ገደብ ተጠናቋል። ላልተገደበ ጥያቄ በቅንብሮች ውስጥ ፕሮ ማሳያን ያንቁ።',
+    quotaReachedCta: 'ቅንብሮችን ክፈት',
     examplesTitle: 'ምሳሌ ጥያቄዎች',
     examples: [
       'ዛሬ ከNBE አዲስ መመሪያ ወጥቷል?',
@@ -476,74 +764,53 @@ const AM_COPY: Copy = {
       'በቴሌኮም ወይም ባንክ ዘርፍ ምን አዲስ ነገር አለ?',
       'የዛሬ ዋና የቢዝነስ ዜናዎችን አጠቃልልልኝ።',
     ],
-    notCoveredTitle: 'በዛሬው ዜና ውስጥ አልተገኘም',
-    notCoveredBody: 'በአሁኑ ዜና ውስጥ ይህን ጥያቄ የሚመልስ የተረጋገጠ ምንጭ የለም።',
+    notCoveredTitle: 'በቅርብ ጊዜ በተሰበሰቡ ዜናዎች ውስጥ አልተሸፈነም።',
+    notCoveredBody: 'በአሁኑ ዜና ውስጥ ይህን ጥያቄ የሚመልስ የተረጋገጠ ምንጭ የለም። ዜና ብሪፍ አይገምትም።',
+    browseDiscover: 'በ«ያግኙ» ውስጥ ሽፋኑን እይ',
     sourcesTitle: 'የተጠቀሱ ምንጮች',
-    citationHint: 'ምንጩን በቀጥታ ለመክፈት እንደ [1] ያሉ ቁጥሮችን ይጫኑ።',
+    citationHint: 'ወደ ተዛማጅ ምንጭ ዘገባ ለመዝለል የቁጥር ምልክቶቹን ይጫኑ።',
     copyBrief: 'ማጠቃለያ ቅዳ',
     copied: 'ተቀድቷል',
     clear: 'አጽዳ',
     errorText: 'አሁን መልስ መስጠት አልተቻለም። እባክዎ ትንሽ ቆይተው ይሞክሩ።',
-    corpusNote: (count) => `በ${count} ቀጥታ ዘገባዎች ላይ የተመሰረተ`,
+    rateLimitText: 'በጣም ብዙ ጥያቄዎች ተልከዋል። እባክዎ ትንሽ ቆይተው ይሞክሩ።',
+    corpusNote: (count) => `${count} ዘገባዎች`,
   },
-  pro: {
-    title: 'ዜና ብሪፍ ፕሮ',
-    badge: 'ማሳያ',
-    subtitle: 'ለኢትዮጵያ ስራ ፈጣሪዎች፣ ተንታኞች እና የገበያ ተከታታዮች የተዘጋጀ።',
-    priceLabel: '299 ብር / በወር · ማሳያ',
-    simulationBanner: 'የሃካቶን MVP ማሳያ — 0 ብር አይከፈልም',
-    benefitsTitle: 'በፕሮ ማሳያ ውስጥ የተካተቱ',
-    benefits: [
-      {
-        title: 'የተቆጣጣሪ ማሳወቂያዎች',
-        desc: 'የNBE፣ ECMA እና ESX መግለጫዎችን በቀጥታ ይከታተሉ።',
-      },
-      {
-        title: 'ሰፊ የጥያቄ ገደብ',
-        desc: 'በእንግሊዝኛ እና በአማርኛ ዜና ላይ ተጨማሪ ጥያቄዎችን ይጠይቁ።',
-      },
-      {
-        title: 'የምንጮች ንጽጽር',
-        desc: 'በበርካታ ምንጮች የተረጋገጡ የገበያ ዜናዎችን በፍጥነት ይለዩ።',
-      },
-      {
-        title: 'የመሳሪያ ማመሳሰል',
-        desc: 'የተከተሏቸውን ተቆጣጣሪዎች እና የተቀመጡ ዜናዎች በቴሌግራም ያመሳስሉ።',
-      },
-    ],
-    followTitle: 'የሚከተሏቸው ተቆጣጣሪዎች',
-    followDesc: 'በማሳያው ውስጥ ጎልተው እንዲታዩ የሚፈልጓቸውን ይፋዊ ምንጮች ይምረጡ።',
-    activeStatus: (provider) => `ፕሮ ማሳያ ንቁ ነው (${provider})`,
-    activateBtn: 'ፕሮ ማሳያ ሞክር (0 ብር)',
-    manageBtn: 'ማሳያ አስተዳድር',
-    checkoutTitle: 'የክፍያ ማሳያ',
-    checkoutSubtitle: 'ፍሰቱን ለመሞከር የአካባቢ የክፍያ መንገድ ይምረጡ።',
+  checkout: {
+    title: 'የክፍያ ማሳያ',
+    subtitle: 'የኢትዮጵያ የክፍያ መንገዶች ሙከራ',
+    sandboxBanner: 'ማሳያ ብቻ — ዛሬ 0 ብር ይከፈላል። ምንም እውነተኛ ክፍያ አይካሄድም።',
     providerTelebirr: 'ቴሌብር (Telebirr)',
     providerChapa: 'ቻፓ (Chapa)',
-    providerNote: 'ምንም እውነተኛ ክፍያ፣ OTP ወይም የሂሳብ ቅነሳ አይካሄድም።',
+    planLabel: 'እቅድ',
+    planName: 'ፕሮ ማጠቃለያ',
+    plannedRateLabel: 'የታቀደ ዋጋ',
+    plannedRateValue: '200 ብር / ወር',
+    providerLabel: 'የክፍያ መንገድ',
+    dueTodayLabel: 'ዛሬ የሚከፈል',
+    dueTodayValue: '0 ብር',
+    phoneLabel: 'ስልክ ቁጥር (አማራጭ የሙከራ ግቤት)',
+    chapaLabel: 'ስልክ ወይም ኢሜይል (አማራጭ የሙከራ ግቤት)',
     phonePlaceholder: '09XX XXX XXX (አማራጭ የሙከራ ግቤት)',
-    confirmSimulated: 'ማሳያውን አንቃ (0 ብር)',
-    cancelBtn: 'ሰርዝ',
-    resetPreview: 'ማሳያውን አጥፋ',
-    simulationDisclaimer:
-      'የሃካቶን MVP ማሳያ — 0 ብር አይከፈልም። በእውነተኛ ክፍያ ጊዜ Telegram initData HMAC በሰርቨር ይረጋገጣል።',
-    activatedToast: 'ፕሮ ማሳያ ነቅቷል — 0 ብር አይከፈልም።',
+    confirm: 'ማሳያውን አረጋግጥ',
+    cancel: 'ሰርዝ',
+    disclaimer:
+      'የሃካቶን MVP ማሳያ — 0 ብር ይከፈላል። በእውነተኛ ክፍያ ጊዜ Telegram initData HMAC በሰርቨር ይረጋገጣል።',
+    activatedToast: 'ፕሮ ማሳያ ነቅቷል — 0 ብር ይከፈላል።',
   },
   nav: {
-    top5: 'ዋና 5',
-    all: 'ሁሉም',
+    home: 'መነሻ',
+    discover: 'ያግኙ',
+    ask: 'ዜናን ይጠይቁ',
     saved: 'የተቀመጡ',
-    ask: 'ጠይቅ',
-    pro: 'ፕሮ',
   },
   common: {
     close: 'ዝጋ',
     back: 'ተመለስ',
-    loading: 'በመጫን ላይ…',
+    loading: 'በመጫን ላይ...',
     error: 'ችግር አጋጥሟል',
     copy: 'ቅዳ',
     copied: 'ተቀድቷል',
-    shareViaBot: 'በ @ZenaBriefBot',
   },
 };
 
@@ -584,7 +851,7 @@ export function groupingLabel(
   return base;
 }
 
-/** Honest answer-mode badge for Ask the News responses. */
+/** Honest answer-mode badge for Ask Zena responses. */
 export function askModeLabel(
   mode: 'gemini' | 'fallback',
   modelUsed?: string,

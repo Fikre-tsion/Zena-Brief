@@ -4,6 +4,7 @@ import type { LangFilter, TopicFilter } from './story-helpers';
 import { getTelegram, isTelegramContext, supportsTelegramVersion } from './telegram';
 
 export type ProProvider = 'telebirr' | 'chapa';
+export type ThemePreference = 'system' | 'light' | 'dark';
 
 export interface StoredPrefs {
   ui: Lang;
@@ -15,16 +16,21 @@ export interface StoredPrefs {
   proPreview: boolean;
   proProvider?: ProProvider;
   followedRegulators?: Regulator[];
+  followedTopics?: Topic[];
+  theme?: ThemePreference;
 }
 
 const MAX_SAVED_IDS = 120;
 const CLOUD_MAX_BYTES = 4096;
 const CLOUD_TIMEOUT_MS = 3000;
+const THEME_CACHE_KEY = 'zb:theme';
 
 const VALID_LANGS = new Set<string>(['en', 'am']);
 const VALID_LANG_FILTERS = new Set<string>(['all', 'en', 'am']);
 const VALID_TOPICS = new Set<string>(['all', 'official', ...TOPICS]);
+const VALID_TOPIC_VALUES = new Set<string>(TOPICS);
 const VALID_REGULATORS = new Set<string>(REGULATORS);
+const VALID_THEMES = new Set<string>(['system', 'light', 'dark']);
 
 function sanitizeUserId(userId: string): string {
   const cleaned = (userId || 'anon').replace(/[^a-zA-Z0-9_-]/g, '');
@@ -50,6 +56,8 @@ export function defaultPrefs(): StoredPrefs {
     askCount: 0,
     proPreview: false,
     followedRegulators: [],
+    followedTopics: [],
+    theme: 'system',
   };
 }
 
@@ -79,6 +87,23 @@ function normalizeRegulators(items: unknown): Regulator[] {
   return [...seen];
 }
 
+function normalizeTopics(items: unknown): Topic[] {
+  if (!Array.isArray(items)) return [];
+  const seen = new Set<Topic>();
+  for (const item of items) {
+    if (typeof item === 'string' && VALID_TOPIC_VALUES.has(item)) {
+      seen.add(item as Topic);
+    }
+  }
+  return [...seen];
+}
+
+function normalizeTheme(value: unknown): ThemePreference {
+  return typeof value === 'string' && VALID_THEMES.has(value)
+    ? (value as ThemePreference)
+    : 'system';
+}
+
 function normalizePrefs(raw: unknown): StoredPrefs {
   const fallback = defaultPrefs();
   if (!raw || typeof raw !== 'object') return fallback;
@@ -106,6 +131,8 @@ function normalizePrefs(raw: unknown): StoredPrefs {
   const proProvider: ProProvider | undefined =
     obj.proProvider === 'telebirr' || obj.proProvider === 'chapa' ? obj.proProvider : undefined;
   const followedRegulators = normalizeRegulators(obj.followedRegulators);
+  const followedTopics = normalizeTopics(obj.followedTopics);
+  const theme = normalizeTheme(obj.theme);
 
   return {
     ui,
@@ -117,6 +144,8 @@ function normalizePrefs(raw: unknown): StoredPrefs {
     proPreview,
     ...(proProvider ? { proProvider } : {}),
     followedRegulators,
+    followedTopics,
+    theme,
   };
 }
 
@@ -163,6 +192,8 @@ export function savePrefs(userId: string, prefs: StoredPrefs): void {
 
   try {
     window.localStorage.setItem(prefsKey(userId), localJson);
+    // Keep a lightweight mirror for the synchronous anti-FOUC inline script.
+    window.localStorage.setItem(THEME_CACHE_KEY, normalized.theme ?? 'system');
   } catch {
     // Ignore quota or restricted WebView storage errors.
   }
@@ -184,7 +215,7 @@ export function savePrefs(userId: string, prefs: StoredPrefs): void {
 
 /**
  * Optionally merges preferences stored in Telegram CloudStorage (Bot API 6.9+)
- * so saved stories and followed regulators follow a user across phone and desktop.
+ * so saved stories, followed topics/regulators, and theme follow a user across devices.
  */
 export function hydratePrefsFromCloud(userId: string): Promise<StoredPrefs | null> {
   if (typeof window === 'undefined') return Promise.resolve(null);
@@ -221,6 +252,10 @@ export function hydratePrefsFromCloud(userId: string): Promise<StoredPrefs | nul
             ...(local.followedRegulators ?? []),
             ...(remote.followedRegulators ?? []),
           ]);
+          const mergedTopics = normalizeTopics([
+            ...(local.followedTopics ?? []),
+            ...(remote.followedTopics ?? []),
+          ]);
 
           const askCount =
             local.askDate === today && remote.askDate === today
@@ -235,6 +270,8 @@ export function hydratePrefsFromCloud(userId: string): Promise<StoredPrefs | nul
             ...remote,
             savedIds: mergedSaved,
             followedRegulators: mergedRegulators,
+            followedTopics: mergedTopics,
+            theme: remote.theme ?? local.theme ?? 'system',
             askDate: today,
             askCount,
             proPreview: local.proPreview || remote.proPreview,
@@ -245,6 +282,7 @@ export function hydratePrefsFromCloud(userId: string): Promise<StoredPrefs | nul
 
           try {
             window.localStorage.setItem(prefsKey(userId), JSON.stringify(merged));
+            window.localStorage.setItem(THEME_CACHE_KEY, merged.theme ?? 'system');
           } catch {
             // Non-fatal.
           }

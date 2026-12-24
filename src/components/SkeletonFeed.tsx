@@ -1,45 +1,25 @@
 export function SkeletonFeed() {
   return (
-    <div className="zb-feed" role="status" aria-label="Loading briefing">
-      <article className="zb-card is-hero" aria-hidden="true">
-        <div className="zb-card-accent" />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span className="zb-skeleton-line" style={{ width: 24, height: 16 }} />
-          <span className="zb-skeleton-line" style={{ width: 54, height: 22, borderRadius: 999 }} />
-          <span className="zb-skeleton-line" style={{ width: 96, height: 12 }} />
-          <span className="zb-skeleton-line" style={{ width: 42, height: 12, marginLeft: 'auto' }} />
-        </div>
-        <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
-          <span className="zb-skeleton-line" style={{ width: 68, height: 20 }} />
-          <span className="zb-skeleton-line" style={{ width: 56, height: 20 }} />
-        </div>
-        <span className="zb-skeleton-line" style={{ display: 'block', width: '94%', height: 22, marginTop: 12 }} />
-        <span className="zb-skeleton-line" style={{ display: 'block', width: '76%', height: 22, marginTop: 7 }} />
-        <span className="zb-skeleton-line" style={{ display: 'block', width: '100%', height: 56, marginTop: 12, borderRadius: 9 }} />
-        <div style={{ display: 'flex', gap: 6, marginTop: 14 }}>
-          <span className="zb-skeleton-line" style={{ flex: 1, height: 44, borderRadius: 11 }} />
-          <span className="zb-skeleton-line" style={{ width: 84, height: 44, borderRadius: 11 }} />
-          <span className="zb-skeleton-line" style={{ width: 44, height: 44, borderRadius: 11 }} />
-          <span className="zb-skeleton-line" style={{ width: 44, height: 44, borderRadius: 11 }} />
-        </div>
-      </article>
-
-      {[0, 1, 2].map((i) => (
-        <article key={i} className="zb-card" aria-hidden="true">
+    <div className="zb-feed-surface" role="status" aria-label="Loading briefing">
+      {[0, 1, 2, 3].map((idx) => (
+        <article
+          key={idx}
+          className={`zb-story-card${idx === 0 ? ' is-lead' : ''}`}
+          aria-hidden="true"
+        >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="zb-skeleton-line" style={{ width: 22, height: 14 }} />
-            <span className="zb-skeleton-line" style={{ width: 38, height: 22, borderRadius: 999 }} />
-            <span className="zb-skeleton-line" style={{ width: 82, height: 12 }} />
-            <span className="zb-skeleton-line" style={{ width: 36, height: 12, marginLeft: 'auto' }} />
+            <span className="zb-skel" style={{ width: 22, height: 22, borderRadius: 4 }} />
+            <span className="zb-skel" style={{ width: 108, height: 12 }} />
+            <span className="zb-skel" style={{ width: 44, height: 16, marginLeft: 'auto' }} />
           </div>
-          <span className="zb-skeleton-line" style={{ display: 'block', width: '90%', height: 18, marginTop: 12 }} />
-          <span className="zb-skeleton-line" style={{ display: 'block', width: '64%', height: 18, marginTop: 6 }} />
-          <span className="zb-skeleton-line" style={{ display: 'block', width: '100%', height: 38, marginTop: 10, borderRadius: 8 }} />
-          <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
-            <span className="zb-skeleton-line" style={{ flex: 1, height: 44, borderRadius: 11 }} />
-            <span className="zb-skeleton-line" style={{ width: 78, height: 44, borderRadius: 11 }} />
-            <span className="zb-skeleton-line" style={{ width: 44, height: 44, borderRadius: 11 }} />
-            <span className="zb-skeleton-line" style={{ width: 44, height: 44, borderRadius: 11 }} />
+          <span className="zb-skel" style={{ display: 'block', width: '92%', height: idx === 0 ? 20 : 16 }} />
+          <span className="zb-skel" style={{ display: 'block', width: '70%', height: idx === 0 ? 20 : 16 }} />
+          {idx === 0 && (
+            <span className="zb-skel" style={{ display: 'block', width: '88%', height: 36 }} />
+          )}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span className="zb-skel" style={{ width: 64, height: 12 }} />
+            <span className="zb-skel" style={{ width: 96, height: 32, borderRadius: 9999 }} />
           </div>
         </article>
       ))}
