@@ -108,8 +108,8 @@ declare global {
 }
 
 const CHROME_HEX: Record<TelegramColorScheme, string> = {
-  light: '#faf9f6',
-  dark: '#0f1316',
+  light: '#fbfaf7',
+  dark: '#121210',
 };
 
 const TELEGRAM_HOSTS = new Set(['t.me', 'telegram.me', 'telegram.dog']);

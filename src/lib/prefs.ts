@@ -5,11 +5,17 @@ import { getTelegram, isTelegramContext, supportsTelegramVersion } from './teleg
 
 export type ProProvider = 'telebirr' | 'chapa';
 
+export type ThemeOverride = 'light' | 'dark';
+
 export interface StoredPrefs {
   ui: Lang;
   langFilter: LangFilter;
   topic: TopicFilter;
   savedIds: string[];
+  readIds?: string[];
+  followedTopics?: string[];
+  followedOutlets?: string[];
+  themeOverride?: ThemeOverride;
   askDate: string;
   askCount: number;
   proPreview: boolean;
@@ -18,6 +24,8 @@ export interface StoredPrefs {
 }
 
 const MAX_SAVED_IDS = 120;
+const MAX_READ_IDS = 40;
+const MAX_FOLLOWED = 24;
 const CLOUD_MAX_BYTES = 4096;
 const CLOUD_TIMEOUT_MS = 3000;
 
@@ -46,10 +54,13 @@ export function defaultPrefs(): StoredPrefs {
     langFilter: 'all',
     topic: 'all',
     savedIds: [],
+    readIds: [],
+    followedTopics: ['markets', 'business'],
+    followedOutlets: ['nbe', 'shega'],
     askDate: todayKey(),
     askCount: 0,
     proPreview: false,
-    followedRegulators: [],
+    followedRegulators: ['NBE'],
   };
 }
 
@@ -94,6 +105,17 @@ function normalizePrefs(raw: unknown): StoredPrefs {
       ? (obj.topic as TopicFilter)
       : 'all';
   const savedIds = dedupeStrings(obj.savedIds, MAX_SAVED_IDS);
+  const readIds = dedupeStrings(obj.readIds, MAX_READ_IDS);
+  const followedTopics = Array.isArray(obj.followedTopics)
+    ? dedupeStrings(obj.followedTopics, MAX_FOLLOWED)
+    : ['markets', 'business'];
+  const followedOutlets = Array.isArray(obj.followedOutlets)
+    ? dedupeStrings(obj.followedOutlets, MAX_FOLLOWED)
+    : ['nbe', 'shega'];
+  const themeOverride: ThemeOverride | undefined =
+    obj.themeOverride === 'light' || obj.themeOverride === 'dark'
+      ? obj.themeOverride
+      : undefined;
   const askDate =
     typeof obj.askDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.askDate)
       ? obj.askDate
@@ -112,6 +134,10 @@ function normalizePrefs(raw: unknown): StoredPrefs {
     langFilter,
     topic,
     savedIds,
+    readIds,
+    followedTopics,
+    followedOutlets,
+    ...(themeOverride ? { themeOverride } : {}),
     askDate,
     askCount,
     proPreview,
@@ -129,8 +155,9 @@ function utf8ByteLength(text: string): number {
 
 function serializeForCloud(prefs: StoredPrefs): string | null {
   let savedIds = prefs.savedIds.slice(0, MAX_SAVED_IDS);
+  const readIds = (prefs.readIds ?? []).slice(0, 20);
   while (savedIds.length >= 0) {
-    const candidate: StoredPrefs = { ...prefs, savedIds };
+    const candidate: StoredPrefs = { ...prefs, savedIds, readIds };
     const json = JSON.stringify(candidate);
     if (utf8ByteLength(json) <= CLOUD_MAX_BYTES) return json;
     if (savedIds.length === 0) return null;
@@ -217,6 +244,10 @@ export function hydratePrefsFromCloud(userId: string): Promise<StoredPrefs | nul
             [...local.savedIds, ...remote.savedIds],
             MAX_SAVED_IDS,
           );
+          const mergedRead = dedupeStrings(
+            [...(local.readIds ?? []), ...(remote.readIds ?? [])],
+            MAX_READ_IDS,
+          );
           const mergedRegulators = normalizeRegulators([
             ...(local.followedRegulators ?? []),
             ...(remote.followedRegulators ?? []),
@@ -234,12 +265,16 @@ export function hydratePrefsFromCloud(userId: string): Promise<StoredPrefs | nul
           const merged: StoredPrefs = {
             ...remote,
             savedIds: mergedSaved,
+            readIds: mergedRead,
             followedRegulators: mergedRegulators,
             askDate: today,
             askCount,
             proPreview: local.proPreview || remote.proPreview,
             ...(remote.proProvider ?? local.proProvider
               ? { proProvider: remote.proProvider ?? local.proProvider }
+              : {}),
+            ...(local.themeOverride ?? remote.themeOverride
+              ? { themeOverride: local.themeOverride ?? remote.themeOverride }
               : {}),
           };
 
