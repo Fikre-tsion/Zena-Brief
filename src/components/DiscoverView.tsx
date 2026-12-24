@@ -355,25 +355,27 @@ export function DiscoverView({
                         {isFollowing ? t.discover.following : t.discover.follow}
                       </button>
 
-                      <button
-                        type="button"
-                        style={{
-                          border: 0,
-                          background: 'transparent',
-                          padding: '4px 0',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: isFeatured ? 'var(--zb-on-primary-container)' : 'var(--zb-primary)',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 3,
-                        }}
-                        onClick={() => {
-                          triggerHaptic('light');
-                          onOpenTopicInFeed(topic);
-                        }}
-                      >
+                        <button
+                          type="button"
+                          style={{
+                            border: 0,
+                            background: 'transparent',
+                            padding: '4px 0',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: isFeatured ? 'var(--zb-on-primary-container)' : 'var(--zb-primary)',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0,
+                          }}
+                          onClick={() => {
+                            triggerHaptic('light');
+                            onOpenTopicInFeed(topic);
+                          }}
+                        >
                         <span lang={ui}>{t.discover.viewAll}</span>
                         <IconArrowRight size={13} />
                       </button>
