@@ -98,8 +98,8 @@ All sources are public, require no login, and expose no private personal details
 ## Quick Start (Local Development)
 
 ```bash
-git clone [https://github.com/](https://github.com/)<YOUR_ORG_OR_USER>/zena-brief-tma.git
-cd zena-brief-tma
+git clone https://github.com/Fikre-tsion/Zena-Brief.git
+cd Zena-Brief
 npm install
 ```
 
