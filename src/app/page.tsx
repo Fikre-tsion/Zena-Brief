@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { Article, FeedResponse, Lang } from '@/lib/sources';
+import { TOPICS, type Article, type FeedResponse, type Lang, type Story, type Topic } from '@/lib/sources';
 
 interface TelegramWebApp {
   platform: string;
@@ -10,6 +10,7 @@ interface TelegramWebApp {
   expand(): void;
   openLink(url: string): void;
   openTelegramLink(url: string): void;
+  HapticFeedback?: { selectionChanged(): void };
 }
 
 declare global {
@@ -22,16 +23,20 @@ type Filter = 'all' | Lang;
 
 const UI = {
   en: {
-    hello: 'Hello', guest: 'there', all: 'All', official: 'Official', read: 'Read Original ↗', share: 'Share',
+    hello: 'Hello', all: 'All', official: 'Official', read: 'Read Original ↗', share: 'Share',
     live: (n: number, t: number) => `Live from ${n}/${t} Ethiopian sources`,
-    loading: 'Loading news…', empty: 'No stories in this language yet.', error: 'Could not load the feed.',
-    retry: 'Try again', refresh: 'Refresh',
+    empty: 'No stories match. Choose All to see everything.', error: 'Could not load the feed.',
+    retry: 'Try again', refresh: 'Refresh now', loading: 'Loading news',
+    coverage: (n: number) => `${n} sources reported this`,
+    topics: { markets: 'Markets', business: 'Business', politics: 'Politics', society: 'Society', other: 'Other' },
   },
   am: {
-    hello: 'ሰላም', guest: 'እንኳን ደህና መጡ', all: 'ሁሉም', official: 'ይፋዊ', read: 'ዋናውን ያንብቡ ↗', share: 'አጋራ',
+    hello: 'ሰላም', all: 'ሁሉም', official: 'ይፋዊ', read: 'ዋናውን ያንብቡ ↗', share: 'አጋራ',
     live: (n: number, t: number) => `ከ${t} የኢትዮጵያ ምንጮች ${n}ቱ እየሰሩ ነው`,
-    loading: 'ዜና በመጫን ላይ…', empty: 'በዚህ ቋንቋ ገና ዜና የለም።', error: 'ዜናውን መጫን አልተቻለም።',
-    retry: 'እንደገና ይሞክሩ', refresh: 'አድስ',
+    empty: 'የሚዛመድ ዜና የለም። ሁሉንም ለማየት “ሁሉም”ን ይምረጡ።', error: 'ዜናውን መጫን አልተቻለም።',
+    retry: 'እንደገና ይሞክሩ', refresh: 'አሁን አድስ', loading: 'ዜና በመጫን ላይ',
+    coverage: (n: number) => `${n} ምንጮች ዘግበውታል`,
+    topics: { markets: 'ገበያ', business: 'ንግድ', politics: 'ፖለቲካ', society: 'ማህበራዊ', other: 'ሌላ' },
   },
 } as const;
 
@@ -60,9 +65,75 @@ function share(article: Article): void {
   open(`https://t.me/share/url?${query}`);
 }
 
+/** Today in the Ethiopian or Gregorian calendar, on Addis Ababa time. */
+function today(ui: Lang): { main: string; other: string } {
+  const format = (locale: string) =>
+    new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Addis_Ababa' }).format(new Date());
+  const ethiopian = format('am-ET-u-ca-ethiopic');
+  const gregorian = format(ui === 'am' ? 'am-ET-u-ca-gregory' : 'en-GB');
+  return ui === 'am' ? { main: ethiopian, other: gregorian } : { main: gregorian, other: ethiopian };
+}
+
+/** Keeps only the outlets in the chosen language; the first one left leads. */
+function visible(stories: Story[], lang: Filter, topic: Topic | 'all'): Story[] {
+  return stories.flatMap((s) => {
+    if (topic !== 'all' && s.topic !== topic) return [];
+    const articles = s.articles.filter((a) => lang === 'all' || a.lang === lang);
+    return articles.length ? [{ ...s, articles }] : [];
+  });
+}
+
+interface StoryProps {
+  story: Story;
+  ui: Lang;
+  first: boolean;
+}
+
+function StoryItem({ story, ui, first }: StoryProps) {
+  const t = UI[ui];
+  const [lead] = story.articles;
+  // One row per outlet besides the lead's.
+  const others = [...new Map(story.articles.map((a) => [a.sourceId, a])).values()].filter((a) => a.sourceId !== lead.sourceId);
+  return (
+    <article className={first ? 'story first' : 'story'}>
+      <div className="meta">
+        <b>{lead.sourceName}</b>
+        {lead.isOfficial && <span className="official">✓ {t.official}</span>}
+        <time dateTime={lead.publishedAt}>{relativeTime(lead.publishedAt, ui)}</time>
+        {story.topic && <span>{t.topics[story.topic]}</span>}
+      </div>
+      <div lang={lead.lang}>
+        <h2>{lead.title}</h2>
+        {lead.snippet && <p className="snippet">{lead.snippet}</p>}
+      </div>
+      {others.length > 0 && (
+        <details className="coverage">
+          <summary>{t.coverage(others.length + 1)}</summary>
+          <ul>
+            {others.map((a) => (
+              <li key={a.id}>
+                <button type="button" onClick={() => open(a.url)}>
+                  <small>{a.sourceName}, {relativeTime(a.publishedAt, ui)}</small>
+                  <span lang={a.lang}>{a.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <div className="actions">
+        <button type="button" className="primary" onClick={() => open(lead.url)}>{t.read}</button>
+        <button type="button" onClick={() => share(lead)}>{t.share}</button>
+      </div>
+    </article>
+  );
+}
+
 export default function Home() {
   const [ui, setUi] = useState<Lang>('en');
   const [filter, setFilter] = useState<Filter>('all');
+  const [topic, setTopic] = useState<Topic | 'all'>('all');
+  const [date, setDate] = useState<{ main: string; other: string } | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [feed, setFeed] = useState<FeedResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -91,87 +162,90 @@ export default function Home() {
     void load();
   }, [load]);
 
-  const articles = feed?.articles.filter((a) => filter === 'all' || a.lang === filter) ?? [];
-  const pill = (active: boolean) =>
-    `min-h-11 rounded-full px-4 text-sm font-medium ${
-      active ? 'bg-[var(--zb-button)] text-[var(--zb-button-text)]' : 'bg-[var(--zb-card)]'
-    }`;
+  // Set after mount so server and client render the same HTML.
+  useEffect(() => setDate(today(ui)), [ui]);
+
+  const stories = visible(feed?.stories ?? [], filter, topic);
+  const topics = TOPICS.filter((x) => feed?.stories.some((s) => s.topic === x));
+  const pick = (action: () => void) => () => {
+    window.Telegram?.WebApp?.HapticFeedback?.selectionChanged();
+    action();
+  };
 
   return (
-    <main className="mx-auto max-w-md px-4 pb-8 pt-4" lang={ui}>
-      <header className="space-y-2">
-        <h1 className="text-xl font-bold">Zena Brief • ዜና ብሪፍ</h1>
-        <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 truncate text-sm opacity-70">{t.hello}, {name ?? t.guest} 👋</p>
-          <div className="flex shrink-0 gap-1">
+    <main className="shell" lang={ui}>
+      <header className="mast">
+        <div className="brandrow">
+          <h1 className="brand">Zena Brief • ዜና ብሪፍ</h1>
+          <div className="toggle">
             {(['en', 'am'] as const).map((l) => (
-              <button key={l} type="button" aria-pressed={ui === l} onClick={() => setUi(l)} className={pill(ui === l)}>
+              <button key={l} type="button" aria-pressed={ui === l} onClick={pick(() => setUi(l))}>
                 {l === 'en' ? 'English' : 'አማርኛ'}
               </button>
             ))}
           </div>
         </div>
+        <p className="today">{date?.main ?? '\u00a0'}</p>
+        <p className="sub split">
+          <span>{date?.other}</span>
+          <span>{name ? `${t.hello}, ${name}` : t.hello} 👋</span>
+        </p>
       </header>
 
-      <nav className="mt-3 flex gap-2">
-        {(['all', 'en', 'am'] as const).map((f) => (
-          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={pill(filter === f)}>
-            {f === 'all' ? t.all : f === 'en' ? 'English' : 'አማርኛ'}
-          </button>
-        ))}
+      <nav className="filters">
+        <div className="langs">
+          {(['all', 'en', 'am'] as const).map((f) => (
+            <button key={f} type="button" aria-pressed={filter === f} onClick={pick(() => setFilter(f))}>
+              {f === 'all' ? t.all : f === 'en' ? 'English' : 'አማርኛ'}
+            </button>
+          ))}
+        </div>
+        <div className="topics">
+          {topics.length > 0 &&
+            (['all', ...topics] as const).map((x) => (
+              <button key={x} type="button" aria-pressed={topic === x} onClick={pick(() => setTopic(x))}>
+                {x === 'all' ? t.all : t.topics[x]}
+              </button>
+            ))}
+        </div>
       </nav>
 
       {feed && (
-        <details className="mt-3 rounded-xl bg-[var(--zb-card)] px-3 py-2 text-sm">
-          <summary className="cursor-pointer">
-            {feed.health.live > 0 ? '🟢' : '🔴'} {t.live(feed.health.live, feed.health.total)}
+        <details className="health">
+          <summary>
+            <span className={feed.health.live === feed.health.total ? 'dot' : 'dot off'} />
+            {t.live(feed.health.live, feed.health.total)}
           </summary>
-          <ul className="mt-2 space-y-1">
+          <ul>
             {feed.sourceStatuses.map((s) => (
-              <li key={s.id} className="flex justify-between gap-2">
-                <span>{s.ok ? '✅' : '⚠️'} {s.name}</span>
-                <span className="opacity-60">{s.ok ? s.count : s.error}</span>
+              <li key={s.id}>
+                <span>{s.name}</span>
+                <span>{s.ok ? `✓ ${s.count}` : s.error}</span>
               </li>
             ))}
           </ul>
-          <button type="button" disabled={loading} onClick={() => void load(true)} className={`mt-2 ${pill(true)}`}>
-            {t.refresh}
-          </button>
+          <button type="button" className="link" disabled={loading} onClick={() => void load(true)}>{t.refresh}</button>
         </details>
       )}
 
-      {loading && <p className="mt-6 text-center text-sm opacity-70" role="status">{t.loading}</p>}
-      {failed && (
-        <div className="mt-6 text-center text-sm">
-          <p className="mb-2">{t.error}</p>
-          <button type="button" onClick={() => void load()} className={pill(true)}>{t.retry}</button>
+      {loading && (
+        <div role="status" aria-label={t.loading}>
+          {(feed ? [0] : [0, 1, 2, 3]).map((i) => (
+            <div key={i} className="ghost" aria-hidden="true"><i /><i /><i /></div>
+          ))}
         </div>
       )}
-      {!loading && !failed && articles.length === 0 && <p className="mt-6 text-center text-sm opacity-70">{t.empty}</p>}
+      {failed && (
+        <div className="state">
+          <p>{t.error}</p>
+          <button type="button" className="link" onClick={() => void load()}>{t.retry}</button>
+        </div>
+      )}
+      {!loading && !failed && stories.length === 0 && <p className="state">{t.empty}</p>}
 
-      <ul className="mt-3 space-y-3">
-        {articles.map((a) => (
-          <li key={a.id}>
-            <article className="rounded-2xl bg-[var(--zb-card)] p-4">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="rounded-full border border-current px-2 py-0.5 font-medium">{a.sourceName}</span>
-                {a.isOfficial && (
-                  <span className="rounded-full bg-[var(--zb-button)] px-2 py-0.5 text-[var(--zb-button-text)]">{t.official}</span>
-                )}
-                <time dateTime={a.publishedAt} className="opacity-60">{relativeTime(a.publishedAt, ui)}</time>
-              </div>
-              <div lang={a.lang} className="break-words">
-                <h2 className="mt-2 font-semibold leading-snug">{a.title}</h2>
-                {a.snippet && <p className="mt-1 text-sm leading-relaxed opacity-80">{a.snippet}</p>}
-              </div>
-              <div className="mt-3 flex gap-2">
-                <button type="button" onClick={() => open(a.url)} className={`flex-1 ${pill(true)}`}>{t.read}</button>
-                <button type="button" onClick={() => share(a)} className={`${pill(false)} border border-current`}>{t.share}</button>
-              </div>
-            </article>
-          </li>
-        ))}
-      </ul>
+      {stories.map((s, i) => (
+        <StoryItem key={s.id} story={s} ui={ui} first={i === 0} />
+      ))}
     </main>
   );
 }
