@@ -1,1 +1,6 @@
 @import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), var(--font-ethiopic), system-ui, -apple-system, sans-serif;
+  --font-ethiopic: var(--font-ethiopic), "Nyala", "Ebrima", system-ui, sans-serif;
+}

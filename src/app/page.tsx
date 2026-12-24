@@ -1,251 +1,300 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { TOPICS, type Article, type FeedResponse, type Lang, type Story, type Topic } from '@/lib/sources';
-
-interface TelegramWebApp {
-  platform: string;
-  initDataUnsafe?: { user?: { first_name?: string } };
-  ready(): void;
-  expand(): void;
-  openLink(url: string): void;
-  openTelegramLink(url: string): void;
-  HapticFeedback?: { selectionChanged(): void };
-}
-
-declare global {
-  interface Window {
-    Telegram?: { WebApp?: TelegramWebApp };
-  }
-}
-
-type Filter = 'all' | Lang;
-
-const UI = {
-  en: {
-    hello: 'Hello', all: 'All', official: 'Official', read: 'Read Original ↗', share: 'Share',
-    live: (n: number, t: number) => `Live from ${n}/${t} Ethiopian sources`,
-    empty: 'No stories match. Choose All to see everything.', error: 'Could not load the feed.',
-    retry: 'Try again', refresh: 'Refresh now', loading: 'Loading news',
-    coverage: (n: number) => `${n} sources reported this`,
-    topics: { markets: 'Markets', business: 'Business', politics: 'Politics', society: 'Society', other: 'Other' },
-  },
-  am: {
-    hello: 'ሰላም', all: 'ሁሉም', official: 'ይፋዊ', read: 'ዋናውን ያንብቡ ↗', share: 'አጋራ',
-    live: (n: number, t: number) => `ከ${t} የኢትዮጵያ ምንጮች ${n}ቱ እየሰሩ ነው`,
-    empty: 'የሚዛመድ ዜና የለም። ሁሉንም ለማየት “ሁሉም”ን ይምረጡ።', error: 'ዜናውን መጫን አልተቻለም።',
-    retry: 'እንደገና ይሞክሩ', refresh: 'አሁን አድስ', loading: 'ዜና በመጫን ላይ',
-    coverage: (n: number) => `${n} ምንጮች ዘግበውታል`,
-    topics: { markets: 'ገበያ', business: 'ንግድ', politics: 'ፖለቲካ', society: 'ማህበራዊ', other: 'ሌላ' },
-  },
-} as const;
-
-function relativeTime(iso: string, lang: Lang): string {
-  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
-  const [value, unit]: [number, Intl.RelativeTimeFormatUnit] =
-    minutes < 60 ? [minutes, 'minute']
-    : minutes < 1440 ? [Math.floor(minutes / 60), 'hour']
-    : [Math.floor(minutes / 1440), 'day'];
-  return new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(-value, unit);
-}
-
-function open(url: string): void {
-  const tg = window.Telegram?.WebApp;
-  if (!tg || tg.platform === 'unknown') {
-    window.open(url, '_blank', 'noopener,noreferrer'); // normal browser
-  } else if (url.startsWith('https://t.me/')) {
-    tg.openTelegramLink(url); // stays inside Telegram
-  } else {
-    tg.openLink(url);
-  }
-}
-
-function share(article: Article): void {
-  const query = `url=${encodeURIComponent(article.url)}&text=${encodeURIComponent(article.title)}`;
-  open(`https://t.me/share/url?${query}`);
-}
-
-/** Today in the Ethiopian or Gregorian calendar, on Addis Ababa time. */
-function today(ui: Lang): { main: string; other: string } {
-  const format = (locale: string) =>
-    new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Addis_Ababa' }).format(new Date());
-  const ethiopian = format('am-ET-u-ca-ethiopic');
-  const gregorian = format(ui === 'am' ? 'am-ET-u-ca-gregory' : 'en-GB');
-  return ui === 'am' ? { main: ethiopian, other: gregorian } : { main: gregorian, other: ethiopian };
-}
-
-/** Keeps only the outlets in the chosen language; the first one left leads. */
-function visible(stories: Story[], lang: Filter, topic: Topic | 'all'): Story[] {
-  return stories.flatMap((s) => {
-    if (topic !== 'all' && s.topic !== topic) return [];
-    const articles = s.articles.filter((a) => lang === 'all' || a.lang === lang);
-    return articles.length ? [{ ...s, articles }] : [];
-  });
-}
-
-interface StoryProps {
-  story: Story;
-  ui: Lang;
-  first: boolean;
-}
-
-function StoryItem({ story, ui, first }: StoryProps) {
-  const t = UI[ui];
-  const [lead] = story.articles;
-  // One row per outlet besides the lead's.
-  const others = [...new Map(story.articles.map((a) => [a.sourceId, a])).values()].filter((a) => a.sourceId !== lead.sourceId);
-  return (
-    <article className={first ? 'story first' : 'story'}>
-      <div className="meta">
-        <b>{lead.sourceName}</b>
-        {lead.isOfficial && <span className="official">✓ {t.official}</span>}
-        <time dateTime={lead.publishedAt}>{relativeTime(lead.publishedAt, ui)}</time>
-        {story.topic && <span>{t.topics[story.topic]}</span>}
-      </div>
-      <div lang={lead.lang}>
-        <h2>{lead.title}</h2>
-        {lead.snippet && <p className="snippet">{lead.snippet}</p>}
-      </div>
-      {others.length > 0 && (
-        <details className="coverage">
-          <summary>{t.coverage(others.length + 1)}</summary>
-          <ul>
-            {others.map((a) => (
-              <li key={a.id}>
-                <button type="button" onClick={() => open(a.url)}>
-                  <small>{a.sourceName}, {relativeTime(a.publishedAt, ui)}</small>
-                  <span lang={a.lang}>{a.title}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      <div className="actions">
-        <button type="button" className="primary" onClick={() => open(lead.url)}>{t.read}</button>
-        <button type="button" onClick={() => share(lead)}>{t.share}</button>
-      </div>
-    </article>
-  );
-}
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AskNewsView, FREE_ASK_LIMIT } from '@/components/AskNewsView';
+import { BottomNav, type AppTab } from '@/components/BottomNav';
+import { EmptyState } from '@/components/EmptyState';
+import { FilterRail } from '@/components/FilterRail';
+import { Header } from '@/components/Header';
+import { IconCheckCircle } from '@/components/Icons';
+import { Masthead } from '@/components/Masthead';
+import { ProPreviewView } from '@/components/ProPreviewView';
+import { SimulatedCheckoutSheet } from '@/components/SimulatedCheckoutSheet';
+import { SkeletonFeed } from '@/components/SkeletonFeed';
+import { SourceHealthSheet } from '@/components/SourceHealthSheet';
+import { StoryCard } from '@/components/StoryCard';
+import { todayKey } from '@/lib/format';
+import { getCopy } from '@/lib/i18n';
+import {
+  defaultPrefs, hydratePrefsFromCloud, loadPrefs, savePrefs,
+  type ProProvider, type StoredPrefs,
+} from '@/lib/prefs';
+import type { FeedResponse, Lang, Regulator } from '@/lib/sources';
+import { filterStories, type FeedMode } from '@/lib/story-helpers';
+import { initTelegram, setBackButton, subscribeThemeChange } from '@/lib/telegram';
 
 export default function Home() {
-  const [ui, setUi] = useState<Lang>('en');
-  const [filter, setFilter] = useState<Filter>('all');
-  const [topic, setTopic] = useState<Topic | 'all'>('all');
-  const [date, setDate] = useState<{ main: string; other: string } | null>(null);
-  const [name, setName] = useState<string | null>(null);
+  const [userId, setUserId] = useState('anon');
+  const [firstName, setFirstName] = useState<string | null>(null);
+  const [prefs, setPrefs] = useState<StoredPrefs>(() => defaultPrefs());
+  const [tab, setTab] = useState<AppTab>('briefing');
+  const [mode, setMode] = useState<FeedMode>('top5');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const [feed, setFeed] = useState<FeedResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const t = UI[ui];
+  const [refreshing, setRefreshing] = useState(false);
+  const [hardError, setHardError] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [healthOpen, setHealthOpen] = useState(false);
+  const [checkoutProvider, setCheckoutProvider] = useState<ProProvider | null>(null);
+  const [seededQuestion, setSeededQuestion] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
-  const load = useCallback(async (refresh = false) => {
-    setLoading(true);
-    setFailed(false);
+  const feedRef = useRef<FeedResponse | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  feedRef.current = feed;
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
+  }, []);
+
+  const updatePrefs = useCallback((updater: (prev: StoredPrefs) => StoredPrefs) => {
+    setPrefs((prev) => {
+      const next = updater(prev);
+      savePrefs(userId, next);
+      return next;
+    });
+  }, [userId]);
+
+  const loadFeed = useCallback(async (isRefresh = false) => {
+    if (isRefresh && feedRef.current) setRefreshing(true);
+    else setLoading(true);
+    setHardError(false);
+    setRefreshFailed(false);
     try {
-      const res = await fetch(refresh ? '/api/feed?refresh=1' : '/api/feed', { cache: 'no-store' });
+      const res = await fetch(isRefresh ? '/api/feed?refresh=1' : '/api/feed', { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setFeed((await res.json()) as FeedResponse);
     } catch {
-      setFailed(true);
+      if (isRefresh && feedRef.current) setRefreshFailed(true);
+      else setHardError(true);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    const tg = window.Telegram?.WebApp;
-    tg?.ready();
-    tg?.expand();
-    setName(tg?.initDataUnsafe?.user?.first_name ?? null);
-    void load();
-  }, [load]);
+    const info = initTelegram();
+    setUserId(info.userId);
+    setFirstName(info.firstName);
+    setPrefs(loadPrefs(info.userId));
+    const unsubscribeTheme = subscribeThemeChange(() => {});
+    let active = true;
+    void hydratePrefsFromCloud(info.userId).then((merged) => {
+      if (active && merged) setPrefs(merged);
+    });
+    void loadFeed(false);
+    return () => {
+      active = false;
+      unsubscribeTheme();
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, [loadFeed]);
 
-  // Set after mount so server and client render the same HTML.
-  useEffect(() => setDate(today(ui)), [ui]);
+  useEffect(() => {
+    if (typeof document !== 'undefined') document.documentElement.lang = prefs.ui;
+  }, [prefs.ui]);
 
-  const stories = visible(feed?.stories ?? [], filter, topic);
-  const topics = TOPICS.filter((x) => feed?.stories.some((s) => s.topic === x));
-  const pick = (action: () => void) => () => {
-    window.Telegram?.WebApp?.HapticFeedback?.selectionChanged();
-    action();
-  };
+  useEffect(() => {
+    if (checkoutProvider !== null) return setBackButton(true, () => setCheckoutProvider(null));
+    if (healthOpen) return setBackButton(true, () => setHealthOpen(false));
+    if (searchOpen && tab === 'briefing') {
+      return setBackButton(true, () => {
+        setQuery('');
+        setSearchOpen(false);
+      });
+    }
+    if (tab !== 'briefing') return setBackButton(true, () => setTab('briefing'));
+    return setBackButton(false, () => {});
+  }, [checkoutProvider, healthOpen, searchOpen, tab]);
+
+  const savedSet = useMemo(() => new Set(prefs.savedIds), [prefs.savedIds]);
+  const visibleStories = useMemo(
+    () => (feed ? filterStories(feed.stories, prefs.langFilter, prefs.topic, query, mode, savedSet) : []),
+    [feed, mode, prefs.langFilter, prefs.topic, query, savedSet],
+  );
+  const today = todayKey();
+  const remainingAsks = Math.max(0, FREE_ASK_LIMIT - (prefs.askDate === today ? prefs.askCount : 0));
+  const t = getCopy(prefs.ui);
+
+  const toggleSave = useCallback((storyId: string) => {
+    updatePrefs((prev) => ({
+      ...prev,
+      savedIds: prev.savedIds.includes(storyId)
+        ? prev.savedIds.filter((id) => id !== storyId)
+        : [storyId, ...prev.savedIds].slice(0, 120),
+    }));
+  }, [updatePrefs]);
+
+  const toggleRegulator = useCallback((reg: Regulator) => {
+    updatePrefs((prev) => {
+      const curr = prev.followedRegulators ?? [];
+      return {
+        ...prev,
+        followedRegulators: curr.includes(reg) ? curr.filter((r) => r !== reg) : [...curr, reg],
+      };
+    });
+  }, [updatePrefs]);
+
+  const handleAskSeed = useCallback((prompt: string) => {
+    setSeededQuestion(prompt);
+    setTab('ask');
+  }, []);
+
+  const handleAskSucceeded = useCallback(() => {
+    updatePrefs((prev) => {
+      const key = todayKey();
+      return { ...prev, askDate: key, askCount: (prev.askDate === key ? prev.askCount : 0) + 1 };
+    });
+  }, [updatePrefs]);
+
+  const resetFilters = useCallback(() => {
+    setQuery('');
+    setSearchOpen(false);
+    updatePrefs((prev) => ({ ...prev, topic: 'all', langFilter: 'all' }));
+  }, [updatePrefs]);
+
+  const emptyKind = hardError
+    ? 'error'
+    : mode === 'saved' && prefs.savedIds.length === 0
+      ? 'saved'
+      : query.trim()
+        ? 'search'
+        : 'filter';
 
   return (
-    <main className="shell" lang={ui}>
-      <header className="mast">
-        <div className="brandrow">
-          <h1 className="brand">Zena Brief • ዜና ብሪፍ</h1>
-          <div className="toggle">
-            {(['en', 'am'] as const).map((l) => (
-              <button key={l} type="button" aria-pressed={ui === l} onClick={pick(() => setUi(l))}>
-                {l === 'en' ? 'English' : 'አማርኛ'}
-              </button>
-            ))}
-          </div>
-        </div>
-        <p className="today">{date?.main ?? '\u00a0'}</p>
-        <p className="sub split">
-          <span>{date?.other}</span>
-          <span>{name ? `${t.hello}, ${name}` : t.hello} 👋</span>
-        </p>
-      </header>
+    <div className="zb-shell" lang={prefs.ui}>
+      <Header
+        ui={prefs.ui}
+        onChangeUi={(next: Lang) => updatePrefs((prev) => ({ ...prev, ui: next }))}
+        liveCount={feed?.health.live ?? 0}
+        totalCount={feed?.health.total ?? 0}
+        refreshing={refreshing}
+        onOpenHealth={() => setHealthOpen(true)}
+        onBrandClick={() => {
+          setTab('briefing');
+          setMode('top5');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
 
-      <nav className="filters">
-        <div className="langs">
-          {(['all', 'en', 'am'] as const).map((f) => (
-            <button key={f} type="button" aria-pressed={filter === f} onClick={pick(() => setFilter(f))}>
-              {f === 'all' ? t.all : f === 'en' ? 'English' : 'አማርኛ'}
-            </button>
-          ))}
-        </div>
-        <div className="topics">
-          {topics.length > 0 &&
-            (['all', ...topics] as const).map((x) => (
-              <button key={x} type="button" aria-pressed={topic === x} onClick={pick(() => setTopic(x))}>
-                {x === 'all' ? t.all : t.topics[x]}
-              </button>
-            ))}
-        </div>
-      </nav>
+      <main className="zb-main">
+        {tab === 'briefing' && (
+          <>
+            <Masthead
+              ui={prefs.ui}
+              firstName={firstName}
+              fetchedAt={feed?.fetchedAt}
+              stale={feed?.stale}
+              refreshFailed={refreshFailed}
+              refreshing={refreshing}
+              onRefresh={() => void loadFeed(true)}
+            />
+            <FilterRail
+              ui={prefs.ui}
+              mode={mode}
+              onChangeMode={setMode}
+              totalCount={feed?.stories.length ?? 0}
+              savedCount={prefs.savedIds.length}
+              topicFilter={prefs.topic}
+              onChangeTopic={(topic) => updatePrefs((prev) => ({ ...prev, topic }))}
+              langFilter={prefs.langFilter}
+              onChangeLangFilter={(langFilter) => updatePrefs((prev) => ({ ...prev, langFilter }))}
+              searchOpen={searchOpen}
+              onToggleSearch={setSearchOpen}
+              query={query}
+              onChangeQuery={setQuery}
+            />
+            {loading ? (
+              <SkeletonFeed />
+            ) : hardError || visibleStories.length === 0 ? (
+              <EmptyState
+                kind={emptyKind}
+                ui={prefs.ui}
+                query={query}
+                onRetry={() => void loadFeed(false)}
+                onResetFilters={resetFilters}
+                onAskQuery={handleAskSeed}
+                onBrowseTop5={() => setMode('top5')}
+              />
+            ) : (
+              <div className="zb-feed">
+                {visibleStories.map((story, idx) => (
+                  <StoryCard
+                    key={story.id}
+                    story={story}
+                    rank={idx + 1}
+                    ui={prefs.ui}
+                    variant={idx === 0 && mode !== 'saved' ? 'hero' : 'regular'}
+                    saved={savedSet.has(story.id)}
+                    followedRegulators={prefs.followedRegulators}
+                    onToggleSave={toggleSave}
+                    onAskAbout={handleAskSeed}
+                  />
+                ))}
+              </div>
+            )}
+          </>
+        )}
 
-      {feed && (
-        <details className="health">
-          <summary>
-            <span className={feed.health.live === feed.health.total ? 'dot' : 'dot off'} />
-            {t.live(feed.health.live, feed.health.total)}
-          </summary>
-          <ul>
-            {feed.sourceStatuses.map((s) => (
-              <li key={s.id}>
-                <span>{s.name}</span>
-                <span>{s.ok ? `✓ ${s.count}` : s.error}</span>
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="link" disabled={loading} onClick={() => void load(true)}>{t.refresh}</button>
-        </details>
+        {tab === 'ask' && (
+          <AskNewsView
+            ui={prefs.ui}
+            proPreview={prefs.proPreview}
+            remainingAsks={remainingAsks}
+            seededQuestion={seededQuestion}
+            onConsumeSeed={() => setSeededQuestion(null)}
+            onAskSucceeded={handleAskSucceeded}
+            onOpenPro={() => setTab('pro')}
+          />
+        )}
+
+        {tab === 'pro' && (
+          <ProPreviewView
+            ui={prefs.ui}
+            proPreview={prefs.proPreview}
+            proProvider={prefs.proProvider}
+            followedRegulators={prefs.followedRegulators ?? []}
+            onToggleRegulator={toggleRegulator}
+            onOpenCheckout={setCheckoutProvider}
+            onDeactivate={() => {
+              updatePrefs((prev) => ({ ...prev, proPreview: false, proProvider: undefined }));
+              showToast(prefs.ui === 'am' ? 'ወደ ነጻ እቅድ ተመልሰዋል' : 'Switched back to Free plan');
+            }}
+          />
+        )}
+      </main>
+
+      <BottomNav ui={prefs.ui} activeTab={tab} proActive={prefs.proPreview} onSelectTab={setTab} />
+      <SourceHealthSheet
+        open={healthOpen}
+        ui={prefs.ui}
+        feed={feed}
+        refreshing={refreshing}
+        onRefresh={() => void loadFeed(true)}
+        onClose={() => setHealthOpen(false)}
+      />
+      <SimulatedCheckoutSheet
+        open={checkoutProvider !== null}
+        ui={prefs.ui}
+        initialProvider={checkoutProvider ?? 'telebirr'}
+        onConfirm={(provider) => {
+          updatePrefs((prev) => ({ ...prev, proPreview: true, proProvider: provider }));
+          setCheckoutProvider(null);
+          showToast(t.pro.activatedToast);
+        }}
+        onClose={() => setCheckoutProvider(null)}
+      />
+      {toast && (
+        <div className="zb-toast" role="status" aria-live="polite">
+          <IconCheckCircle size={15} />
+          <span>{toast}</span>
+        </div>
       )}
-
-      {loading && (
-        <div role="status" aria-label={t.loading}>
-          {(feed ? [0] : [0, 1, 2, 3]).map((i) => (
-            <div key={i} className="ghost" aria-hidden="true"><i /><i /><i /></div>
-          ))}
-        </div>
-      )}
-      {failed && (
-        <div className="state">
-          <p>{t.error}</p>
-          <button type="button" className="link" onClick={() => void load()}>{t.retry}</button>
-        </div>
-      )}
-      {!loading && !failed && stories.length === 0 && <p className="state">{t.empty}</p>}
-
-      {stories.map((s, i) => (
-        <StoryItem key={s.id} story={s} ui={ui} first={i === 0} />
-      ))}
-    </main>
+    </div>
   );
 }
