@@ -1,56 +1,128 @@
-import { NextResponse, type NextRequest } from 'next/server';
-import { clusterStories } from '@/lib/cluster';
-import { fetchAll, rank } from '@/lib/fetcher';
+import { after, NextRequest, NextResponse } from 'next/server';
+import { runIngest } from '@/lib/ingest';
 import type { FeedResponse, FeedSnapshot } from '@/lib/sources';
-import { FRESH_TTL_MS, getHistory, getLatest, persistence, save } from '@/lib/store';
+import { FRESH_TTL_MS, getHistory, getLatest, persistence } from '@/lib/store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
-const MIN_REFRESH_GAP_MS = 60 * 1000; // ?refresh=1 is public, so limit it
-let inFlight: Promise<FeedSnapshot> | null = null;
+const MIN_REFRESH_GAP_MS = 30_000;
+const DEFAULT_HISTORY_LIMIT = 100;
+const MAX_HISTORY_LIMIT = 300;
+const NO_STORE = { 'Cache-Control': 'no-store' };
 
-async function ingest(previous: FeedSnapshot | null): Promise<FeedSnapshot> {
-  const { articles, sourceStatuses } = await fetchAll();
-  // A source that fails this round keeps its last known items.
-  const failed = new Set(sourceStatuses.filter((s) => !s.ok).map((s) => s.id));
-  const carried = previous?.articles.filter((a) => failed.has(a.sourceId)) ?? [];
-  const ranked = rank([...articles, ...carried]);
-  const { stories, grouping } = await clusterStories(ranked);
-  const snapshot: FeedSnapshot = {
-    fetchedAt: new Date().toISOString(),
-    articles: ranked,
-    stories,
-    grouping,
-    sourceStatuses,
-  };
-  await save(snapshot);
-  return snapshot;
-}
-
-export async function GET(request: NextRequest) {
-  const params = request.nextUrl.searchParams;
-  let snapshot = await getLatest();
-  const age = snapshot ? Date.now() - Date.parse(snapshot.fetchedAt) : Infinity;
-  const forced = params.get('refresh') === '1' && age > MIN_REFRESH_GAP_MS;
-
-  // !snapshot.stories: saved by the Phase 1 code
-  if (!snapshot?.stories || age > FRESH_TTL_MS || forced) {
-    inFlight ??= ingest(snapshot).finally(() => {
-      inFlight = null;
-    });
-    snapshot = await inFlight;
-  }
-
-  const body: FeedResponse = {
+function toFeedResponse(snapshot: FeedSnapshot, stale?: boolean): FeedResponse {
+  return {
     ...snapshot,
-    articles: params.get('history') === '1' ? await getHistory() : snapshot.articles,
     health: {
       live: snapshot.sourceStatuses.filter((s) => s.ok).length,
       total: snapshot.sourceStatuses.length,
     },
     persistence,
+    ...(stale ? { stale: true } : {}),
   };
-  return NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
+}
+
+function scheduleBackgroundRefresh(previous: FeedSnapshot): void {
+  const task = async () => {
+    try {
+      await runIngest(previous);
+    } catch (error) {
+      console.warn(
+        'Background feed refresh failed:',
+        error instanceof Error ? error.message : 'Unknown error',
+      );
+    }
+  };
+
+  try {
+    after(task);
+  } catch {
+    void task();
+  }
+}
+
+export async function GET(req: NextRequest): Promise<NextResponse> {
+  try {
+    const params = req.nextUrl.searchParams;
+
+    if (params.get('history') === '1') {
+      const rawLimit = Number.parseInt(params.get('limit') ?? String(DEFAULT_HISTORY_LIMIT), 10);
+      const limit = Number.isFinite(rawLimit)
+        ? Math.min(MAX_HISTORY_LIMIT, Math.max(1, rawLimit))
+        : DEFAULT_HISTORY_LIMIT;
+      const history = await getHistory();
+      return NextResponse.json(
+        {
+          articles: history.slice(0, limit),
+          total: history.length,
+          persistence,
+        },
+        { headers: NO_STORE },
+      );
+    }
+
+    const snapshot = await getLatest();
+
+    // Cold start or empty legacy snapshot: run ingest synchronously.
+    if (!snapshot || snapshot.articles.length === 0) {
+      try {
+        const fresh = await runIngest(null);
+        if (fresh.articles.length === 0) {
+          return NextResponse.json(
+            {
+              error: 'All news sources are temporarily unavailable.',
+              sourceStatuses: fresh.sourceStatuses,
+              persistence,
+            },
+            { status: 503, headers: NO_STORE },
+          );
+        }
+        return NextResponse.json(toFeedResponse(fresh), { headers: NO_STORE });
+      } catch (error) {
+        console.warn(
+          'Cold-start feed ingest failed:',
+          error instanceof Error ? error.message : 'Unknown error',
+        );
+        return NextResponse.json(
+          { error: 'Unable to load news feed right now.', persistence },
+          { status: 503, headers: NO_STORE },
+        );
+      }
+    }
+
+    const ageMs = Date.now() - Date.parse(snapshot.fetchedAt);
+    const hasInvalidAge = Number.isNaN(ageMs);
+    // Guard against empty-stories infinite refresh loop.
+    const needsUpgrade = snapshot.stories.length > 0 && !snapshot.stories[0]?.scoreBreakdown;
+    const isStale = hasInvalidAge || ageMs > FRESH_TTL_MS || needsUpgrade;
+    const wantsRefresh = params.get('refresh') === '1';
+
+    if (wantsRefresh && (hasInvalidAge || ageMs > MIN_REFRESH_GAP_MS || needsUpgrade)) {
+      try {
+        const fresh = await runIngest(snapshot);
+        return NextResponse.json(toFeedResponse(fresh), { headers: NO_STORE });
+      } catch (error) {
+        console.warn(
+          'Manual feed refresh failed, serving cached snapshot:',
+          error instanceof Error ? error.message : 'Unknown error',
+        );
+        return NextResponse.json(toFeedResponse(snapshot, true), { headers: NO_STORE });
+      }
+    }
+
+    if (isStale) {
+      scheduleBackgroundRefresh(snapshot);
+      return NextResponse.json(toFeedResponse(snapshot, true), { headers: NO_STORE });
+    }
+
+    return NextResponse.json(toFeedResponse(snapshot), { headers: NO_STORE });
+  } catch (error) {
+    console.warn('Feed route failed:', error instanceof Error ? error.message : 'Unknown error');
+    return NextResponse.json(
+      { error: 'Feed service unavailable.', persistence },
+      { status: 503, headers: NO_STORE },
+    );
+  }
 }
