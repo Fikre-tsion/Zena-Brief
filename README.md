@@ -5,7 +5,7 @@
 Built by **Team Qene Tech** for the **DevFest Addis 2026 Hackathon (Build for Adwa)** — *Challenge 01: AI-Powered Telegram Mini Apps (Featured Idea 1)*.
 
 - **Live Telegram Mini App:** `https://t.me/<BOT_USERNAME>`
-- **WebApp URL (Vercel):** `https://<VERCEL_DOMAIN>.vercel.app`
+- **WebApp URL (Vercel):** https://zena-brief.vercel.app
 - **2-Minute Demo Video:** *(Added Friday before 20:00)*
 
 ---
