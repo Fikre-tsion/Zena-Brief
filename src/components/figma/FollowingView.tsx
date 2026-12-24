@@ -78,7 +78,7 @@ export function FollowingView({
       <header className="zf-appbar" style={{ minHeight: 71 }}>
         <h1 className="zf-page-title" lang={ui}>
           {ui === 'am' ? 'እከተላለሁ' : 'Following'}
-          <span className="zf-page-dot">.</span>
+          <span className="zf-page-dot" aria-hidden="true">.</span>
         </h1>
         <span
           className="zf-ethiopic"
@@ -284,6 +284,7 @@ export function FollowingView({
                         alt=""
                         width={13}
                         height={13}
+                        className={active ? undefined : 'zf-icon-adapt'}
                         style={{ display: 'block' }}
                       />
                     </span>

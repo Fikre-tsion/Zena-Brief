@@ -76,7 +76,7 @@ export function HeadlinesView({
       <header className="zf-appbar" style={{ minHeight: 71 }}>
         <h1 className="zf-page-title" lang={ui}>
           {ui === 'am' ? 'ዋና ዜና' : 'Headlines'}
-          <span className="zf-page-dot">.</span>
+          <span className="zf-page-dot" aria-hidden="true">.</span>
         </h1>
         <button
           type="button"

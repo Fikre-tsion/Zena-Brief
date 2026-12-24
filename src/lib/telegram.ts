@@ -165,13 +165,7 @@ export function resolveColorScheme(): TelegramColorScheme {
   if (isTelegramContext(tg) && (tg?.colorScheme === 'dark' || tg?.colorScheme === 'light')) {
     return tg.colorScheme;
   }
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    try {
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    } catch {
-      return 'light';
-    }
-  }
+  // Match Figma's warm paper light theme by default outside Telegram; users can toggle dark mode on Following.
   return 'light';
 }
 

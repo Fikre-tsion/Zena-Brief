@@ -171,7 +171,7 @@ export function AskNewsFigmaView({
 
           <h1 className="zf-ask-title" lang={ui}>
             {ui === 'am' ? 'ዜናውን ይጠይቁ' : 'Ask the News'}
-            <span style={{ color: 'var(--bright)' }}>.</span>
+            <span style={{ color: 'var(--bright)' }} aria-hidden="true">.</span>
           </h1>
           <p className="zf-ask-sub" lang={ui}>
             {ui === 'am'
