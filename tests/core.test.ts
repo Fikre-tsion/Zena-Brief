@@ -8,11 +8,11 @@ import {
   validateAskOutput,
 } from '../src/lib/ask-guard';
 import { basicGroups, inferTopic, toStories } from '../src/lib/cluster';
-import { detectLang, normalizeUrl, scrubPii } from '../src/lib/fetcher';
+import { detectLang, normalizeUrl, parseTelegram, scrubPii } from '../src/lib/fetcher';
 import { getTimeGreeting } from '../src/lib/figma-helpers';
 import { isAllowedImageUrl } from '../src/lib/image-policy';
 import { CURRENT_ONBOARDING_VERSION, defaultPrefs, hasCompletedOnboarding } from '../src/lib/prefs';
-import type { Article } from '../src/lib/sources';
+import { SOURCES, type Article } from '../src/lib/sources';
 import { sanitizeTelegramPhotoUrl } from '../src/lib/telegram';
 import {
   chunkForSpeech,
@@ -249,11 +249,52 @@ describe('PII scrubbing, URL hygiene & image SSRF policy', () => {
 
   it('allows only HTTPS images on verified publisher or Telegram CDN hosts', () => {
     assert.ok(isAllowedImageUrl('https://cdn4.telesco.pe/file/photo.jpg'));
+    assert.ok(
+      isAllowedImageUrl('https://cdn4.telesco.pe/file/s7PCUY1X1avatarEmojiToken.jpg'),
+      'signed Telegram CDN /file/ tokens must not false-positive on SKIP_IMAGE_RE',
+    );
     assert.ok(isAllowedImageUrl('https://shegastrpool.blob.core.windows.net/img/a.webp'));
+    assert.equal(isAllowedImageUrl('https://shega.co/images/1x1.png'), null);
+    assert.equal(isAllowedImageUrl('https://shega.co/tracker/pixel.gif'), null);
     assert.equal(isAllowedImageUrl('http://shega.co/a.jpg'), null);
     assert.equal(isAllowedImageUrl('https://127.0.0.1/admin.png'), null);
     assert.equal(isAllowedImageUrl('https://localhost:3000/secret.png'), null);
     assert.equal(isAllowedImageUrl('https://random-untrusted.example/a.jpg'), null);
+  });
+
+  it('extracts Telegram photo, video thumb, link preview, and right preview while ignoring replies and userpics', () => {
+    const src = SOURCES.find((s) => s.id === 'reporter')!;
+    const html = `
+      <div class="tgme_widget_message" data-post="thereporterethiopia/101">
+        <i class="tgme_widget_message_user_photo"><img src="https://cdn1.telesco.pe/file/userpic.jpg"></i>
+        <a class="tgme_widget_message_reply"><i class="tgme_widget_message_photo_wrap" style="background-image:url('https://cdn4.telesco.pe/file/quoted.jpg')"></i></a>
+        <i class="link_preview_image" style="background-image:url('https://cdn4.telesco.pe/file/link-card.jpg')"></i>
+        <div class="tgme_widget_message_text js-message_text">Headline one for link preview test</div>
+        <span class="tgme_widget_message_date"><time datetime="2026-12-25T10:00:00+00:00"></time></span>
+      </div>
+      <div class="tgme_widget_message" data-post="thereporterethiopia/102">
+        <i style="background-image:url('//cdn4.telesco.pe/file/video-poster.jpg')" class="tgme_widget_message_video_thumb"></i>
+        <div class="tgme_widget_message_text js-message_text">Headline two for video thumbnail test</div>
+        <span class="tgme_widget_message_date"><time datetime="2026-12-25T11:00:00+00:00"></time></span>
+      </div>
+      <div class="tgme_widget_message" data-post="thereporterethiopia/103">
+        <i class="link_preview_right_image" style="background-image:url('https://cdn4.telesco.pe/file/right-thumb.jpg')"></i>
+        <div class="tgme_widget_message_text js-message_text">Headline three for right link preview</div>
+        <span class="tgme_widget_message_date"><time datetime="2026-12-25T12:00:00+00:00"></time></span>
+      </div>
+      <div class="tgme_widget_message" data-post="thereporterethiopia/104">
+        <i class="tgme_widget_message_user_photo" style="background-image:url('https://cdn1.telesco.pe/file/avatar-only.jpg')"></i>
+        <a class="tgme_widget_message_reply"><i class="link_preview_image" style="background-image:url('https://cdn4.telesco.pe/file/reply-lp.jpg')"></i></a>
+        <div class="tgme_widget_message_text js-message_text">Headline four genuinely text only post</div>
+        <span class="tgme_widget_message_date"><time datetime="2026-12-25T13:00:00+00:00"></time></span>
+      </div>
+    `;
+    const parsed = parseTelegram(html, src);
+    assert.equal(parsed.length, 4);
+    assert.equal(parsed[0].imageUrl, 'https://cdn4.telesco.pe/file/link-card.jpg');
+    assert.equal(parsed[1].imageUrl, 'https://cdn4.telesco.pe/file/video-poster.jpg');
+    assert.equal(parsed[2].imageUrl, 'https://cdn4.telesco.pe/file/right-thumb.jpg');
+    assert.equal(parsed[3].imageUrl, undefined, 'quoted replies and channel avatars must not be used');
   });
 
   it('validates Telegram profile photo URLs and formats Addis Ababa greetings', () => {

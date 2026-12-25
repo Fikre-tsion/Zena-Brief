@@ -151,17 +151,22 @@ export function ForYouView({
     }
     audio.playQueue(topFive.map((s) => buildTrack(s)), 0, true);
   };
-  // Diverse top trending publishers & their latest/top story (never 4 identical "Policy" rings!).
+  // Diverse top trending publishers — prefer each outlet's latest photo-bearing story for the ring.
   const trendingSourceRings = useMemo(() => {
-    const picked: Story[] = [];
-    const seenSources = new Set<string>();
+    const pickedBySource = new Map<string, Story>();
     for (const s of stories) {
       const sid = s.articles[0]?.sourceId;
-      if (!sid || seenSources.has(sid)) continue;
-      seenSources.add(sid);
-      picked.push(s);
-      if (picked.length >= 8) break;
+      if (!sid) continue;
+      const existing = pickedBySource.get(sid);
+      if (!existing) {
+        pickedBySource.set(sid, s);
+        continue;
+      }
+      if (!getStoryImageUrl(existing) && getStoryImageUrl(s)) {
+        pickedBySource.set(sid, s);
+      }
     }
+    const picked = [...pickedBySource.values()].slice(0, 8);
     const base = picked.length > 0 ? picked : topFive;
     const unseen = base.filter((s) => !readIds.has(s.id));
     const seen = base.filter((s) => readIds.has(s.id));

@@ -42,6 +42,14 @@ function isAllowedHost(hostname: string): boolean {
   return false;
 }
 
+function isTelegramFileCdn(parsed: URL): boolean {
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  const isCdnHost =
+    (host.endsWith('.telesco.pe') && /^cdn\d*\.telesco\.pe$/.test(host)) ||
+    (host.endsWith('.telegram.org') && /^cdn\d*\.telegram\.org$/.test(host));
+  return isCdnHost && parsed.pathname.startsWith('/file/');
+}
+
 /**
  * Validates that an article image URL is HTTPS, non-tracking, and belongs strictly
  * to our verified Ethiopian news publisher or Telegram CDN allowlist.
@@ -50,7 +58,6 @@ export function isAllowedImageUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 1200) return null;
-  if (SKIP_IMAGE_RE.test(trimmed)) return null;
 
   let parsed: URL;
   try {
@@ -62,6 +69,8 @@ export function isAllowedImageUrl(raw: unknown): string | null {
   if (parsed.protocol !== 'https:') return null;
   if (parsed.username || parsed.password) return null;
   if (!isAllowedHost(parsed.hostname)) return null;
+  // Signed Telegram CDN /file/<base64> tokens can randomly contain substrings like "1X1".
+  if (!isTelegramFileCdn(parsed) && SKIP_IMAGE_RE.test(trimmed)) return null;
 
   return parsed.toString();
 }

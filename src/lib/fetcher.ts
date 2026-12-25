@@ -563,17 +563,39 @@ function extractRssImage(rawBlock: string): string | undefined {
   return undefined;
 }
 
+const TELEGRAM_MEDIA_CLASSES = [
+  'tgme_widget_message_photo_wrap',
+  'tgme_widget_message_video_thumb',
+  'tgme_widget_message_roundvideo_thumb',
+  'link_preview_image',
+  'link_preview_right_image',
+] as const;
+
+function extractBgImageForClass(html: string, cls: string): string | undefined {
+  const tagRe = new RegExp(`<([a-z0-9]+)\\b[^>]*\\bclass="[^"]*\\b${cls}\\b[^"]*"[^>]*>`, 'gi');
+  for (const m of html.matchAll(tagRe)) {
+    const tag = m[0];
+    const bg = tag.match(/style="[^"]*background-image\s*:\s*url\(\s*['"]?([^'")]+)['"]?\s*\)/i)?.[1];
+    if (!bg) continue;
+    const decoded = decodeEntities(bg).trim();
+    const normalized = decoded.startsWith('//') ? `https:${decoded}` : decoded;
+    const safe = isAllowedImageUrl(normalized);
+    if (safe) return safe;
+  }
+  return undefined;
+}
+
 function extractTelegramImage(block: string): string | undefined {
-  // Strip any embedded reply quote block so we only pick the post's own attached photo.
-  const withoutReply = block.replace(
-    /<a\b[^>]*class="[^"]*\btgme_widget_message_reply\b[^"]*"[^>]*>[\s\S]*?<\/a>/gi,
-    '',
-  );
-  const photoWrap = withoutReply.match(
-    /<a\b[^>]*class="[^"]*\btgme_widget_message_photo_wrap\b[^"]*"[^>]*style="[^"]*background-image\s*:\s*url\(\s*['"]?([^'")]+)['"]?\s*\)/i,
-  )?.[1];
-  if (!photoWrap) return undefined;
-  return isAllowedImageUrl(decodeEntities(photoWrap)) ?? undefined;
+  // Strip quoted replies and channel userpics so we only pick the post's own attached media.
+  const cleaned = block
+    .replace(/<a\b[^>]*class="[^"]*\btgme_widget_message_reply\b[^"]*"[^>]*>[\s\S]*?<\/a>/gi, '')
+    .replace(/<i\b[^>]*class="[^"]*\btgme_widget_message_user_photo\b[^"]*"[^>]*>[\s\S]*?<\/i>/gi, '');
+
+  for (const cls of TELEGRAM_MEDIA_CLASSES) {
+    const found = extractBgImageForClass(cleaned, cls);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 export function parseRss(xml: string, source: NewsSource): Article[] {
