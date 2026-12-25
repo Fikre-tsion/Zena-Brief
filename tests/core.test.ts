@@ -19,11 +19,19 @@ import { isAllowedImageUrl } from '../src/lib/image-policy';
 import {
   BANK_CAPITAL_BARS,
   BANK_CAPITAL_TARGET_B,
-  buildSparklineGeometry,
+  buildProChartGeometry,
   COMPLIANCE_DIRECTIVES,
   FX_PAIR_LIST,
-  FX_PAIRS,
+  prioritizeDirectivesForRole,
 } from '../src/lib/markets-data';
+import {
+  buildSeriesFromCbe,
+  parseBoaRatesHtml,
+  parseCbeHistory,
+  parseDashenRatesHtml,
+  parseFrankfurterV2,
+} from '../src/lib/markets-parse';
+import { computeTrialAccess, TRIAL_DURATION_MS } from '../src/lib/trial';
 import { CURRENT_ONBOARDING_VERSION, defaultPrefs, hasCompletedOnboarding } from '../src/lib/prefs';
 import { SOURCES, type Article } from '../src/lib/sources';
 import { sanitizeTelegramPhotoUrl } from '../src/lib/telegram';
@@ -515,42 +523,98 @@ describe('Regulatory watchlist & Decision Brief helpers (decision-brief.ts)', ()
   });
 });
 
-describe('Markets & Compliance intelligence data (markets-data.ts)', () => {
-  it('provides USD/ETB, EUR/ETB, GBP/ETB FX series, spreads, compliance directives, and 15B ETB capital benchmarks', () => {
-    assert.deepEqual(FX_PAIR_LIST, ['USD/ETB', 'EUR/ETB', 'GBP/ETB']);
-    for (const code of FX_PAIR_LIST) {
-      const pair = FX_PAIRS[code];
-      assert.ok(pair.series7d.length >= 7, `${code} 7D series missing`);
-      assert.ok(pair.series30d.length >= 14, `${code} 30D series missing`);
-      assert.equal(pair.spreads.length, 3, `${code} must include 3 bank spreads`);
-      for (const s of pair.spreads) {
-        assert.ok(s.sell >= s.buy, `${code} ${s.bank} sell must be >= buy`);
-      }
-    }
+describe('Live Markets parsers, audited filings, trial & role lens', () => {
+  it('parses real CBE, Dashen, BoA, and Frankfurter v2 payloads cleanly without fabricating data', () => {
+    const cbeDays = parseCbeHistory([
+      {
+        Date: '2026-12-25',
+        ExchangeRate: [
+          { cashBuying: 161.4559, cashSelling: 164.685, currency: { CurrencyCode: 'USD' } },
+          { cashBuying: 185.3029, cashSelling: 189.009, currency: { CurrencyCode: 'EUR' } },
+        ],
+      },
+      {
+        Date: '2026-12-24',
+        ExchangeRate: [
+          { cashBuying: 161.1, cashSelling: 164.3, currency: { CurrencyCode: 'USD' } },
+        ],
+      },
+    ]);
+    assert.equal(cbeDays.length, 2);
+    assert.equal(cbeDays[0].date, '2026-12-24', 'sorted oldest -> newest');
+    const usdSeries = buildSeriesFromCbe(cbeDays, 'USD/ETB');
+    assert.equal(usdSeries.length, 2);
+    assert.ok(usdSeries[1].value > 162 && usdSeries[1].buy === 161.4559);
 
-    assert.deepEqual(
-      COMPLIANCE_DIRECTIVES.map((d) => d.code),
-      ['FXD/04/2026', 'SBB/96/2025', 'SBB/95/2025'],
-    );
-    for (const dir of COMPLIANCE_DIRECTIVES) {
-      assert.ok(dir.askEn.trim().length > 10);
-      assert.ok(dir.askAm.trim().length > 10);
-    }
+    const dashen = parseDashenRatesHtml('<td>US Dollar</td><td>161.1787</td><td>164.4023</td><td>Euro</td><td>187.2025</td><td>190.9465</td>');
+    assert.deepEqual(dashen['USD/ETB'], { buy: 161.1787, sell: 164.4023 });
+    assert.deepEqual(dashen['EUR/ETB'], { buy: 187.2025, sell: 190.9465 });
 
-    assert.equal(BANK_CAPITAL_TARGET_B, 15);
-    assert.ok(BANK_CAPITAL_BARS.length >= 5);
+    const boa = parseBoaRatesHtml('December 25, 2026 Cash Rates USD 162.1768 165.4203 GBP 215.6245 219.9370 EUR 188.3067 192.0728');
+    assert.equal(boa.date, '2026-12-25');
+    assert.deepEqual(boa.rates['GBP/ETB'], { buy: 215.6245, sell: 219.937 });
+
+    const ff = parseFrankfurterV2([
+      { date: '2026-12-24', base: 'USD', quote: 'ETB', rate: 161.2 },
+      { date: '2026-12-24', base: 'USD', quote: 'EUR', rate: 0.92 },
+    ]);
+    assert.equal(ff['USD/ETB'].length, 1);
+    assert.ok(ff['EUR/ETB'][0].value > 170);
   });
 
-  it('computes valid inline SVG sparkline geometry and handles empty arrays safely', () => {
-    const geom = buildSparklineGeometry([158.85, 159.42, 160.78], 300, 104, 10);
-    assert.match(geom.linePath, /^M[\d.]+ [\d.]+ L[\d.]+ [\d.]+ L[\d.]+ [\d.]+$/);
-    assert.match(geom.areaPath, /Z$/);
-    assert.ok(Number.isFinite(geom.lastX) && Number.isFinite(geom.lastY));
-    assert.ok(geom.changePct > 0);
+  it('validates audited bank capital bars with local /banks/ logos and smooth pro chart geometry', () => {
+    assert.deepEqual(FX_PAIR_LIST, ['USD/ETB', 'EUR/ETB', 'GBP/ETB']);
+    assert.equal(BANK_CAPITAL_TARGET_B, 15);
+    assert.equal(BANK_CAPITAL_BARS.length, 7);
+    for (const bank of BANK_CAPITAL_BARS) {
+      assert.match(bank.logo, /^\/banks\/[a-z]+\.png$/);
+      assert.ok(bank.capitalB > 0 && bank.fiscalYear.startsWith('FY'));
+    }
 
-    const empty = buildSparklineGeometry([]);
-    assert.equal(empty.linePath, '');
-    assert.equal(empty.areaPath, '');
-    assert.equal(empty.changePct, 0);
+    const geom = buildProChartGeometry([
+      { date: '2026-12-18', value: 161.0 },
+      { date: '2026-12-21', value: 162.2 },
+      { date: '2026-12-25', value: 163.1 },
+    ]);
+    assert.match(geom.linePath, /^M[\d.]+ [\d.]+ C/);
+    assert.match(geom.areaPath, /Z$/);
+    assert.equal(geom.yTicks.length, 4);
+    assert.equal(geom.xTicks.length, 2);
+    assert.ok(geom.changePct > 0);
+    assert.equal(buildProChartGeometry([]).linePath, '');
+  });
+
+  it('computes 5-day free Pro trial states and prioritizes directives by Business Impact role', () => {
+    const t0 = Date.parse('2026-12-26T00:00:00.000Z');
+    const fresh = computeTrialAccess(false, null, t0);
+    assert.equal(fresh.hasStartedTrial, false);
+    assert.equal(fresh.hasProAccess, false);
+    assert.equal(fresh.trialDaysLeft, 0);
+
+    const day1 = computeTrialAccess(false, '2026-12-26T00:00:00.000Z', t0 + 1000);
+    assert.equal(day1.isTrialActive, true);
+    assert.equal(day1.hasProAccess, true);
+    assert.equal(day1.trialDaysLeft, 5);
+
+    const expired = computeTrialAccess(false, '2026-12-26T00:00:00.000Z', t0 + TRIAL_DURATION_MS + 1000);
+    assert.equal(expired.isTrialExpired, true);
+    assert.equal(expired.hasProAccess, false);
+    assert.equal(expired.trialDaysLeft, 0);
+
+    const paidAfterExpire = computeTrialAccess(true, '2026-12-26T00:00:00.000Z', t0 + TRIAL_DURATION_MS + 1000);
+    assert.equal(paidAfterExpire.hasProAccess, true);
+
+    const expOrder = prioritizeDirectivesForRole(COMPLIANCE_DIRECTIVES, 'exporter');
+    assert.equal(expOrder[0].code, 'FXD/04/2026');
+    assert.equal(expOrder[0].appliesToRole, true);
+
+    const bankOrder = prioritizeDirectivesForRole(COMPLIANCE_DIRECTIVES, 'bank');
+    assert.equal(bankOrder[0].code, 'SBB/96/2025');
+    assert.equal(bankOrder[1].code, 'SBB/95/2025');
+    assert.equal(bankOrder.filter((d) => d.appliesToRole).length, 2);
+
+    const invOrder = prioritizeDirectivesForRole(COMPLIANCE_DIRECTIVES, 'investor');
+    assert.equal(invOrder[0].code, 'SBB/95/2025');
+    assert.equal(invOrder[0].appliesToRole, true);
   });
 });

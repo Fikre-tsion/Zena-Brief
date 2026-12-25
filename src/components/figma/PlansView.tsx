@@ -105,10 +105,10 @@ const TIERS: Record<PlanTier, TierConfig> = {
     features: [
       {
         icon: <IconBarChart size={15} />,
-        title: { en: 'FX Pulse & Bank Spreads', am: 'FX ምትና የባንክ ልዩነቶች' },
+        title: { en: 'Live FX Pulse & Bank Spreads', am: 'ቀጥታ FX ምትና የባንክ ልዩነቶች' },
         desc: {
-          en: 'USD, EUR & GBP 7D/30D trends and spread preview (demo feed).',
-          am: 'የUSD፣ EUR እና GBP 7D/30D ዝንባሌ እና የባንክ ልዩነቶች (ማሳያ)።',
+          en: 'Official CBE, Dashen & BoA rates with 30D interactive chart.',
+          am: 'ከCBE፣ Dashen እና BoA ይፋዊ ተመኖች ከ30 ቀን ገበታ ጋር።',
         },
       },
       {
