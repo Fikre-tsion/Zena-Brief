@@ -30,6 +30,7 @@ import {
   IconShare,
   IconSparkle,
 } from './ModernIcons';
+import { GreetingBar } from './GreetingBar';
 import { OutletMark, OutletStack } from './OutletMark';
 import { ProfileBadgeButton } from './ProfileBadgeButton';
 import { StoryImage } from './StoryImage';
@@ -195,6 +196,15 @@ export function ForYouView({
         )}
       </header>
 
+      {/* Dedicated full greeting section above story rings (name always shown) */}
+      <GreetingBar
+        ui={ui}
+        greeting={greeting}
+        firstName={cleanName}
+        ethDate={dualDate.eth}
+        proPreview={proPreview}
+      />
+
       {/* Horizontal Top Trending News Sources Rings (1 top story per distinct publisher) */}
       {!loading && !hardError && trendingSourceRings.length > 0 && (
         <div className="zf-rings-row" role="list" aria-label={ui === 'am' ? 'ዋና የዜና ምንጮች' : 'Trending news sources'}>
@@ -270,30 +280,10 @@ export function ForYouView({
         </div>
       )}
 
-      {/* Briefing Greeting, Date & 5-Segment Progress */}
-      <div className="zf-briefing-header">
+      {/* Compact Briefing Date & 5-Segment Progress */}
+      <div className="zf-briefing-header is-compact">
         <div style={{ flex: '1 1 auto', minWidth: 0 }}>
-          {cleanName ? (
-            <>
-              <p className="zf-greeting-eyebrow" lang={ui} suppressHydrationWarning>
-                {ui === 'am' ? `${greeting}፣` : `${greeting},`}
-              </p>
-              <h2 className="zf-briefing-title" lang={ui}>
-                {cleanName}
-                <span className={proPreview ? 'zf-pro-dot' : 'zf-page-dot'} aria-hidden="true">
-                  .
-                </span>
-              </h2>
-            </>
-          ) : (
-            <h2 className="zf-briefing-title" lang={ui} suppressHydrationWarning>
-              {greeting}
-              <span className={proPreview ? 'zf-pro-dot' : 'zf-page-dot'} aria-hidden="true">
-                .
-              </span>
-            </h2>
-          )}
-          <div className="zf-briefing-sub">
+          <div className="zf-briefing-sub" style={{ marginTop: 0 }}>
             <span suppressHydrationWarning>{dualDate.greg}</span>
             <span aria-hidden="true">·</span>
             <button
