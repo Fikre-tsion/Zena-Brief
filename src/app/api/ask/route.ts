@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  buildCorpus,
-  fallbackAnswer,
+  fallbackFromRetrieval,
   finalizeGroundedAnswer,
   NOT_COVERED,
   type RawAskOutput,
@@ -10,8 +9,21 @@ import {
 import { detectLang } from '@/lib/fetcher';
 import { ASK_MODEL_CHAIN, callGeminiJson, hasGeminiKey } from '@/lib/gemini';
 import { runIngest } from '@/lib/ingest';
+import {
+  MAX_CONTEXT_ARTICLES,
+  deduplicateArticles,
+  retrieveForAsk,
+  trainCorpusModel,
+} from '@/lib/ml/retrieval';
 import type { AskResponse, Lang } from '@/lib/sources';
-import { checkRateLimit, getHistory, getLatest } from '@/lib/store';
+import {
+  checkRateLimit,
+  getCorpusModel,
+  getHistory,
+  getLatest,
+  getRerankerState,
+  saveCorpusModel,
+} from '@/lib/store';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -119,18 +131,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   const lang = detectLang(question, uiLang);
 
-  let [latest, history] = await Promise.all([getLatest(), getHistory()]);
+  let [latest, history, corpusModel, reranker] = await Promise.all([
+    getLatest(),
+    getHistory(),
+    getCorpusModel(),
+    getRerankerState(),
+  ]);
   if (!latest || latest.articles.length === 0) {
     const cold = await runColdStartIngest();
     if (cold && cold.articles.length > 0) {
       latest = cold;
+      corpusModel = await getCorpusModel();
     } else if (history.length === 0) {
       history = await getHistory();
     }
   }
 
-  const corpus = buildCorpus(latest?.articles ?? [], history, question);
-  if (corpus.length === 0) {
+  const allDocs = deduplicateArticles(latest?.articles ?? [], history);
+  if (allDocs.length === 0) {
     const empty: AskResponse = {
       answer: NOT_COVERED[lang],
       covered: false,
@@ -141,8 +159,40 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json(empty, { status: 503, headers: baseHeaders });
   }
 
+  // Lazy unsupervised training if corpus model is missing or drifted significantly in doc count.
+  if (!corpusModel || corpusModel.docCount === 0 || Math.abs(corpusModel.docCount - allDocs.length) >= 5) {
+    corpusModel = trainCorpusModel(allDocs);
+    void saveCorpusModel(corpusModel).catch((err) => {
+      console.warn('Lazy corpus model save failed:', err instanceof Error ? err.message : 'Unknown error');
+    });
+  }
+
+  const retrieval = retrieveForAsk(
+    latest?.articles ?? [],
+    history,
+    question,
+    corpusModel,
+    reranker,
+    { maxContext: MAX_CONTEXT_ARTICLES },
+  );
+
+  // Calibrated local abstention gate: saves Gemini tokens & latency on clearly off-topic queries.
+  if (retrieval.abstain) {
+    const refused: AskResponse = {
+      answer: NOT_COVERED[lang],
+      covered: false,
+      citations: [],
+      mode: 'fallback',
+      corpusCount: retrieval.candidatesScored,
+      retrieval: retrieval.meta,
+    };
+    return NextResponse.json(refused, { headers: baseHeaders });
+  }
+
+  const corpus = retrieval.articles;
+
   if (!hasGeminiKey()) {
-    return NextResponse.json(fallbackAnswer(question, corpus, lang), { headers: baseHeaders });
+    return NextResponse.json(fallbackFromRetrieval(retrieval, lang), { headers: baseHeaders });
   }
 
   const articlesPayload = corpus.map((a, i) => ({
@@ -173,11 +223,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       ...finalized,
       mode: 'gemini',
       modelUsed,
-      corpusCount: corpus.length,
+      corpusCount: retrieval.candidatesScored,
+      retrieval: retrieval.meta,
     };
     return NextResponse.json(response, { headers: baseHeaders });
   } catch (error) {
     console.warn('Ask Gemini failed, using strict fallback:', error instanceof Error ? error.message : 'Unknown error');
-    return NextResponse.json(fallbackAnswer(question, corpus, lang), { headers: baseHeaders });
+    return NextResponse.json(fallbackFromRetrieval(retrieval, lang), { headers: baseHeaders });
   }
 }

@@ -1,12 +1,15 @@
 import { clusterStories, mergePreservedGeminiStories } from './cluster';
 import { fetchAll, normalizeUrl, rank } from './fetcher';
+import { trainCorpusModel } from './ml/retrieval';
 import type { Article, FeedSnapshot } from './sources';
 import {
   HISTORY_WINDOW_MS,
   acquireIngestLock,
+  getCachedHistory,
   getLatest,
   releaseIngestLock,
   save,
+  saveCorpusModel,
 } from './store';
 
 const INGEST_LOCK_TTL_SECONDS = 45;
@@ -132,6 +135,13 @@ async function executeIngest(providedPrevious?: FeedSnapshot | null): Promise<Fe
     };
 
     await save(snapshot);
+    try {
+      const trainingPool = getCachedHistory();
+      const corpusModel = trainCorpusModel(trainingPool.length > 0 ? trainingPool : ranked, now);
+      await saveCorpusModel(corpusModel);
+    } catch (mlError) {
+      console.warn('ML corpus training failed:', mlError instanceof Error ? mlError.message : 'Unknown error');
+    }
     return snapshot;
   } finally {
     if (lockToken) {

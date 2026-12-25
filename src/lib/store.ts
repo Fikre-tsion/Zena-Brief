@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { normalizeUrl } from './fetcher';
 import { isAllowedImageUrl } from './image-policy';
+import {
+  type CorpusModel,
+  type OnlineRerankerState,
+  createInitialRerankerState,
+  validateCorpusModel,
+  validateRerankerState,
+} from './ml/retrieval';
 import type { Article, FeedSnapshot } from './sources';
 
 export const FRESH_TTL_MS = 10 * 60 * 1000;
@@ -9,10 +16,13 @@ export const HISTORY_WINDOW_MS = HISTORY_DAYS * 24 * 60 * 60 * 1000;
 
 const LATEST_KEY = 'zena:latest';
 const HISTORY_KEY = 'zena:history';
+const ML_CORPUS_KEY = 'zena:ml:corpus';
+const ML_WEIGHTS_KEY = 'zena:ml:weights';
 const INGEST_LOCK_KEY = 'zena:ingest:lock';
 const RATE_LIMIT_PREFIX = 'zena:rl:';
 const HISTORY_MAX = 600;
 const KEEP_SECONDS = HISTORY_DAYS * 24 * 60 * 60;
+const WEIGHTS_KEEP_SECONDS = 180 * 24 * 60 * 60;
 const MEMORY_RATE_LIMIT_MAX_KEYS = 2000;
 
 const RATE_LIMIT_LUA = `
@@ -50,6 +60,8 @@ interface MemoryStore {
   history: Article[];
   rateLimits?: Map<string, MemoryRateBucket>;
   lock?: MemoryLock | null;
+  mlCorpus?: CorpusModel | null;
+  mlReranker?: OnlineRerankerState | null;
 }
 
 // globalThis survives hot reloads and warm serverless invocations.
@@ -59,9 +71,13 @@ const memory: MemoryStore = (globalStore.zenaMemory ??= {
   history: [],
   rateLimits: new Map(),
   lock: null,
+  mlCorpus: null,
+  mlReranker: null,
 });
 memory.rateLimits ??= new Map();
 memory.lock ??= null;
+memory.mlCorpus ??= null;
+memory.mlReranker ??= null;
 
 const redisUrl = process.env.UPSTASH_REDIS_REST_URL?.trim() || '';
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim() || '';
@@ -324,4 +340,58 @@ export async function releaseIngestLock(token: string): Promise<void> {
   if (persistence === 'upstash') {
     await redis(['EVAL', RELEASE_LOCK_LUA, 1, INGEST_LOCK_KEY, token]);
   }
+}
+
+/** Returns the in-memory pruned history immediately (populated by save()) without extra Redis I/O. */
+export function getCachedHistory(): Article[] {
+  return memory.history;
+}
+
+export async function getCorpusModel(): Promise<CorpusModel | null> {
+  if (memory.mlCorpus && validateCorpusModel(memory.mlCorpus)) {
+    const ageMs = Date.now() - Date.parse(memory.mlCorpus.trainedAt);
+    // Warm serverless reuse within 10 minutes avoids redundant Redis fetches.
+    if (!Number.isNaN(ageMs) && ageMs >= 0 && ageMs < FRESH_TTL_MS) {
+      return memory.mlCorpus;
+    }
+  }
+  const cached = await readJson<CorpusModel>(ML_CORPUS_KEY, validateCorpusModel);
+  if (cached) {
+    memory.mlCorpus = cached;
+    return cached;
+  }
+  return memory.mlCorpus && validateCorpusModel(memory.mlCorpus) ? memory.mlCorpus : null;
+}
+
+export async function saveCorpusModel(model: CorpusModel): Promise<void> {
+  if (!validateCorpusModel(model)) return;
+  const serialized = JSON.stringify(model);
+  // Strict payload guard so Upstash Redis state stays tiny (<220KB).
+  if (serialized.length > 220_000) {
+    console.warn('CorpusModel exceeded 220KB cap; skipping Redis write.');
+    memory.mlCorpus = model;
+    return;
+  }
+  memory.mlCorpus = model;
+  await redis(['SET', ML_CORPUS_KEY, serialized, 'EX', KEEP_SECONDS]);
+}
+
+export async function getRerankerState(): Promise<OnlineRerankerState> {
+  const cached = await readJson<OnlineRerankerState>(ML_WEIGHTS_KEY, validateRerankerState);
+  if (cached) {
+    memory.mlReranker = cached;
+    return cached;
+  }
+  if (memory.mlReranker && validateRerankerState(memory.mlReranker)) {
+    return memory.mlReranker;
+  }
+  const initial = createInitialRerankerState();
+  memory.mlReranker = initial;
+  return initial;
+}
+
+export async function saveRerankerState(state: OnlineRerankerState): Promise<void> {
+  if (!validateRerankerState(state)) return;
+  memory.mlReranker = state;
+  await redis(['SET', ML_WEIGHTS_KEY, JSON.stringify(state), 'EX', WEIGHTS_KEEP_SECONDS]);
 }

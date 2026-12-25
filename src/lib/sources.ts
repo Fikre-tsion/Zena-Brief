@@ -104,6 +104,20 @@ export interface AskCitation {
   badge?: string;
 }
 
+export interface AskRetrievalMeta {
+  engine: 'zena-ir-v1';
+  modelVersion: string;
+  topScore: number;
+  confidence: number;
+  diversityRatio: number;
+  corpusTrainedAt: string | null;
+  abstainedLocally: boolean;
+  queryMs: number;
+  candidatesScored: number;
+  contextSelected: number;
+  learningFeatures?: number[];
+}
+
 export interface AskResponse {
   answer: string;
   covered: boolean;
@@ -111,6 +125,7 @@ export interface AskResponse {
   mode: 'gemini' | 'fallback';
   modelUsed?: string;
   corpusCount?: number;
+  retrieval?: AskRetrievalMeta;
 }
 
 /**

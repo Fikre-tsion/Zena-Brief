@@ -1,4 +1,5 @@
 import { normalizeUrl } from './fetcher';
+import type { RetrievalResult } from './ml/retrieval';
 import type { Article, AskCitation, AskResponse, Lang } from './sources';
 
 export const MAX_CONTEXT_ARTICLES = 85;
@@ -314,5 +315,51 @@ export function fallbackAnswer(question: string, corpus: Article[], lang: Lang):
     citations,
     mode: 'fallback',
     corpusCount: corpus.length,
+  };
+}
+
+/** Formats a grounded fallback answer straight from the MMR-diversified hybrid retrieval result. */
+export function fallbackFromRetrieval(retrieval: RetrievalResult, lang: Lang): AskResponse {
+  if (retrieval.abstain || retrieval.articles.length === 0) {
+    return {
+      answer: NOT_COVERED[lang],
+      covered: false,
+      citations: [],
+      mode: 'fallback',
+      corpusCount: retrieval.candidatesScored,
+      retrieval: retrieval.meta,
+    };
+  }
+
+  const citations = retrieval.articles
+    .slice(0, 3)
+    .map((a) => toCitation(a))
+    .filter((c): c is AskCitation => c !== null);
+
+  if (citations.length === 0) {
+    return {
+      answer: NOT_COVERED[lang],
+      covered: false,
+      citations: [],
+      mode: 'fallback',
+      corpusCount: retrieval.candidatesScored,
+      retrieval: { ...retrieval.meta, abstainedLocally: true },
+    };
+  }
+
+  const parts = citations.map((c, idx) => `${c.sourceName}: ${c.title} [${idx + 1}]`);
+  const lead =
+    lang === 'am'
+      ? 'ተዛማጅ ርዕሶች በቅርብ ጊዜ ከተሰበሰቡ ዜናዎች፡ '
+      : 'Related coverage in recent collected stories: ';
+  const answer = truncateUnicode(stripRawUrls(`${lead}${parts.join('; ')}.`), MAX_ANSWER_LEN);
+
+  return {
+    answer,
+    covered: true,
+    citations,
+    mode: 'fallback',
+    corpusCount: retrieval.candidatesScored,
+    retrieval: retrieval.meta,
   };
 }
