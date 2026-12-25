@@ -105,8 +105,11 @@ export function ForYouView({
       picked.push(s);
       if (picked.length >= 8) break;
     }
-    return picked.length > 0 ? picked : topFive;
-  }, [stories, topFive]);
+    const base = picked.length > 0 ? picked : topFive;
+    const unseen = base.filter((s) => !readIds.has(s.id));
+    const seen = base.filter((s) => readIds.has(s.id));
+    return [...unseen, ...seen];
+  }, [readIds, stories, topFive]);
   const lead = topFive[0] ?? null;
   const rest = topFive.slice(1);
   const readCount = topFive.filter((s) => readIds.has(s.id)).length;
