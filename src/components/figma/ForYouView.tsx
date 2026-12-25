@@ -110,6 +110,10 @@ export function ForYouView({
   const lead = topFive[0] ?? null;
   const rest = topFive.slice(1);
   const readCount = topFive.filter((s) => readIds.has(s.id)).length;
+  const nextDailyFive = useMemo(
+    () => topFive.find((s) => !readIds.has(s.id)) ?? topFive[0] ?? null,
+    [readIds, topFive],
+  );
   const dualDate = useMemo(() => formatDualBriefingHeader(ui), [ui]);
 
   return (
@@ -283,9 +287,21 @@ export function ForYouView({
           className="zf-progress-btn"
           onClick={() => {
             triggerHaptic('light');
-            onOpenDailyFive();
+            if (nextDailyFive) {
+              onOpenStory(nextDailyFive);
+            } else {
+              onOpenDailyFive();
+            }
           }}
-          aria-label={ui === 'am' ? 'የዕለቱ አምስት ዜናዎች' : 'Open your daily five'}
+          aria-label={
+            readCount >= 5
+              ? ui === 'am'
+                ? 'የዕለቱ አምስት ዜናዎችን እንደገና ክፈት'
+                : 'Replay your daily five'
+              : ui === 'am'
+                ? 'ወደ ቀጣዩ የዕለቱ ዜና ሂድ'
+                : 'Go to next daily five story'
+          }
         >
           <span className="zf-progress-bars" aria-hidden="true">
             {[0, 1, 2, 3, 4].map((idx) => {
@@ -295,8 +311,18 @@ export function ForYouView({
             })}
           </span>
           <span className="zf-progress-label" lang={ui}>
-            {ui === 'am' ? `ቀጥል · ${readCount}/5` : `Continue · ${readCount}/5`}
-            <IconChevronDown size={14} />
+            {readCount === 0
+              ? ui === 'am'
+                ? `ጀምር · 0/5`
+                : `Start · 0/5`
+              : readCount >= 5
+                ? ui === 'am'
+                  ? `እንደገና · 5/5`
+                  : `Replay · 5/5`
+                : ui === 'am'
+                  ? `ቀጣይ · ${readCount}/5`
+                  : `Next · ${readCount}/5`}
+            <IconArrowRight size={13.5} />
           </span>
         </button>
       </div>
