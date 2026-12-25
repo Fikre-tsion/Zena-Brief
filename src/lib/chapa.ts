@@ -7,8 +7,8 @@ export const CHAPA_CURRENCY = 'ETB';
 export const CHAPA_TX_REF_RE = /^[A-Za-z0-9_-]{8,80}$/;
 
 export const PLAN_AMOUNTS_ETB: Record<ChapaPlanTier, number> = {
-  pro: 200,
-  enterprise: 10000,
+  pro: 199,
+  enterprise: 9999,
 };
 
 export const PLAN_DESCRIPTIONS: Record<ChapaPlanTier, string> = {

@@ -8,10 +8,10 @@ import type { Lang } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
 import {
   IconArrowRight,
+  IconBarChart,
   IconBell,
   IconBuilding,
   IconCheck,
-  IconClock,
   IconGlobe,
   IconLayers,
   IconNewspaper,
@@ -84,10 +84,10 @@ const TIERS: Record<PlanTier, TierConfig> = {
       },
       {
         icon: <IconLayers size={15} />,
-        title: { en: 'Multiple Perspectives', am: 'ብዙ አመለካከቶች' },
+        title: { en: 'Markets & FX Preview', am: 'የገበያና FX ቅድመ-ዕይታ' },
         desc: {
-          en: 'Explore coverage from different publishers.',
-          am: 'ከተለያዩ ምንጮች የተሰበሰቡ ዘገባዎችን ያነጻጽሩ።',
+          en: 'Headline FX rate & FXD/04/2026 compliance preview.',
+          am: 'ዋናው የምንዛሬ ተመን እና የFXD/04/2026 መመሪያ ቅድመ-ዕይታ።',
         },
       },
     ],
@@ -97,42 +97,42 @@ const TIERS: Record<PlanTier, TierConfig> = {
     tabLabel: { en: 'Pro', am: 'ፕሮ' },
     badge: { en: 'PRO · RECOMMENDED', am: 'ፕሮ · የሚመከር' },
     cardTitle: { en: 'Zena Pro', am: 'ዜና ፕሮ' },
-    price: { en: '200 ETB / mo', am: '200 ብር / ወር' },
+    price: { en: '199 ETB / mo', am: '199 ብር / ወር' },
     tagline: {
-      en: 'Understand more. See the bigger picture.',
-      am: 'በጥልቀት ይረዱ። ሰፊውን ገጽታ ይመልከቱ።',
+      en: 'Decision speed. Zero expensive blind spots.',
+      am: 'ፈጣን ውሳኔ። ያለ ውድ ስህተት።',
     },
     features: [
       {
-        icon: <IconSparkle size={15} />,
-        title: { en: 'Expanded Ask Zena', am: 'ሰፊ Ask Zena' },
+        icon: <IconBarChart size={15} />,
+        title: { en: 'FX Pulse & Bank Spreads', am: 'FX ምትና የባንክ ልዩነቶች' },
         desc: {
-          en: 'Deeper AI-powered answers grounded in news stories.',
-          am: 'በዜና ምንጮች የተደገፉ ጥልቅ የAI መልሶች።',
+          en: 'USD, EUR & GBP 7D/30D trends and spread preview (demo feed).',
+          am: 'የUSD፣ EUR እና GBP 7D/30D ዝንባሌ እና የባንክ ልዩነቶች (ማሳያ)።',
+        },
+      },
+      {
+        icon: <IconShield size={15} />,
+        title: { en: 'Compliance & Penalty Radar', am: 'የNBE መመሪያና ቅጣት ራዳር' },
+        desc: {
+          en: 'FXD/04/2026, SBB/96/2025, SBB/95/2025 & 15B ETB capital chart.',
+          am: 'FXD/04/2026፣ SBB/96/2025፣ SBB/95/2025 እና የ15B ብር ካፒታል ገበታ።',
+        },
+      },
+      {
+        icon: <IconSparkle size={15} />,
+        title: { en: 'Unlimited Ask Zena', am: 'ያልተገደበ Ask Zena' },
+        desc: {
+          en: 'Source-cited briefs protected by our ~3 ms local guardrail.',
+          am: 'በ~3 ms ጥበቃና በምንጭ የተረጋገጡ የAI ማጠቃለያዎች።',
         },
       },
       {
         icon: <IconBell size={15} />,
-        title: { en: 'Breaking News Alerts', am: 'የሰበር ዜና ማሳወቂያዎች' },
+        title: { en: 'Alerts & Walking Mode Audio', am: 'ማንቂያና የእግር ጉዞ ድምፅ' },
         desc: {
-          en: 'Timely alerts on important Ethiopian developments.',
-          am: 'በአስፈላጊ የኢትዮጵያ ክስተቶች ላይ ወቅታዊ ማንቂያ።',
-        },
-      },
-      {
-        icon: <IconClock size={15} />,
-        title: { en: '7:30 AM Daily Digest', am: '7:30 ጠዋት ዕለታዊ ማጠቃለያ' },
-        desc: {
-          en: 'Your morning news briefing delivered on Telegram.',
-          am: 'የጠዋት ዜና ማጠቃለያዎ በቀጥታ በቴሌግራም።',
-        },
-      },
-      {
-        icon: <IconLayers size={15} />,
-        title: { en: 'Full Story Coverage', am: 'ሙሉ የዜና ሽፋን' },
-        desc: {
-          en: 'Deeper English and Amharic coverage with cross-publisher perspectives.',
-          am: 'በእንግሊዝኛ እና አማርኛ ጥልቅ ዘገባ ከተለያዩ አመለካከቶች ጋር።',
+          en: 'Instant NBE/ECMA/ESX alerts & full EN/AM neural briefings.',
+          am: 'ፈጣን NBE/ECMA/ESX ማሳወቂያ እና ሙሉ EN/አማ ድምፅ ማጠቃለያ።',
         },
       },
     ],
@@ -141,43 +141,43 @@ const TIERS: Record<PlanTier, TierConfig> = {
     id: 'enterprise',
     tabLabel: { en: 'Enterprise', am: 'ድርጅት' },
     badge: { en: 'ENTERPRISE · B2B', am: 'ድርጅት · B2B' },
-    cardTitle: { en: 'Enterprise', am: 'ድርጅታዊ እቅድ' },
-    price: { en: '10,000 ETB / month', am: '10,000 ብር / ወር' },
+    cardTitle: { en: 'Team Intelligence', am: 'የቡድን ኢንተለጀንስ' },
+    price: { en: '9,999 ETB / month', am: '9,999 ብር / ወር' },
     tagline: {
-      en: 'Built for organizations and professional teams.',
-      am: 'ለድርጅቶች እና ሙያዊ ቡድኖች የተዘጋጀ።',
+      en: 'B2B plans (5,000–15,000 ETB/mo) for banks, law firms & teams.',
+      am: 'ለባንኮች፣ የሕግ ቢሮዎችና ቡድኖች (5,000–15,000 ብር/ወር)።',
     },
     features: [
       {
-        icon: <IconShield size={15} />,
-        title: { en: 'Regulatory Intelligence', am: 'የመመሪያ እና ቁጥጥር መረጃ' },
-        desc: {
-          en: 'Monitor NBE, ECMA and ESX announcements and regulatory updates.',
-          am: 'የNBE፣ ECMA እና ESX መግለጫዎችና መመሪያዎችን ይከታተሉ።',
-        },
-      },
-      {
         icon: <IconBuilding size={15} />,
-        title: { en: 'Multi-seat Team Briefings', am: 'የቡድን ቴሌግራም ማጠቃለያ' },
+        title: { en: 'Bulk Seats & Executive Group', am: 'የቡድን መቀመጫና ቴሌግራም' },
         desc: {
-          en: "Deliver daily intelligence briefings directly to your team's Telegram group.",
-          am: 'ዕለታዊ ማጠቃለያዎችን በቀጥታ ወደ ቡድንዎ ቴሌግራም ግሩፕ ያድርሱ።',
+          en: 'Push daily decision briefs directly into your executive Telegram group.',
+          am: 'ዕለታዊ የውሳኔ ማጠቃለያዎችን በቀጥታ ወደ ቡድንዎ ቴሌግራም ግሩፕ ያድርሱ።',
         },
       },
       {
         icon: <IconSearch size={15} />,
-        title: { en: 'Custom Keyword Tracking', am: 'ልዩ ቁልፍ ቃል ክትትል' },
+        title: { en: 'Custom Regulatory Watchlists', am: 'ብጁ የመመሪያ ክትትል' },
         desc: {
-          en: 'Track topics, companies, industries and developments relevant to your organization.',
-          am: 'ለድርጅትዎ አስፈላጊ ርዕሶችን፣ ኩባንያዎችንና ኢንዱስትሪዎችን ይከታተሉ።',
+          en: 'Track NBE circulars, FX directives, customs/tax & ESX listing rules.',
+          am: 'የNBE መመሪያዎች፣ የFX ሕጎች፣ ጉምሩክ/ታክስ እና የESX ደንቦችን ይከታተሉ።',
+        },
+      },
+      {
+        icon: <IconGlobe size={15} />,
+        title: { en: 'Issuer Updates (B2B2C)', am: 'የአቅራቢ መግለጫዎች (B2B2C)' },
+        desc: {
+          en: 'Verified, white-labeled market briefings distributed to your clients.',
+          am: 'ለደንበኞችዎ የተረጋገጡ የገበያ ማጠቃለያዎችን በራስዎ ብራንድ ያሰራጩ።',
         },
       },
       {
         icon: <IconSparkle size={15} />,
         title: { en: 'Enterprise Ask Zena', am: 'ድርጅታዊ Ask Zena' },
         desc: {
-          en: 'AI-powered, source-grounded research and briefings for your team.',
-          am: 'ለቡድንዎ በምንጭ የተረጋገጠ የAI ጥናትና ማጠቃለያ።',
+          en: 'Zero-hallucination ~3 ms guardrail with 100% client-ready citations.',
+          am: 'በ~3 ms ጥበቃና 100% ለደንበኛ ዝግጁ የሆኑ የምንጭ ማገናኛዎች።',
         },
       },
     ],
@@ -189,21 +189,20 @@ const COMPARE_ROWS: Array<{
   free: boolean | { en: string; am: string };
   pro: boolean | { en: string; am: string };
 }> = [
-  { label: { en: 'Daily Top 5 briefing', am: 'የዕለቱ 5 ዋና ዜናዎች' }, free: true, pro: true },
+  { label: { en: 'Daily Top 5 & EN/AM', am: 'ዋና 5 እና EN/አማ' }, free: true, pro: true },
   {
-    label: { en: 'Ask Zena AI questions', am: 'Ask Zena AI ጥያቄዎች' },
+    label: { en: 'Ask Zena AI briefs', am: 'Ask Zena AI ማጠቃለያ' },
     free: { en: '3/day', am: '3/ቀን' },
     pro: { en: 'Unlimited', am: 'ያልተገደበ' },
   },
-  { label: { en: 'English & Amharic', am: 'English እና አማርኛ' }, free: true, pro: true },
-  { label: { en: 'Multiple perspectives', am: 'ብዙ አመለካከቶች' }, free: true, pro: true },
-  { label: { en: 'Breaking news alerts', am: 'የሰበር ዜና ማሳወቂያ' }, free: false, pro: true },
-  { label: { en: 'Morning Telegram digest', am: 'የጠዋት ቴሌግራም ማጠቃለያ' }, free: false, pro: true },
   {
-    label: { en: 'Deeper story coverage', am: 'ጥልቅ የዜና ሽፋን' },
-    free: { en: 'Standard', am: 'መደበኛ' },
-    pro: { en: 'Enhanced', am: 'የተሻሻለ' },
+    label: { en: 'NBE Compliance Radar', am: 'የNBE መመሪያ ራዳር' },
+    free: { en: '1 card', am: '1 ካርድ' },
+    pro: { en: 'Full', am: 'ሙሉ' },
   },
+  { label: { en: 'FX Pulse & 15B Capital chart', am: 'FX ምትና 15B ካፒታል ገበታ' }, free: false, pro: true },
+  { label: { en: 'NBE/ECMA/ESX alerts & audio', am: 'ማንቂያና የእግር ጉዞ ድምፅ' }, free: false, pro: true },
+  { label: { en: 'Multiple perspectives', am: 'ብዙ አመለካከቶች' }, free: true, pro: true },
 ];
 
 /**
@@ -258,7 +257,7 @@ export function PlansView({
     }
     if (tier === 'pro') {
       if (proPreview) return isAm ? 'የፕሮ እቅድ ያስተዳድሩ' : 'Manage Pro Plan';
-      return isAm ? 'ወደ ፕሮ ያድጉ — 200 ብር/ወር' : 'Upgrade to Pro — 200 ETB/mo';
+      return isAm ? 'ወደ ፕሮ ያድጉ — 199 ብር/ወር' : 'Upgrade to Pro — 199 ETB/mo';
     }
     return isAm ? 'የድርጅት መዳረሻ ያግኙ' : 'Get Enterprise Access';
   })();
@@ -311,19 +310,19 @@ export function PlansView({
           <div className="zf-popplan-head">
             <span className="zf-plans-eyebrow">
               <span className="zf-plans-eyebrow-dot" aria-hidden="true" />
-              <span lang={ui}>{isAm ? 'የዜና ብሪፍ አባልነት' : 'ZENA BRIEF MEMBERSHIP'}</span>
+              <span lang={ui}>{isAm ? 'የውሳኔና መመሪያ ኢንተለጀንስ' : 'DECISION INTELLIGENCE'}</span>
             </span>
 
             <h1 className={`zf-popplan-title${isAm ? ' zf-ethiopic' : ''}`} lang={ui}>
               {isAm ? (
                 <>
-                  በፍጥነት ያንብቡ።
+                  በፍጥነት ይከታተሉ።
                   <br />
                   <em>በጥበብ ይወስኑ።</em>
                 </>
               ) : (
                 <>
-                  Read faster.
+                  Track faster.
                   <br />
                   <em>Decide smarter.</em>
                 </>
@@ -332,8 +331,8 @@ export function PlansView({
 
             <p className="zf-popplan-lead" lang={ui}>
               {isAm
-                ? 'ለኢትዮጵያ ዜናዎች፣ ብዙ አመለካከቶች እና በAI የተደገፈ ግንዛቤ የዕለት ምንጭዎ።'
-                : 'Your daily source for Ethiopian news, multiple perspectives, and AI-powered insights.'}
+                ? 'የNBE መመሪያ ፍጥነት፣ የFX ምልክቶችና በምንጭ የተረጋገጠ AI ማጠቃለያ ለኢትዮጵያ ቡድኖች።'
+                : 'Regulatory speed, FX signals, and cited AI briefs built to protect business decisions.'}
             </p>
           </div>
 
@@ -449,8 +448,8 @@ export function PlansView({
             ) : (
               <div className="zf-ent-note-card" lang={ui}>
                 {isAm
-                  ? 'መነሻ ዋጋ 10,000 ብር/ወር — ለቡድንዎ ብጁ ማጠቃለያ እና ማዋቀር።'
-                  : 'Custom team pricing starting at 10,000 ETB/month.'}
+                  ? 'የB2B ቡድን እቅዶች፡ 5,000–15,000 ብር/ወር (መነሻ 9,999 ብር) · B2B2C የአቅራቢ መግለጫዎችም አሉ።'
+                  : 'B2B Team plans: 5,000–15,000 ETB/mo (starts at 9,999 ETB) · Issuer Updates (B2B2C) available.'}
               </div>
             )}
           </div>

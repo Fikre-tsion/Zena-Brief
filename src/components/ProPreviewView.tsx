@@ -149,7 +149,7 @@ export function ProPreviewView({
               {ui === 'am' ? 'ፕሮ ማጠቃለያ (Pro Briefing)' : 'Pro Briefing'}
             </h2>
             <p className="zb-tier-price">
-              200 ETB <small>/ {ui === 'am' ? 'ወር · የታቀደ' : 'mo · planned'}</small>
+              199 ETB <small>/ {ui === 'am' ? 'ወር · የታቀደ' : 'mo · planned'}</small>
             </p>
           </div>
           <span className="zb-provenance-pill is-ai" lang={ui}>

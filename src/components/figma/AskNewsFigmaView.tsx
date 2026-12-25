@@ -735,7 +735,7 @@ export function AskNewsFigmaView({
                   {ui === 'am' ? `ዛሬ ${FREE_ASK_LIMIT}/${FREE_ASK_LIMIT} ተጠቅመዋል` : `${FREE_ASK_LIMIT}/${FREE_ASK_LIMIT} used today`}
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--mute)', marginTop: 2 }} lang={ui}>
-                  {ui === 'am' ? 'ያልተገደበ Ask AI · 200 ብር/ወር' : 'Unlimited Ask AI · 200 ETB/mo'}
+                  {ui === 'am' ? 'ያልተገደበ Ask AI · 199 ብር/ወር' : 'Unlimited Ask AI · 199 ETB/mo'}
                 </div>
               </div>
 

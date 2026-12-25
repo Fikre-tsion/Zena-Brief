@@ -289,7 +289,7 @@ export function FollowingView({
           <section className="zf-pro-glass-card" aria-label={ui === 'am' ? 'ወደ ፕሮ ያድጉ' : 'Upgrade to Pro'}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <span className="zf-pro-glass-badge">
-                {ui === 'am' ? 'ፕሮ · 200 ብር/ወር' : 'Pro · 200 ETB/mo'}
+                {ui === 'am' ? 'ፕሮ · 199 ብር/ወር' : 'Pro · 199 ETB/mo'}
               </span>
               <button
                 type="button"

@@ -92,7 +92,7 @@ export function SimulatedCheckoutSheet({
     : isAm
       ? 'ፕሮ ማጠቃለያ'
       : 'Pro Briefing';
-  const planRate = isEnterprise ? '10,000 ETB' : '200 ETB';
+  const planRate = isEnterprise ? '9,999 ETB' : '199 ETB';
 
   const startChapaCheckout = async () => {
     setSubmitting(true);
@@ -133,7 +133,7 @@ export function SimulatedCheckoutSheet({
         merchantReference: data.merchantReference ?? data.paymentReference,
         checkoutUrl: data.checkoutUrl,
         planTier,
-        amount: data.amount ?? (isEnterprise ? 10000 : 200),
+        amount: data.amount ?? (isEnterprise ? 9999 : 199),
         createdAt: new Date().toISOString(),
       };
 
@@ -299,24 +299,24 @@ export function SimulatedCheckoutSheet({
                 <IconCheck size={14} style={{ color: 'var(--green-ink)', flexShrink: 0 }} />
                 <span>
                   {isAm
-                    ? 'ያልተገደበ Ask AI በምንጭ ማገናኛዎች'
-                    : 'Unlimited grounded Ask AI with source citations'}
+                    ? 'ሙሉ FX ምት፣ የNBE መመሪያ ራዳር እና ካፒታል ገበታዎች'
+                    : 'Full FX Pulse, Compliance Radar & 15B Capital charts'}
                 </span>
               </li>
               <li lang={ui}>
                 <IconCheck size={14} style={{ color: 'var(--green-ink)', flexShrink: 0 }} />
                 <span>
                   {isAm
-                    ? 'ፈጣን የNBE፣ ECMA እና ESX መመሪያ ማሳወቂያዎች'
-                    : 'Instant NBE, ECMA & ESX regulatory alerts'}
+                    ? 'ያልተገደበ Ask AI በምንጭ ማገናኛዎች እና የውሳኔ ቅጂ'
+                    : 'Unlimited grounded Ask AI & Decision Brief copy'}
                 </span>
               </li>
               <li lang={ui}>
                 <IconCheck size={14} style={{ color: 'var(--green-ink)', flexShrink: 0 }} />
                 <span>
                   {isAm
-                    ? 'ሙሉ EN/አማ የእግር ጉዞ ድምፅ ማጠቃለያ'
-                    : 'Full EN/AM Walking Mode neural audio briefings'}
+                    ? 'ፈጣን NBE/ECMA/ESX ማሳወቂያ እና EN/አማ ድምፅ ማጠቃለያ'
+                    : 'Instant NBE/ECMA/ESX alerts & Walking Mode audio'}
                 </span>
               </li>
             </ul>

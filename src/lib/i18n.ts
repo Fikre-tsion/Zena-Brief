@@ -300,7 +300,7 @@ const EN_COPY: Copy = {
     title: 'Zena Brief Pro',
     badge: 'Preview',
     subtitle: 'Built for Ethiopian founders, analysts, and market watchers.',
-    priceLabel: '200 ETB / mo',
+    priceLabel: '199 ETB / mo',
     simulationBanner: 'Early access · Sandbox checkout — 0 ETB charged today',
     benefitsTitle: 'Included in Pro Preview',
     benefits: [
@@ -490,7 +490,7 @@ const AM_COPY: Copy = {
     title: 'ዜና ብሪፍ ፕሮ',
     badge: 'ማሳያ',
     subtitle: 'ለኢትዮጵያ ስራ ፈጣሪዎች፣ ተንታኞች እና የገበያ ተከታታዮች የተዘጋጀ።',
-    priceLabel: '200 ብር / በወር',
+    priceLabel: '199 ብር / በወር',
     simulationBanner: 'ቀዳሚ ተደራሽነት · የሙከራ ክፍያ — ዛሬ 0 ብር ይከፈላል',
     benefitsTitle: 'በፕሮ ማሳያ ውስጥ የተካተቱ',
     benefits: [

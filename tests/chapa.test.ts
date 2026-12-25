@@ -36,8 +36,8 @@ describe('Chapa API v2 helpers & security guards (chapa.ts)', () => {
     assert.ok(proRef.length <= 20);
     assert.ok(entRef.length <= 20);
     assert.notEqual(proRef, entRef);
-    assert.equal(PLAN_AMOUNTS_ETB.pro, 200);
-    assert.equal(PLAN_AMOUNTS_ETB.enterprise, 10000);
+    assert.equal(PLAN_AMOUNTS_ETB.pro, 199);
+    assert.equal(PLAN_AMOUNTS_ETB.enterprise, 9999);
   });
 
   it('validates webhook HMAC-SHA256 signatures in constant time and rejects tampering', () => {
