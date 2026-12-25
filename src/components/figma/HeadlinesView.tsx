@@ -6,16 +6,25 @@ import {
   getDisplaySourceName,
   getOutletStyle,
   getStoryHeadline,
+  getStoryImageUrl,
   getStoryOutletCount,
   getTopicLabel,
   getTopicTone,
-  splitHeadlineHighlight,
 } from '@/lib/figma-helpers';
 import { relativeTime } from '@/lib/format';
 import type { FeedResponse, Lang, Story } from '@/lib/sources';
 import { filterStories, type LangFilter, type TopicFilter } from '@/lib/story-helpers';
 import { triggerHaptic } from '@/lib/telegram';
+import {
+  IconBookmark,
+  IconCheck,
+  IconChevronDown,
+  IconLayers,
+  IconSearch,
+  IconShare,
+} from './ModernIcons';
 import { OutletMark } from './OutletMark';
+import { StoryImage } from './StoryImage';
 
 interface HeadlinesViewProps {
   ui: Lang;
@@ -23,6 +32,9 @@ interface HeadlinesViewProps {
   topicFilter: TopicFilter;
   langFilter: LangFilter;
   savedIds: ReadonlySet<string>;
+  translating?: boolean;
+  resolveHeadline?: (story: Story) => { text: string; lang: Lang; translated: boolean };
+  onChangeUi?: (next: Lang) => void;
   onChangeTopic: (next: TopicFilter) => void;
   onChangeLangFilter: (next: LangFilter) => void;
   onOpenSearch: () => void;
@@ -46,6 +58,9 @@ export function HeadlinesView({
   topicFilter,
   langFilter,
   savedIds,
+  translating = false,
+  resolveHeadline,
+  onChangeUi,
   onChangeTopic,
   onChangeLangFilter,
   onOpenSearch,
@@ -56,8 +71,7 @@ export function HeadlinesView({
   const [langMenuOpen, setLangMenuOpen] = useState(false);
 
   const stories = useMemo(
-    () =>
-      feed ? filterStories(feed.stories, langFilter, topicFilter, '', 'all', savedIds) : [],
+    () => (feed ? filterStories(feed.stories, langFilter, topicFilter, '', 'all', savedIds) : []),
     [feed, langFilter, savedIds, topicFilter],
   );
 
@@ -72,12 +86,39 @@ export function HeadlinesView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
-      {/* App Bar */}
-      <header className="zf-appbar" style={{ minHeight: 71 }}>
-        <h1 className="zf-page-title" lang={ui}>
+      {/* Editorial App Bar */}
+      <header className="zf-appbar" style={{ minHeight: 68 }}>
+        <h1 className="zf-page-title-serif" lang={ui}>
           {ui === 'am' ? 'ዋና ዜና' : 'Headlines'}
           <span className="zf-page-dot" aria-hidden="true">.</span>
         </h1>
+        {onChangeUi && (
+          <div className="zf-lang-pill" role="group" aria-label="Language">
+            <button
+              type="button"
+              className={`zf-lang-seg${ui === 'en' ? ' is-active' : ''}`}
+              aria-pressed={ui === 'en'}
+              onClick={() => {
+                triggerHaptic('select');
+                onChangeUi('en');
+              }}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={`zf-lang-seg${ui === 'am' ? ' is-active' : ''}`}
+              aria-pressed={ui === 'am'}
+              onClick={() => {
+                triggerHaptic('select');
+                onChangeUi('am');
+              }}
+              style={{ fontFamily: 'var(--font-ethiopic), sans-serif', fontSize: 13 }}
+            >
+              አማ
+            </button>
+          </div>
+        )}
         <button
           type="button"
           className="zf-tap-44"
@@ -87,14 +128,7 @@ export function HeadlinesView({
             onOpenSearch();
           }}
         >
-          <img
-            src="/figma/search.svg"
-            alt=""
-            width={24}
-            height={24}
-            className="zf-icon-adapt"
-            style={{ display: 'block' }}
-          />
+          <IconSearch size={19} />
         </button>
       </header>
 
@@ -122,52 +156,44 @@ export function HeadlinesView({
         </div>
       </div>
 
-      {/* Deduplication Count + Language Filter */}
+      {/* Dedup Summary + Language Dropdown */}
       <div className="zf-dedup-bar" style={{ position: 'relative' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <img
-            src="/figma/layers-mute.svg"
-            alt=""
-            width={16}
-            height={16}
-            className="zf-icon-adapt"
-            style={{ display: 'block' }}
-          />
-          <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--mute)' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--mute)' }}>
+          <IconLayers size={13} />
+          <span style={{ fontSize: 12, fontWeight: 500 }}>
             {feed
               ? ui === 'am'
-                ? `${feed.articles.length} ዘገባዎች → ${stories.length} ዜናዎች`
-                : `${feed.articles.length} reports → ${stories.length} stories`
+                ? `${feed.articles.length} ዘገባዎች · ${stories.length} ዜናዎች`
+                : `${feed.articles.length} reports · ${stories.length} stories`
               : '—'}
           </span>
+          {translating && (
+            <span className="zf-translate-status">
+              {ui === 'am' ? 'በመተርጎም ላይ…' : 'Translating…'}
+            </span>
+          )}
         </div>
 
         <button
           type="button"
-          className="zf-lang-filter-btn"
+          className="zf-btn-reset"
           aria-expanded={langMenuOpen}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            minHeight: 40,
+            fontSize: 12.5,
+            fontWeight: 600,
+            color: 'var(--ink)',
+          }}
           onClick={() => {
             triggerHaptic('select');
             setLangMenuOpen((v) => !v);
           }}
         >
-          <img
-            src="/figma/language.svg"
-            alt=""
-            width={17}
-            height={17}
-            className="zf-icon-adapt"
-            style={{ display: 'block' }}
-          />
           <span>{currentLangLabel}</span>
-          <img
-            src="/figma/chevron-down-sm.svg"
-            alt=""
-            width={15}
-            height={15}
-            className="zf-icon-adapt"
-            style={{ display: 'block' }}
-          />
+          <IconChevronDown size={14} />
         </button>
 
         {langMenuOpen && (
@@ -176,14 +202,14 @@ export function HeadlinesView({
             style={{
               position: 'absolute',
               right: 18,
-              top: 46,
+              top: 44,
               zIndex: 25,
-              backgroundColor: 'var(--paper)',
+              backgroundColor: 'var(--card)',
               border: '1px solid var(--line)',
               borderRadius: 14,
               padding: 6,
-              minWidth: 160,
-              boxShadow: 'var(--dock-shadow)',
+              minWidth: 162,
+              boxShadow: '0 12px 28px rgba(23, 20, 15, 0.14)',
               display: 'flex',
               flexDirection: 'column',
               gap: 2,
@@ -217,9 +243,13 @@ export function HeadlinesView({
                   textAlign: 'left',
                   padding: '0 12px',
                   cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
                 }}
               >
-                {opt.label}
+                <span>{opt.label}</span>
+                {langFilter === opt.id && <IconCheck size={14} />}
               </button>
             ))}
           </div>
@@ -229,10 +259,10 @@ export function HeadlinesView({
       {/* Empty Filter State */}
       {stories.length === 0 && (
         <div className="zf-edition-end" style={{ marginTop: 18 }}>
-          <h3 className="zf-edition-end-title" lang={ui}>
+          <h3 className="zf-serif" style={{ margin: 0, fontSize: 21, fontWeight: 700, color: 'var(--ink)' }} lang={ui}>
             {ui === 'am' ? 'በዚህ ማጣሪያ ዜና የለም' : 'No stories match these filters'}
           </h3>
-          <p className="zf-edition-end-body" lang={ui}>
+          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--body)' }} lang={ui}>
             {ui === 'am'
               ? 'ሌላ ርዕስ ይምረጡ ወይም ማጣሪያውን ያጽዱ።'
               : 'Try another section or switch back to all languages.'}
@@ -251,245 +281,138 @@ export function HeadlinesView({
         </div>
       )}
 
-      {/* Stories Feed — every 3rd card styled as Figma peach feature */}
+      {/* Clean Unified Editorial Rows (Figma v2) */}
       {stories.map((story, idx) => {
         const art = story.articles[0];
-        const hl = getStoryHeadline(story, ui);
+        const hl = resolveHeadline
+          ? resolveHeadline(story)
+          : { ...getStoryHeadline(story, ui), translated: false };
         const outletCount = getStoryOutletCount(story);
         const fig = extractRealFigure(story);
         const isSaved = savedIds.has(story.id);
-        const isFeature = idx === 2 || (idx > 2 && (idx - 2) % 6 === 0);
         const tone = getTopicTone(story.topic, story.articles.some((a) => a.isOfficial));
         const st = getOutletStyle(art.sourceId, art.sourceName);
-        const parts = hl.lang === 'en' ? splitHeadlineHighlight(hl.text) : null;
-
-        if (isFeature) {
-          return (
-            <div key={story.id} className="zf-feature-wrap">
-              <article className="zf-feature-card">
-                <button
-                  type="button"
-                  className="zf-feature-top"
-                  onClick={() => {
-                    triggerHaptic('light');
-                    onOpenStory(story);
-                  }}
-                >
-                  <div className="zf-feature-left">
-                    <div className="zf-story-meta" style={{ marginBottom: 0 }}>
-                      <OutletMark sourceId={art.sourceId} sourceName={art.sourceName} size={21} />
-                      <span className="zf-story-src">{getDisplaySourceName(art, ui)}</span>
-                      <span className="zf-story-time" suppressHydrationWarning>
-                        · {relativeTime(art.publishedAt, ui)}
-                      </span>
-                    </div>
-                    <h4
-                      className={`zf-feature-title${hl.lang === 'am' ? ' zf-headline-am' : ''}`}
-                      lang={hl.lang}
-                    >
-                      {parts && parts.highlight ? (
-                        <>
-                          {parts.before}
-                          <em>{parts.highlight}</em>
-                          {parts.after}
-                        </>
-                      ) : (
-                        hl.text
-                      )}
-                    </h4>
-                  </div>
-
-                  <div
-                    className="zf-feature-panel"
-                    style={{ background: tone.bg }}
-                    aria-hidden="true"
-                  >
-                    <span className="zf-story-tile-tag">{getTopicLabel(story.topic, ui)}</span>
-                    <span className="zf-story-tile-letter" style={{ fontSize: 32 }}>
-                      {st.letter}
-                    </span>
-                  </div>
-                </button>
-
-                <div className="zf-feature-actions">
-                  <div className="zf-story-info">
-                    <button
-                      type="button"
-                      className="zf-story-sources-btn is-peach"
-                      onClick={() => {
-                        triggerHaptic('light');
-                        onOpenStory(story);
-                      }}
-                    >
-                      <img
-                        src="/figma/layers-link.svg"
-                        alt=""
-                        width={16}
-                        height={16}
-                        style={{ display: 'block' }}
-                      />
-                      <span>
-                        {ui === 'am'
-                          ? `${outletCount} ምንጮች`
-                          : `${outletCount} ${outletCount === 1 ? 'source' : 'sources'}`}
-                      </span>
-                    </button>
-                    {fig && (
-                      <>
-                        <span className="zf-pulse-sep" aria-hidden="true" />
-                        <span className="zf-fig-badge">
-                          <span className="zf-fig-val" style={{ color: 'var(--ink)' }}>
-                            {fig.value}
-                          </span>
-                          <span className="zf-fig-lbl">{fig.label}</span>
-                        </span>
-                      </>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    className="zf-tap-44"
-                    aria-label={isSaved ? 'Remove bookmark' : 'Bookmark story'}
-                    aria-pressed={isSaved}
-                    onClick={() => {
-                      triggerHaptic('medium');
-                      onToggleSave(story.id);
-                    }}
-                  >
-                    <img
-                      src={
-                        isSaved
-                          ? '/figma/bookmark-saved-light.svg'
-                          : '/figma/bookmark-unsaved.svg'
-                      }
-                      alt=""
-                      width={22}
-                      height={22}
-                      className="zf-icon-adapt"
-                      style={{ display: 'block' }}
-                    />
-                  </button>
-
-                  <button
-                    type="button"
-                    className="zf-tap-44"
-                    aria-label="Share on Telegram"
-                    onClick={() => {
-                      triggerHaptic('light');
-                      onOpenShare(story);
-                    }}
-                  >
-                    <img
-                      src="/figma/telegram-dark.svg"
-                      alt=""
-                      width={22}
-                      height={22}
-                      className="zf-icon-adapt"
-                      style={{ display: 'block' }}
-                    />
-                  </button>
-                </div>
-              </article>
-            </div>
-          );
-        }
+        const rowImg = getStoryImageUrl(story);
 
         return (
-          <article key={story.id} className="zf-story-row">
-            <div className="zf-story-row-inner">
+          <article
+            key={story.id}
+            className="zf-row-v2 zf-stagger"
+            style={{ animationDelay: `${Math.min(idx, 6) * 35}ms` }}
+          >
+            <div className="zf-row-v2-inner">
               <button
                 type="button"
-                className="zf-story-top"
+                className="zf-row-v2-top"
                 onClick={() => {
                   triggerHaptic('light');
                   onOpenStory(story);
                 }}
               >
-                <div style={{ flex: '1 1 auto', minWidth: 0 }}>
-                  <div className="zf-story-meta">
-                    <OutletMark sourceId={art.sourceId} sourceName={art.sourceName} size={21} />
-                    <span className="zf-story-src">{getDisplaySourceName(art, ui)}</span>
-                    <span className="zf-story-time" suppressHydrationWarning>
+                <div style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <OutletMark sourceId={art.sourceId} sourceName={art.sourceName} size={20} />
+                    <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }}>
+                      {getDisplaySourceName(art, ui)}
+                    </span>
+                    <span style={{ fontSize: 12, color: 'var(--mute)' }} suppressHydrationWarning>
                       · {relativeTime(art.publishedAt, ui)}
                     </span>
+                    {hl.translated && (
+                      <span className="zf-translated-pill">
+                        {ui === 'am' ? 'ተተርጉሟል' : 'Translated'}
+                      </span>
+                    )}
                   </div>
+
                   <h4
-                    className={`zf-story-title${hl.lang === 'am' ? ' zf-headline-am' : ''}`}
+                    className={`zf-row-v2-title${hl.lang === 'am' ? ' zf-headline-am' : ''}`}
                     lang={hl.lang}
+                    style={hl.lang === 'am' ? { fontSize: 16.5 } : undefined}
                   >
                     {hl.text}
                   </h4>
                 </div>
 
-                <div
-                  className="zf-story-tile"
-                  style={{ background: tone.bg }}
-                  aria-hidden="true"
-                >
-                  <span className="zf-story-tile-tag">
-                    {story.regulators?.[0] || getTopicLabel(story.topic, 'en').slice(0, 8)}
-                  </span>
-                  <span className="zf-story-tile-letter">{st.letter}</span>
+                <div className="zf-row-thumb" style={{ background: tone.bg }} aria-hidden="true">
+                  <StoryImage
+                    src={rowImg}
+                    alt=""
+                    style={{ objectPosition: 'center 25%' }}
+                    fallback={
+                      <div
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          padding: 10,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          color: '#ffffff',
+                        }}
+                      >
+                        <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.6px', opacity: 0.78 }}>
+                          {story.regulators?.[0] || getTopicLabel(story.topic, 'en').slice(0, 8)}
+                        </span>
+                        <span className="zf-serif" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1 }}>
+                          {st.letter}
+                        </span>
+                      </div>
+                    }
+                  />
                 </div>
               </button>
 
-              <div className="zf-story-actions">
-                <div className="zf-story-info">
-                  <button
-                    type="button"
-                    className="zf-story-sources-btn"
-                    onClick={() => {
-                      triggerHaptic('light');
-                      onOpenStory(story);
-                    }}
-                  >
-                    <img
-                      src="/figma/layers-green.svg"
-                      alt=""
-                      width={16}
-                      height={16}
-                      style={{ display: 'block' }}
-                    />
-                    <span>
-                      {ui === 'am'
-                        ? `${outletCount} ምንጮች`
-                        : `${outletCount} ${outletCount === 1 ? 'source' : 'sources'}`}
+              <div className="zf-row-v2-actions">
+                <button
+                  type="button"
+                  className="zf-meta-chip"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    onOpenStory(story);
+                  }}
+                >
+                  <IconLayers size={13} />
+                  <span>
+                    {ui === 'am'
+                      ? `${outletCount} ${outletCount === 1 ? 'ምንጭ' : 'ምንጮች'}`
+                      : `${outletCount} ${outletCount === 1 ? 'source' : 'sources'}`}
+                  </span>
+                </button>
+
+                {fig && (
+                  <>
+                    <span className="zf-meta-sep" aria-hidden="true" />
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--link)' }}>
+                      {fig.value} {fig.label}
                     </span>
-                  </button>
-                  {fig && (
-                    <>
-                      <span className="zf-pulse-sep" aria-hidden="true" />
-                      <span className="zf-fig-badge">
-                        <span className="zf-fig-val">{fig.value}</span>
-                        <span className="zf-fig-lbl">{fig.label}</span>
-                      </span>
-                    </>
-                  )}
-                </div>
+                  </>
+                )}
+
+                {story.regulators?.[0] && !fig && (
+                  <>
+                    <span className="zf-meta-sep" aria-hidden="true" />
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--green-ink)' }}>
+                      {story.regulators[0]}
+                    </span>
+                  </>
+                )}
+
+                <span style={{ flex: '1 1 auto' }} />
 
                 <button
                   type="button"
-                  className="zf-tap-44"
+                  className={`zf-tap-44${isSaved ? ' zf-pop' : ''}`}
+                  key={`hl-bm-${story.id}-${isSaved}`}
                   aria-label={isSaved ? 'Remove bookmark' : 'Bookmark story'}
                   aria-pressed={isSaved}
+                  style={{ color: isSaved ? 'var(--signal)' : 'var(--ink)' }}
                   onClick={() => {
                     triggerHaptic('medium');
                     onToggleSave(story.id);
                   }}
                 >
-                  <img
-                    src={
-                      isSaved
-                        ? '/figma/bookmark-saved-light.svg'
-                        : '/figma/bookmark-unsaved.svg'
-                    }
-                    alt=""
-                    width={22}
-                    height={22}
-                    className="zf-icon-adapt"
-                    style={{ display: 'block' }}
-                  />
+                  <IconBookmark size={17} filled={isSaved} />
                 </button>
 
                 <button
@@ -501,14 +424,7 @@ export function HeadlinesView({
                     onOpenShare(story);
                   }}
                 >
-                  <img
-                    src="/figma/telegram-dark.svg"
-                    alt=""
-                    width={22}
-                    height={22}
-                    className="zf-icon-adapt"
-                    style={{ display: 'block' }}
-                  />
+                  <IconShare size={16} />
                 </button>
               </div>
             </div>

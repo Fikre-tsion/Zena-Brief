@@ -5,6 +5,7 @@ import {
   getDisplaySourceName,
   getOutletStyle,
   getStoryHeadline,
+  getStoryImageUrl,
   getStoryOutletCount,
   getTopicTone,
 } from '@/lib/figma-helpers';
@@ -12,7 +13,16 @@ import { relativeTime } from '@/lib/format';
 import type { FeedResponse, Lang, Story } from '@/lib/sources';
 import { filterStories } from '@/lib/story-helpers';
 import { shareStory, triggerHaptic } from '@/lib/telegram';
+import { CURATED_TOPICS } from '@/lib/topics';
+import {
+  IconArrowRight,
+  IconBookmark,
+  IconCheck,
+  IconCheckCircle,
+  IconChevronRight,
+} from './ModernIcons';
 import { OutletMark } from './OutletMark';
+import { StoryImage } from './StoryImage';
 
 function useEscClose(open: boolean, onClose: () => void) {
   useEffect(() => {
@@ -36,15 +46,8 @@ function SheetHeader({
     <div className="zf-sheet-head">
       <h2 className="zf-sheet-title">{title}</h2>
       <button type="button" className="zf-tap-44" aria-label="Close" onClick={onClose}>
-        <span className="zf-close-circle">
-          <img
-            src="/figma/close.svg"
-            alt=""
-            width={20}
-            height={20}
-            className="zf-icon-adapt"
-            style={{ display: 'block' }}
-          />
+        <span className="zf-close-circle" style={{ color: 'var(--ink)', fontSize: 18, fontWeight: 600 }}>
+          ×
         </span>
       </button>
     </div>
@@ -145,6 +148,7 @@ export function SearchSheet({
                       width: 52,
                       height: 52,
                       borderRadius: 10,
+                      overflow: 'hidden',
                       background: tone.bg,
                       color: '#ffffff',
                       display: 'inline-flex',
@@ -156,7 +160,11 @@ export function SearchSheet({
                       flexShrink: 0,
                     }}
                   >
-                    {getOutletStyle(art.sourceId).letter}
+                    <StoryImage
+                      src={getStoryImageUrl(story)}
+                      alt=""
+                      fallback={<span>{getOutletStyle(art.sourceId).letter}</span>}
+                    />
                   </span>
                   <span style={{ flex: '1 1 auto', minWidth: 0 }}>
                     <span style={{ display: 'block', fontSize: 11.5, color: 'var(--mute)' }}>
@@ -177,14 +185,7 @@ export function SearchSheet({
                       {hl.text}
                     </span>
                   </span>
-                  <img
-                    src="/figma/chevron-right-ink.svg"
-                    alt=""
-                    width={18}
-                    height={18}
-                    className="zf-icon-adapt"
-                    style={{ display: 'block', flexShrink: 0 }}
-                  />
+                  <IconChevronRight size={17} style={{ color: 'var(--mute)', flexShrink: 0 }} />
                 </button>
               );
             })
@@ -339,14 +340,7 @@ export function DailyFiveSheet({
               {ui === 'am' ? 'ዘገባዎች' : 'Reports'}
             </div>
           </div>
-          <img
-            src="/figma/arrow-right-becomes.svg"
-            alt=""
-            width={18}
-            height={18}
-            className="zf-icon-adapt"
-            style={{ display: 'block' }}
-          />
+          <IconArrowRight size={16} style={{ color: 'var(--mute)', flexShrink: 0 }} />
           <div style={{ flex: 1, textAlign: 'center' }}>
             <div className="zf-mono" style={{ fontSize: 23, fontWeight: 700, color: 'var(--ink)' }}>
               {feed?.stories.length ?? 0}
@@ -355,14 +349,7 @@ export function DailyFiveSheet({
               {ui === 'am' ? 'ዜናዎች' : 'Stories'}
             </div>
           </div>
-          <img
-            src="/figma/arrow-right-becomes.svg"
-            alt=""
-            width={18}
-            height={18}
-            className="zf-icon-adapt"
-            style={{ display: 'block' }}
-          />
+          <IconArrowRight size={16} style={{ color: 'var(--mute)', flexShrink: 0 }} />
           <div style={{ flex: 1, textAlign: 'center' }}>
             <div className="zf-mono" style={{ fontSize: 23, fontWeight: 700, color: 'var(--link)' }}>
               {topFive.length}
@@ -401,6 +388,7 @@ export function DailyFiveSheet({
                     width: 48,
                     height: 48,
                     borderRadius: 10,
+                    overflow: 'hidden',
                     background: tone.bg,
                     color: '#ffffff',
                     display: 'inline-flex',
@@ -412,7 +400,11 @@ export function DailyFiveSheet({
                     flexShrink: 0,
                   }}
                 >
-                  {getOutletStyle(s.articles[0].sourceId).letter}
+                  <StoryImage
+                    src={getStoryImageUrl(s)}
+                    alt=""
+                    fallback={<span>{getOutletStyle(s.articles[0].sourceId).letter}</span>}
+                  />
                 </span>
                 <span style={{ flex: '1 1 auto', minWidth: 0 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -420,7 +412,7 @@ export function DailyFiveSheet({
                       0{idx + 1}
                     </span>
                     {isRead && (
-                      <img src="/figma/check-read.svg" alt="Read" width={14} height={14} style={{ display: 'block' }} />
+                      <IconCheck size={13} style={{ color: 'var(--green-ink)' }} />
                     )}
                   </span>
                   <span
@@ -461,11 +453,10 @@ export function DailyFiveSheet({
             onOpenGuide();
           }}
         >
-          <img src="/figma/help.svg" alt="" width={19} height={19} style={{ display: 'block' }} />
           <span style={{ flex: '1 1 auto', textAlign: 'left', fontSize: 14, fontWeight: 600, color: 'var(--link)' }}>
             {ui === 'am' ? 'ዜና ብሪፍን እንዴት እንጠቀም?' : 'How to use Zena Brief'}
           </span>
-          <img src="/figma/arrow-right-link.svg" alt="" width={18} height={18} style={{ display: 'block' }} />
+          <IconArrowRight size={16} style={{ color: 'var(--link)' }} />
         </button>
       </div>
     </div>
@@ -597,14 +588,47 @@ export function SharePreviewSheet({
             backgroundColor: 'var(--card)',
           }}
         >
-          <div style={{ height: 96, background: tone.bg, padding: 14, display: 'flex', alignItems: 'flex-end' }}>
-            <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 0.7, color: 'rgba(255,255,255,0.85)' }}>
+          <div
+            style={{
+              height: getStoryImageUrl(story) ? 152 : 96,
+              background: tone.bg,
+              position: 'relative',
+              overflow: 'hidden',
+              padding: 14,
+              display: 'flex',
+              alignItems: 'flex-end',
+            }}
+          >
+            <StoryImage
+              src={getStoryImageUrl(story)}
+              alt=""
+              style={{ position: 'absolute', inset: 0 }}
+              fallback={null}
+            />
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: 'linear-gradient(180deg, rgba(23,23,20,0.05) 0%, rgba(23,23,20,0.72) 100%)',
+              }}
+            />
+            <span
+              style={{
+                position: 'relative',
+                zIndex: 1,
+                fontSize: 11,
+                fontWeight: 700,
+                letterSpacing: 0.7,
+                color: 'rgba(255,255,255,0.9)',
+              }}
+            >
               {story.articles[0].sourceName.toUpperCase()}
             </span>
           </div>
           <div style={{ padding: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-              <img src="/figma/solar-disc-sm.svg" alt="" width={20} height={20} style={{ display: 'block' }} />
+              <img src="/figma/solar-disc-v2.svg" alt="" width={22} height={22} style={{ display: 'block' }} />
               <span style={{ flex: '1 1 auto', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>
                 Zena Brief
               </span>
@@ -632,6 +656,172 @@ export function SharePreviewSheet({
         >
           {ui === 'am' ? 'በቴሌግራም ላክ' : 'Share via Telegram'}
         </button>
+      </div>
+    </div>
+  );
+}
+
+/* 7. Reader Feedback Selection Sheet (with curated topic requests + appreciation view) */
+export function FeedbackSheet({
+  open,
+  ui,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean;
+  ui: Lang;
+  onClose: () => void;
+  onSubmit: (category: string, note: string) => void;
+}) {
+  const [category, setCategory] = useState<'helpful' | 'translation' | 'missing' | 'bug'>('helpful');
+  const [pickedTopics, setPickedTopics] = useState<string[]>([]);
+  const [note, setNote] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  useEscClose(open, () => {
+    setSubmitted(false);
+    onClose();
+  });
+  if (!open) return null;
+
+  const toggleTopic = (id: string) => {
+    setPickedTopics((curr) => (curr.includes(id) ? curr.filter((x) => x !== id) : [...curr, id]));
+  };
+
+  const closeClean = () => {
+    setSubmitted(false);
+    setNote('');
+    setPickedTopics([]);
+    onClose();
+  };
+
+  const options =
+    ui === 'am'
+      ? [
+          { id: 'helpful' as const, label: 'ጠቃሚ ማጠቃለያ' },
+          { id: 'translation' as const, label: 'የትርጉም ጥራት' },
+          { id: 'missing' as const, label: 'የጎደለ ርዕስ/ምንጭ' },
+          { id: 'bug' as const, label: 'የUI ወይም ቴክኒክ ችግር' },
+        ]
+      : [
+          { id: 'helpful' as const, label: 'Great briefing' },
+          { id: 'translation' as const, label: 'Translation quality' },
+          { id: 'missing' as const, label: 'Request topics' },
+          { id: 'bug' as const, label: 'UI or bug report' },
+        ];
+
+  return (
+    <div className="zf-sheet-backdrop" onClick={(e) => e.target === e.currentTarget && closeClean()}>
+      <div className="zf-sheet" role="dialog" aria-modal="true" aria-label="Send feedback">
+        <SheetHeader title={ui === 'am' ? 'አስተያየትዎን ይላኩ' : 'Send feedback'} onClose={closeClean} />
+
+        {submitted ? (
+          <div style={{ padding: '18px 4px 8px', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 10 }}>
+            <span
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 999,
+                backgroundColor: 'var(--mint)',
+                color: 'var(--green-ink)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <IconCheckCircle size={24} />
+            </span>
+            <h3 className="zf-serif" style={{ margin: 0, fontSize: 23, fontWeight: 700, color: 'var(--ink)' }}>
+              {ui === 'am'
+                ? 'ደርሶናል — ስለ አስተያየትዎ ከልብ እናመሰግናለን።'
+                : 'Got it — appreciate you speaking up.'}
+            </h3>
+            <p style={{ margin: 0, fontSize: 13.5, lineHeight: '20px', color: 'var(--body)', maxWidth: 320 }}>
+              {ui === 'am'
+                ? 'በመሣሪያዎ የቴሌግራም መገለጫ ላይ ተቀምጧል። ዜና ብሪፍን ለማሻሻል እያንዳንዱን ማስታወሻ በትኩረት እናነባለን።'
+                : 'Saved locally to your Telegram profile. Team Qene Tech reads every note as we sharpen Zena Brief.'}
+            </p>
+            <button type="button" className="zf-primary-btn" style={{ marginTop: 8 }} onClick={closeClean}>
+              {ui === 'am' ? 'ተመለስ' : 'Done'}
+            </button>
+          </div>
+        ) : (
+          <>
+            <p style={{ margin: 0, fontSize: 13.5, color: 'var(--mute)', lineHeight: '20px' }}>
+              {ui === 'am'
+                ? 'ዜና ብሪፍን እንድናሻሽል ምድብ ይምረጡ። በመሣሪያዎ የቴሌግራም መገለጫ ላይ ይቀመጣል።'
+                : 'Choose a category below. Saved locally to your Telegram profile.'}
+            </p>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {options.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`zf-feedback-chip${category === opt.id ? ' is-selected' : ''}`}
+                  aria-pressed={category === opt.id}
+                  onClick={() => {
+                    triggerHaptic('select');
+                    setCategory(opt.id);
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {category === 'missing' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 2 }}>
+                <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--mute)', letterSpacing: '0.5px' }}>
+                  {ui === 'am' ? 'የሚፈልጓቸውን ርዕሶች ይምረጡ' : 'PICK TOPICS TO PRIORITIZE'}
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {CURATED_TOPICS.map((t) => {
+                    const active = pickedTopics.includes(t.id);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        aria-pressed={active}
+                        className={`zf-feedback-chip${active ? ' is-selected' : ''}`}
+                        style={{ minHeight: 30, fontSize: 11.5, padding: '0 10px' }}
+                        onClick={() => {
+                          triggerHaptic('select');
+                          toggleTopic(t.id);
+                        }}
+                      >
+                        {ui === 'am' ? t.am : t.en}
+                        {!t.live && !active ? ' · Soon' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <textarea
+              rows={3}
+              maxLength={300}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={ui === 'am' ? 'ተጨማሪ ማስታወሻ (አማራጭ)…' : 'Optional note (e.g. a headline, topic, or source)…'}
+              className="zf-search-input"
+              style={{ height: 'auto', minHeight: 86, padding: '12px 14px', resize: 'vertical', fontFamily: 'inherit' }}
+            />
+
+            <button
+              type="button"
+              className="zf-primary-btn"
+              onClick={() => {
+                triggerHaptic('success');
+                const topicsSuffix = pickedTopics.length > 0 ? ` [topics: ${pickedTopics.join(', ')}]` : '';
+                onSubmit(category, `${note.trim()}${topicsSuffix}`.trim());
+                setSubmitted(true);
+              }}
+            >
+              {ui === 'am' ? 'አስተያየት አስቀምጥ' : 'Submit feedback'}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -709,16 +899,10 @@ export function SavedStoriesSheet({
                     type="button"
                     className="zf-tap-44"
                     aria-label="Remove saved story"
+                    style={{ color: 'var(--signal)' }}
                     onClick={() => onRemove(s.id)}
                   >
-                    <img
-                      src="/figma/bookmark-saved-light.svg"
-                      alt=""
-                      width={20}
-                      height={20}
-                      className="zf-icon-adapt"
-                      style={{ display: 'block' }}
-                    />
+                    <IconBookmark size={19} filled />
                   </button>
                 </div>
               );

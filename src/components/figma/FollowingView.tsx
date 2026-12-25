@@ -1,9 +1,32 @@
 'use client';
 
-import { getOutletStyle, getStoryHeadline, getTopicTone } from '@/lib/figma-helpers';
-import type { ProProvider } from '@/lib/prefs';
-import type { FeedResponse, Lang, Story } from '@/lib/sources';
+import { useMemo, useState, type CSSProperties } from 'react';
+import { getOutletStyle, getStoryImageUrl, getTopicTone } from '@/lib/figma-helpers';
+import { SOURCES, type FeedResponse, type Lang } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
+import { countStoriesForTopic, CURATED_TOPICS } from '@/lib/topics';
+import {
+  IconBank,
+  IconBell,
+  IconBookmark,
+  IconBuilding,
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconClock,
+  IconLayers,
+  IconMoon,
+  IconNewspaper,
+  IconPlus,
+  IconSearch,
+  IconShare,
+  IconShield,
+  IconSparkle,
+  IconSun,
+  IconTrend,
+} from './ModernIcons';
+import { OutletMark } from './OutletMark';
+import { StoryImage } from './StoryImage';
 
 interface FollowingViewProps {
   ui: Lang;
@@ -11,59 +34,84 @@ interface FollowingViewProps {
   darkTheme: boolean;
   feed: FeedResponse | null;
   savedIds: readonly string[];
+  readCount: number;
+  outletReads: Readonly<Record<string, number>>;
   followedTopics: readonly string[];
   followedOutlets: readonly string[];
   proPreview: boolean;
-  proProvider?: ProProvider;
   onToggleTheme: () => void;
   onOpenSaved: () => void;
   onToggleTopic: (topicId: string) => void;
   onToggleOutlet: (outletId: string) => void;
-  onOpenCheckout: (provider: ProProvider) => void;
-  onDeactivatePro: () => void;
-  onOpenStory: (story: Story) => void;
+  onOpenPlans: () => void;
+  onOpenFeedback: () => void;
+  onEditTopics: () => void;
   onOpenGuide: () => void;
+  onReplayOnboarding: () => void;
 }
 
-const FEATURED_TOPICS = [
-  { id: 'markets', en: 'Markets & FX', am: 'ገበያ እና ምንዛሬ', icon: '/figma/topic-markets.svg' },
-  { id: 'business', en: 'Banking', am: 'ባንክና ቢዝነስ', icon: '/figma/topic-banking.svg' },
-] as const;
+function getTopicIcon(id: string) {
+  switch (id) {
+    case 'official':
+      return <IconBell size={16} />;
+    case 'markets':
+      return <IconTrend size={16} />;
+    case 'finance':
+      return <IconBank size={16} />;
+    case 'business':
+      return <IconBuilding size={16} />;
+    case 'tech':
+      return <IconShare size={15.5} />;
+    case 'politics':
+      return <IconShield size={15.5} />;
+    case 'national':
+      return <IconNewspaper size={16} />;
+    case 'world':
+      return <IconLayers size={15.5} />;
+    case 'health':
+    case 'education':
+      return <IconSearch size={15.5} />;
+    case 'climate':
+      return <IconClock size={15.5} />;
+    default:
+      return <IconSparkle size={15.5} />;
+  }
+}
 
-const FEATURED_OUTLETS = [
-  { id: 'nbe', label: 'NBE\nOfficial', am: 'NBE\nይፋዊ' },
-  { id: 'shega', label: 'Shega', am: 'ሸጋ' },
-  { id: 'capital', label: 'Capital\nEthiopia', am: 'ካፒታል\nኢትዮጵያ' },
-  { id: 'addis-standard', label: 'Addis\nStandard', am: 'አዲስ\nስታንዳርድ' },
-  { id: 'tikvah', label: 'Tikvah\nEthiopia', am: 'ቲክቫህ\nኢትዮጵያ' },
-] as const;
-
+/**
+ * 05 · Redesigned Following page:
+ * - Personal Reading Snapshot strip (Read / Saved / Following)
+ * - Fanned Saved Stories Library card
+ * - Creative color-coded Topics mosaic with real live counts
+ * - Adaptive Publishers directory (ALL 13 live feeds ranked by what the user reads!)
+ * - Clean grouped Settings & Tools card
+ */
 export function FollowingView({
   ui,
   firstName,
   darkTheme,
   feed,
   savedIds,
+  readCount,
+  outletReads,
   followedTopics,
   followedOutlets,
   proPreview,
-  proProvider,
   onToggleTheme,
   onOpenSaved,
   onToggleTopic,
   onToggleOutlet,
-  onOpenCheckout,
-  onDeactivatePro,
-  onOpenStory,
+  onOpenPlans,
+  onOpenFeedback,
+  onEditTopics,
   onOpenGuide,
+  onReplayOnboarding,
 }: FollowingViewProps) {
+  const [showAllPublishers, setShowAllPublishers] = useState(false);
+
   const stories = feed?.stories ?? [];
   const savedSet = new Set(savedIds);
   const savedStories = stories.filter((s) => savedSet.has(s.id));
-  const officialStories = stories
-    .filter((s) => s.articles.some((a) => a.isOfficial) || (s.regulators?.length ?? 0) > 0)
-    .slice(0, 3);
-
   const fanItems = (savedStories.length > 0 ? savedStories : stories).slice(0, 4);
   const fanTransforms = [
     'translate(-22px, 3px) rotate(-8deg)',
@@ -72,20 +120,49 @@ export function FollowingView({
     'translate(22px, 1px) rotate(11deg)',
   ];
 
+  const topicSet = new Set(followedTopics);
+  const selectedTopicsCount = CURATED_TOPICS.filter((t) => topicSet.has(t.id)).length;
+
+  // Compute live article counts per publisher and rank publishers dynamically
+  // by (1) user's reading consumption, (2) followed status, (3) official status, (4) live volume.
+  const rankedPublishers = useMemo(() => {
+    const liveCounts = new Map<string, number>();
+    for (const s of stories) {
+      const seen = new Set<string>();
+      for (const a of s.articles) {
+        if (seen.has(a.sourceId)) continue;
+        seen.add(a.sourceId);
+        liveCounts.set(a.sourceId, (liveCounts.get(a.sourceId) ?? 0) + 1);
+      }
+    }
+
+    const followedSet = new Set(followedOutlets);
+    return [...SOURCES]
+      .map((src) => ({
+        ...src,
+        reads: outletReads[src.id] ?? 0,
+        liveStories: liveCounts.get(src.id) ?? 0,
+        isFollowed: followedSet.has(src.id),
+      }))
+      .sort((a, b) => {
+        if (b.reads !== a.reads) return b.reads - a.reads;
+        if (a.isFollowed !== b.isFollowed) return a.isFollowed ? -1 : 1;
+        if (a.isOfficial !== b.isOfficial) return a.isOfficial ? -1 : 1;
+        return b.liveStories - a.liveStories;
+      });
+  }, [followedOutlets, outletReads, stories]);
+
+  const visiblePublishers = showAllPublishers ? rankedPublishers : rankedPublishers.slice(0, 6);
+  const hasAnyReads = Object.values(outletReads).some((v) => v > 0);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       {/* App Bar */}
-      <header className="zf-appbar" style={{ minHeight: 71 }}>
-        <h1 className="zf-page-title" lang={ui}>
+      <header className="zf-appbar" style={{ minHeight: 66 }}>
+        <h1 className="zf-page-title-serif" lang={ui}>
           {ui === 'am' ? 'እከተላለሁ' : 'Following'}
           <span className="zf-page-dot" aria-hidden="true">.</span>
         </h1>
-        <span
-          className="zf-ethiopic"
-          style={{ fontSize: 15, color: 'var(--mute)', whiteSpace: 'nowrap' }}
-        >
-          ዜና ብሪፍ
-        </span>
         <button
           type="button"
           className="zf-tap-44"
@@ -95,74 +172,75 @@ export function FollowingView({
             onToggleTheme();
           }}
         >
-          <img
-            src="/figma/moon.svg"
-            alt=""
-            width={22}
-            height={22}
-            className="zf-icon-adapt"
-            style={{ display: 'block' }}
-          />
+          {darkTheme ? <IconSun size={18.5} /> : <IconMoon size={18.5} />}
         </button>
       </header>
 
-      <div style={{ padding: '0 18px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--mute)' }} lang={ui}>
+      <div style={{ padding: '0 18px 26px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <p style={{ margin: 0, fontSize: 13.5, color: 'var(--mute)' }} lang={ui}>
           {firstName
             ? ui === 'am'
-              ? `ለ${firstName} የቴሌግራም መታወቂያ ተቀምጧል · መግባት አያስፈልግም`
-              : `Saved to ${firstName}’s Telegram ID · No sign-in needed`
+              ? `ለ${firstName} የቴሌግራም መታወቂያ ተቀምጧል — እንደ ንባብዎ ይስተካከላል።`
+              : `Personalized for ${firstName}’s Telegram ID. Adapts as you read.`
             : ui === 'am'
-              ? 'በቴሌግራም መታወቂያዎ ተቀምጧል · መግባት አያስፈልግም'
-              : 'Saved to your Telegram ID · No sign-in needed'}
+              ? 'በቴሌግራም መታወቂያዎ ተቀምጧል — እንደ ንባብዎ ይስተካከላል።'
+              : 'Saved to your Telegram ID. Adapts automatically as you read.'}
         </p>
 
-        {/* Saved Stories Library Card */}
+        {/* Personal Reading Snapshot */}
+        <div className="zf-stats-strip">
+          <div className="zf-stat-tile">
+            <span className="zf-mono" style={{ fontSize: 19, fontWeight: 700, color: 'var(--ink)' }}>
+              {readCount}
+            </span>
+            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--mute)' }}>
+              {ui === 'am' ? 'ያነበቡት' : 'Stories read'}
+            </span>
+          </div>
+          <div className="zf-stat-tile">
+            <span className="zf-mono" style={{ fontSize: 19, fontWeight: 700, color: 'var(--ink)' }}>
+              {savedIds.length}
+            </span>
+            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--mute)' }}>
+              {ui === 'am' ? 'የተቀመጡ' : 'Saved'}
+            </span>
+          </div>
+          <div className="zf-stat-tile">
+            <span className="zf-mono" style={{ fontSize: 19, fontWeight: 700, color: 'var(--link)' }}>
+              {followedOutlets.length}
+            </span>
+            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--mute)' }}>
+              {ui === 'am' ? 'ምንጮች' : 'Publishers'}
+            </span>
+          </div>
+        </div>
+
+        {/* Saved Stories Card with Fanned Covers */}
         <button
           type="button"
-          className="zf-saved-card"
+          className="zf-saved-card-v2 zf-pressable"
           onClick={() => {
             triggerHaptic('light');
             onOpenSaved();
           }}
         >
-          <div style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <img
-                src="/figma/bookmark-sm-link.svg"
-                alt=""
-                width={16}
-                height={16}
-                style={{ display: 'block' }}
-              />
-              <span
-                style={{
-                  fontSize: 10.5,
-                  fontWeight: 700,
-                  letterSpacing: 0.9,
-                  color: 'var(--link)',
-                }}
-              >
+          <div style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--link)' }}>
+              <IconBookmark size={13.5} />
+              <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.8px' }}>
                 {ui === 'am' ? 'ማህደር' : 'LIBRARY'}
               </span>
             </div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-              <span
-                style={{
-                  fontSize: 21,
-                  fontWeight: 700,
-                  letterSpacing: '-0.8px',
-                  color: 'var(--ink)',
-                }}
-              >
-                {ui === 'am' ? 'የተቀመጡ ዜናዎች' : 'Saved Stories'}
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 18.5, fontWeight: 700, letterSpacing: '-0.4px', color: 'var(--ink)' }}>
+                {ui === 'am' ? 'የተቀመጡ ዜናዎች' : 'Saved stories'}
               </span>
               <span
                 style={{
-                  minWidth: 25,
-                  height: 24,
+                  minWidth: 23,
+                  height: 23,
                   padding: '0 7px',
-                  borderRadius: 30,
+                  borderRadius: 99,
                   backgroundColor: 'var(--ink)',
                   color: 'var(--paper)',
                   fontSize: 12,
@@ -191,328 +269,315 @@ export function FollowingView({
                     zIndex: idx + 1,
                   }}
                 >
-                  {st.letter}
+                  <StoryImage
+                    src={getStoryImageUrl(s)}
+                    alt=""
+                    fallback={
+                      <span
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {st.letter}
+                      </span>
+                    }
+                  />
                 </span>
               );
             })}
           </div>
 
-          <img
-            src="/figma/chevron-right-next.svg"
-            alt=""
-            width={19}
-            height={19}
-            className="zf-icon-adapt"
-            style={{ display: 'block', flexShrink: 0 }}
-          />
+          <IconChevronRight size={17} style={{ color: 'var(--mute)', flexShrink: 0 }} />
         </button>
 
-        {/* Topics */}
+        {/* Creative Color-Coded Topics Strip */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-          <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700, letterSpacing: '-0.6px', color: 'var(--ink)' }}>
-            {ui === 'am' ? 'ርዕሶች' : 'Topics'}
-          </h2>
-          <div className="zf-topic-grid">
-            {FEATURED_TOPICS.map((topic) => {
-              const active = followedTopics.includes(topic.id);
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: '-0.4px', color: 'var(--ink)' }}>
+              {ui === 'am' ? 'ርዕሶች' : 'Your beats'}
+            </h2>
+            <button
+              type="button"
+              className="zf-btn-reset"
+              style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--link)' }}
+              onClick={() => {
+                triggerHaptic('light');
+                onEditTopics();
+              }}
+            >
+              {ui === 'am' ? `${selectedTopicsCount} ተመርጧል · ሁሉንም` : `${selectedTopicsCount} active · All 16`}
+            </button>
+          </div>
+
+          <div className="zf-topics-scroll" style={{ paddingBottom: 4 }}>
+            {CURATED_TOPICS.map((topic) => {
+              const active = topicSet.has(topic.id);
+              const liveCount = topic.live ? countStoriesForTopic(topic.id, stories) : 0;
+              const tint = darkTheme ? topic.tintDark : topic.tintLight;
+              const accent = darkTheme ? topic.accentDark : topic.accent;
+
               return (
                 <button
                   key={topic.id}
                   type="button"
                   aria-pressed={active}
-                  className={`zf-topic-pill${active ? ' is-followed' : ''}`}
+                  className={`zf-topic-scroll-card${active ? ' is-followed' : ''}${!topic.live && !active ? ' is-soon' : ''}`}
+                  style={
+                    {
+                      backgroundColor: active ? tint : topic.live ? tint : 'var(--card)',
+                      '--topic-accent': accent,
+                    } as CSSProperties
+                  }
                   onClick={() => {
                     triggerHaptic('select');
                     onToggleTopic(topic.id);
                   }}
                 >
-                  <img
-                    src={topic.icon}
-                    alt=""
-                    width={19}
-                    height={19}
-                    style={{ display: 'block', flexShrink: 0 }}
-                  />
-                  <span style={{ flex: '1 1 auto', minWidth: 0 }}>
-                    {ui === 'am' ? topic.am : topic.en}
-                  </span>
-                  <img
-                    src={active ? '/figma/check-link.svg' : '/figma/plus-dark.svg'}
-                    alt=""
-                    width={16}
-                    height={16}
-                    className={active ? undefined : 'zf-icon-adapt'}
-                    style={{ display: 'block', flexShrink: 0 }}
-                  />
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                    <span
+                      className="zf-topic-badge-sq"
+                      style={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: 10,
+                        backgroundColor: active ? accent : darkTheme ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.85)',
+                        color: active ? (darkTheme ? '#111110' : '#ffffff') : accent,
+                      }}
+                    >
+                      {getTopicIcon(topic.id)}
+                    </span>
+                    <span
+                      className="zf-onboard-check"
+                      style={{
+                        width: 21,
+                        height: 21,
+                        backgroundColor: active ? accent : 'transparent',
+                        borderColor: active ? accent : 'var(--stroke)',
+                        color: active ? (darkTheme ? '#111110' : '#ffffff') : 'var(--mute)',
+                      }}
+                    >
+                      {active ? <IconCheck size={12} /> : <IconPlus size={11.5} />}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }} lang={ui}>
+                      {ui === 'am' ? topic.am : topic.en}
+                    </span>
+                    {topic.live ? (
+                      <span style={{ fontSize: 11, fontWeight: 600, color: accent }}>
+                        {liveCount > 0
+                          ? ui === 'am'
+                            ? `${liveCount} ቀጥታ ዜና`
+                            : `${liveCount} stories live`
+                          : ui === 'am'
+                            ? 'ቀጥታ'
+                            : 'Live feed'}
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--mute)' }}>
+                        {ui === 'am' ? 'በቅርቡ ይመጣል' : 'Coming soon'}
+                      </span>
+                    )}
+                  </div>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Outlets */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700, letterSpacing: '-0.6px', color: 'var(--ink)' }}>
-            {ui === 'am' ? 'የዜና ምንጮች' : 'Outlets'}
-          </h2>
-          <div className="zf-outlet-row">
-            {FEATURED_OUTLETS.map((outlet) => {
-              const st = getOutletStyle(outlet.id);
-              const active = followedOutlets.includes(outlet.id);
-              return (
+        {/* Adaptive Publishers Directory — Ranked by User Consumption (ALL 13 Live Sources!) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 4 }}>
+            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: '-0.4px', color: 'var(--ink)' }}>
+              {ui === 'am' ? 'የዜና ምንጮች' : 'Publishers'}
+            </h2>
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)' }}>
+              {hasAnyReads
+                ? ui === 'am'
+                  ? 'እንደ ንባብዎ የተደረደረ'
+                  : 'Ranked by your reading'
+                : ui === 'am'
+                  ? `${SOURCES.length} ቀጥታ ምንጮች`
+                  : `${SOURCES.length} live sources`}
+            </span>
+          </div>
+
+          {visiblePublishers.map((pub) => {
+            const st = getOutletStyle(pub.id, pub.name);
+            return (
+              <div key={pub.id} className="zf-pub-row">
+                <OutletMark sourceId={pub.id} sourceName={pub.name} size={36} />
+                <div style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span
+                      style={{
+                        fontSize: 14.5,
+                        fontWeight: 600,
+                        color: 'var(--ink)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {ui === 'am' ? st.shortLabel : pub.name}
+                    </span>
+                    {pub.isOfficial && (
+                      <span className="zf-official-chip" style={{ fontSize: 10, padding: '1px 6px' }}>
+                        {ui === 'am' ? 'ይፋዊ' : 'Official'}
+                      </span>
+                    )}
+                  </div>
+                  <span style={{ fontSize: 11.5, color: 'var(--mute)' }}>
+                    {pub.reads > 0
+                      ? ui === 'am'
+                        ? `${pub.reads} አንብተዋል · ${pub.liveStories} ዜና`
+                        : `Read ${pub.reads}× · ${pub.liveStories} live`
+                      : ui === 'am'
+                        ? `${pub.lang === 'am' ? 'አማ' : 'EN'} · ${pub.liveStories} ቀጥታ ዜና`
+                        : `${pub.lang === 'am' ? 'AM' : 'EN'} · ${pub.liveStories} live`}
+                  </span>
+                </div>
+
                 <button
-                  key={outlet.id}
                   type="button"
-                  aria-pressed={active}
-                  className="zf-outlet-follow-btn"
+                  aria-pressed={pub.isFollowed}
+                  className={`zf-follow-pill-btn${pub.isFollowed ? ' is-following' : ''}`}
+                  style={{ minHeight: 33, minWidth: 88, fontSize: 12.5, padding: '0 12px' }}
                   onClick={() => {
                     triggerHaptic('select');
-                    onToggleOutlet(outlet.id);
+                    onToggleOutlet(pub.id);
                   }}
                 >
-                  <span
-                    className="zf-outlet-circle"
-                    style={{
-                      backgroundColor: st.bg,
-                      fontSize: st.letter.length >= 2 ? 15 : 22,
-                    }}
-                  >
-                    {outlet.id === 'nbe' ? 'NBE' : st.letter}
-                    <span className={`zf-follow-badge${active ? ' is-followed' : ''}`}>
-                      <img
-                        src={active ? '/figma/check-dark.svg' : '/figma/plus-dark.svg'}
-                        alt=""
-                        width={13}
-                        height={13}
-                        className={active ? undefined : 'zf-icon-adapt'}
-                        style={{ display: 'block' }}
-                      />
-                    </span>
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 600,
-                      lineHeight: '14px',
-                      textAlign: 'center',
-                      whiteSpace: 'pre-line',
-                    }}
-                  >
-                    {ui === 'am' ? outlet.am : outlet.label}
+                  {pub.isFollowed && <IconCheck size={13} />}
+                  <span>
+                    {pub.isFollowed
+                      ? ui === 'am'
+                        ? 'እየተከተሉ'
+                        : 'Following'
+                      : ui === 'am'
+                        ? 'ተከተል'
+                        : 'Follow'}
                   </span>
                 </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Demo Preview Disclaimer + Pro Briefing Dark Card */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <img
-              src="/figma/info-gold.svg"
-              alt=""
-              width={17}
-              height={17}
-              style={{ display: 'block', flexShrink: 0 }}
-            />
-            <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--gold)' }}>
-              {ui === 'am'
-                ? 'የማሳያ ቅድመ-እይታ — እውነተኛ ክፍያ የለም (0 ብር)'
-                : 'DEMO PREVIEW — Simulated Checkout · No real charge'}
-            </span>
-          </div>
-
-          <div className="zf-pro-card">
-            <div className="zf-pro-art" aria-hidden="true">
-              <img src="/figma/pro-folded-newsprint.png" alt="" />
-              <div className="zf-pro-art-mask" />
-            </div>
-
-            <div className="zf-pro-content">
-              <div>
-                <h3
-                  className="zf-serif"
-                  style={{ margin: 0, fontSize: 27, fontWeight: 600, lineHeight: '31px', color: '#ffffff' }}
-                >
-                  {proPreview
-                    ? ui === 'am'
-                      ? `ፕሮ ማሳያ ንቁ (${proProvider === 'chapa' ? 'Chapa' : 'Telebirr'})`
-                      : `Pro Briefing · Active (${proProvider === 'chapa' ? 'Chapa' : 'Telebirr'})`
-                    : ui === 'am'
-                      ? 'ፕሮ ማጠቃለያ'
-                      : 'Pro Briefing'}
-                </h3>
-                <div
-                  className="zf-mono"
-                  style={{ fontSize: 15, fontWeight: 700, color: 'var(--ember)', marginTop: 2 }}
-                >
-                  200 ETB/mo
-                </div>
               </div>
+            );
+          })}
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, fontWeight: 500 }}>
-                <img src="/figma/pro-question.svg" alt="" width={17} height={17} style={{ display: 'block' }} />
-                <span>{ui === 'am' ? 'ያልተገደበ የሁለት ቋንቋ ጥያቄ' : 'Unlimited bilingual Ask News'}</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, fontWeight: 500 }}>
-                <img src="/figma/pro-alert.svg" alt="" width={17} height={17} style={{ display: 'block' }} />
-                <span>{ui === 'am' ? 'የNBE እና የምንዛሬ ማሳወቂያዎች' : 'Custom NBE and FX alerts'}</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, fontWeight: 500 }}>
-                <img src="/figma/pro-clock.svg" alt="" width={17} height={17} style={{ display: 'block' }} />
-                <span>{ui === 'am' ? 'የጠዋት ቴሌግራም ማጠቃለያ' : 'Morning Telegram digest'}</span>
-              </div>
-
-              {proPreview ? (
-                <button
-                  type="button"
-                  className="zf-pro-cta-outline"
-                  style={{ marginTop: 6 }}
-                  onClick={() => {
-                    triggerHaptic('light');
-                    onDeactivatePro();
-                  }}
-                >
-                  {ui === 'am' ? 'ወደ ነጻ እቅድ ተመለስ' : 'Deactivate preview'}
-                </button>
-              ) : (
-                <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-                  <button
-                    type="button"
-                    className="zf-pro-cta-primary"
-                    onClick={() => {
-                      triggerHaptic('light');
-                      onOpenCheckout('telebirr');
-                    }}
-                  >
-                    {ui === 'am' ? 'ቴሌብር ሞክር' : 'Preview Telebirr'}
-                  </button>
-                  <button
-                    type="button"
-                    className="zf-pro-cta-outline"
-                    onClick={() => {
-                      triggerHaptic('light');
-                      onOpenCheckout('chapa');
-                    }}
-                  >
-                    {ui === 'am' ? 'ቻፓ ሞክር' : 'Preview Chapa'}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Enterprise Monitor + Real Regulatory Watch */}
-        <div className="zf-enterprise-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <img
-              src="/figma/building.svg"
-              alt=""
-              width={21}
-              height={21}
-              className="zf-icon-adapt"
-              style={{ display: 'block' }}
-            />
-            <h3 style={{ margin: 0, fontSize: 19, fontWeight: 700, letterSpacing: '-0.5px', color: 'var(--ink)' }}>
-              {ui === 'am' ? 'ኢንተርፕራይዝ ሞኒተር' : 'Enterprise Monitor'}
-            </h3>
-          </div>
-          <div className="zf-mono" style={{ fontSize: 15, fontWeight: 700, color: 'var(--link)' }}>
-            8,000–15,000 ETB/mo
-          </div>
-          <div style={{ height: 1, backgroundColor: 'var(--line)' }} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ flex: '1 1 auto', fontSize: 14, fontWeight: 600, color: 'var(--ink)' }}>
-              {ui === 'am' ? 'የተቆጣጣሪ ክትትል' : 'Regulatory Watch'}
-            </span>
-            <span
+          {rankedPublishers.length > 6 && (
+            <button
+              type="button"
+              className="zf-btn-reset"
               style={{
-                padding: '3px 8px',
-                borderRadius: 30,
-                backgroundColor: 'var(--mint)',
-                color: 'var(--green)',
-                fontSize: 11,
-                fontWeight: 700,
+                marginTop: 8,
+                minHeight: 40,
+                borderRadius: 12,
+                backgroundColor: 'var(--soft)',
+                color: 'var(--ink)',
+                fontSize: 13,
+                fontWeight: 600,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+              }}
+              onClick={() => {
+                triggerHaptic('select');
+                setShowAllPublishers((v) => !v);
               }}
             >
-              {ui === 'am' ? 'ቀጥታ' : 'Live'}
-            </span>
-          </div>
-
-          {officialStories.length > 0 ? (
-            officialStories.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                className="zf-watch-row"
-                onClick={() => {
-                  triggerHaptic('light');
-                  onOpenStory(s);
+              <span>
+                {showAllPublishers
+                  ? ui === 'am'
+                    ? 'ጥቂቶችን አሳይ'
+                    : 'Show fewer publishers'
+                  : ui === 'am'
+                    ? `ሁሉንም ${rankedPublishers.length} ምንጮች አሳይ`
+                    : `Show all ${rankedPublishers.length} publishers`}
+              </span>
+              <IconChevronDown
+                size={15}
+                style={{
+                  transform: showAllPublishers ? 'rotate(180deg)' : 'none',
+                  transition: 'transform 0.2s ease',
                 }}
-              >
-                <span
-                  style={{
-                    flex: '1 1 auto',
-                    minWidth: 0,
-                    fontSize: 13,
-                    fontWeight: 500,
-                    color: 'var(--ink)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {s.regulators?.[0] || 'GOV'} · {getStoryHeadline(s, ui).text}
-                </span>
-                <span
-                  style={{
-                    padding: '3px 8px',
-                    borderRadius: 30,
-                    backgroundColor: 'var(--cream)',
-                    color: 'var(--gold)',
-                    fontSize: 11,
-                    fontWeight: 600,
-                    flexShrink: 0,
-                  }}
-                >
-                  {ui === 'am' ? 'ይፋዊ' : 'Official'}
-                </span>
-                <img
-                  src="/figma/chevron-right-gold.svg"
-                  alt=""
-                  width={18}
-                  height={18}
-                  style={{ display: 'block', flexShrink: 0 }}
-                />
-              </button>
-            ))
-          ) : (
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--mute)' }}>
-              {ui === 'am'
-                ? 'አዳዲስ የNBE / ECMA / ESX መግለጫዎች ሲወጡ እዚህ ይታያሉ።'
-                : 'Live NBE, ECMA, and ESX notices appear here as feeds update.'}
-            </p>
+              />
+            </button>
           )}
         </div>
 
-        {/* How to use Zena Brief */}
-        <button
-          type="button"
-          className="zf-btn-reset"
-          style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44 }}
-          onClick={() => {
-            triggerHaptic('light');
-            onOpenGuide();
-          }}
-        >
-          <img src="/figma/help.svg" alt="" width={19} height={19} style={{ display: 'block' }} />
-          <span style={{ flex: '1 1 auto', textAlign: 'left', fontSize: 14, fontWeight: 600, color: 'var(--link)' }}>
-            {ui === 'am' ? 'ዜና ብሪፍን እንዴት እንጠቀም?' : 'How to use Zena Brief'}
-          </span>
-          <img src="/figma/arrow-right-link.svg" alt="" width={18} height={18} style={{ display: 'block' }} />
-        </button>
+        {/* Clean Grouped Preferences & Support Card */}
+        <div className="zf-group-card">
+          <button
+            type="button"
+            className="zf-group-row"
+            onClick={() => {
+              triggerHaptic('light');
+              onOpenPlans();
+            }}
+          >
+            <IconSparkle size={16} style={{ color: 'var(--link)', flexShrink: 0 }} />
+            <span style={{ flex: '1 1 auto', fontSize: 14.5, fontWeight: 700 }}>
+              {ui === 'am' ? 'የማጠቃለያ እቅዶች' : 'Briefing plans'}
+            </span>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: proPreview ? 'var(--green-ink)' : 'var(--mute)' }}>
+              {proPreview ? (ui === 'am' ? 'ፕሮ' : 'Pro') : ui === 'am' ? 'መሠረታዊ' : 'Basic'}
+            </span>
+            <IconChevronRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
+          </button>
+
+          <button
+            type="button"
+            className="zf-group-row"
+            onClick={() => {
+              triggerHaptic('light');
+              onOpenFeedback();
+            }}
+          >
+            <IconBell size={16} style={{ color: 'var(--link)', flexShrink: 0 }} />
+            <span style={{ flex: '1 1 auto', fontSize: 14.5, fontWeight: 600 }}>
+              {ui === 'am' ? 'አስተያየት ይላኩ' : 'Send feedback'}
+            </span>
+            <span style={{ fontSize: 12.5, color: 'var(--mute)' }}>
+              {ui === 'am' ? 'ርዕስ / ሀሳብ' : 'Topics & ideas'}
+            </span>
+            <IconChevronRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
+          </button>
+
+          <button
+            type="button"
+            className="zf-group-row"
+            onClick={() => {
+              triggerHaptic('light');
+              onOpenGuide();
+            }}
+          >
+            <IconLayers size={15.5} style={{ color: 'var(--mute)', flexShrink: 0 }} />
+            <span style={{ flex: '1 1 auto', fontSize: 14, fontWeight: 600 }}>
+              {ui === 'am' ? 'ዜና ብሪፍ እንዴት ይሠራል?' : 'How Zena Brief works'}
+            </span>
+            <IconChevronRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
+          </button>
+
+          <button
+            type="button"
+            className="zf-group-row"
+            onClick={() => {
+              triggerHaptic('light');
+              onReplayOnboarding();
+            }}
+          >
+            <IconNewspaper size={15.5} style={{ color: 'var(--mute)', flexShrink: 0 }} />
+            <span style={{ flex: '1 1 auto', fontSize: 14, fontWeight: 600 }}>
+              {ui === 'am' ? 'መነሻ ገጽ (Welcome)' : 'Welcome page'}
+            </span>
+            <IconChevronRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
+          </button>
+        </div>
       </div>
     </div>
   );
