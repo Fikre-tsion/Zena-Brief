@@ -21,9 +21,12 @@
     "src/lib/format.ts",
     "src/lib/gemini.ts",
     "src/lib/image-policy.ts",
+    "src/lib/ml/retrieval.ts",
     "src/lib/prefs.ts",
     "src/lib/sources.ts",
     "src/lib/story-helpers.ts",
-    "src/lib/telegram.ts"
+    "src/lib/telegram.ts",
+    "src/lib/tts.ts",
+    "src/lib/wav.ts"
   ]
 }

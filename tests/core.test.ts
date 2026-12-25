@@ -14,6 +14,13 @@ import { isAllowedImageUrl } from '../src/lib/image-policy';
 import { CURRENT_ONBOARDING_VERSION, defaultPrefs, hasCompletedOnboarding } from '../src/lib/prefs';
 import type { Article } from '../src/lib/sources';
 import { sanitizeTelegramPhotoUrl } from '../src/lib/telegram';
+import {
+  chunkForSpeech,
+  cleanTextForSpeech,
+  formatStorySpeechScript,
+  SPEECH_MAX_CHUNK,
+} from '../src/lib/tts';
+import { ensureWavBytes, isWavBytes, parseSampleRateFromMime } from '../src/lib/wav';
 
 const NOW = Date.parse('2026-12-25T09:00:00.000Z');
 
@@ -276,5 +283,72 @@ describe('Onboarding defaults & versioned gate (prefs.ts)', () => {
       hasCompletedOnboarding({ onboarded: true, onboardedVersion: CURRENT_ONBOARDING_VERSION }),
       true,
     );
+  });
+});
+
+describe('Accessible TTS speech chunker & sanitizer (tts.ts)', () => {
+  it('strips URLs, citation tags, and hashtag underscores for natural narration', () => {
+    const cleaned = cleanTextForSpeech(
+      '#Video_News: NBE updates FX rule [1] https://example.com/post **now**!',
+    );
+    assert.equal(cleaned, 'Video News: NBE updates FX rule now!');
+  });
+
+  it('chunks long English and Ethiopic text into <= SPEECH_MAX_CHUNK segments', () => {
+    const longEn =
+      'Ethiopia launched a new digital treasury auction platform today to strengthen monetary transparency. ' +
+      'Commercial banks welcomed the streamlined bidding workflow, which replaces manual paper submissions across regional desks. ' +
+      'Analysts noted that real-time auction results help importers plan foreign exchange exposure more reliably during quarterly settlement cycles.';
+    const enChunks = chunkForSpeech(longEn);
+    assert.ok(enChunks.length >= 2);
+    for (const c of enChunks) {
+      assert.ok(c.length > 0 && c.length <= SPEECH_MAX_CHUNK, `chunk too long: ${c.length}`);
+    }
+
+    const amText =
+      'የኢትዮጵያ ብሔራዊ ባንክ አዲስ የውጭ ምንዛሬ መመሪያ አውጥቷል። ባንኮች መመሪያውን በፍጥነት ተግባራዊ ለማድረግ እየተዘጋጁ ነው። የንግዱ ማህበረሰብም መግለጫውን በደስታ ተቀብሎታል።';
+    const amChunks = chunkForSpeech(amText);
+    assert.equal(amChunks.length, 3);
+    assert.ok(amChunks[0].endsWith('።'));
+    assert.equal(chunkForSpeech('   ').length, 0);
+  });
+
+  it('formats radio-style story briefing scripts for Top 5 playback', () => {
+    const enScript = formatStorySpeechScript({
+      sourceLabel: 'Shega',
+      headline: '#Tech_News: Startup raises seed round',
+      body: 'Funding expands mobile payments [1].',
+      lang: 'en',
+      position: { index: 1, total: 5 },
+    });
+    assert.equal(
+      enScript,
+      'Story 2 of 5, from Shega. Tech News: Startup raises seed round. Funding expands mobile payments.',
+    );
+
+    const amScript = formatStorySpeechScript({
+      sourceLabel: 'ኢዜአ',
+      headline: 'የኢኮኖሚ ማሻሻያ ሪፖርት',
+      body: 'ዝርዝር መግለጫ ተሰጥቷል።',
+      lang: 'am',
+      position: { index: 0, total: 5 },
+    });
+    assert.equal(amScript, 'ዜና 1 ከ5፣ ከኢዜአ። የኢኮኖሚ ማሻሻያ ሪፖርት። ዝርዝር መግለጫ ተሰጥቷል።');
+  });
+
+  it('wraps raw L16 PCM as valid RIFF/WAVE and preserves existing WAV bytes', () => {
+    assert.equal(parseSampleRateFromMime('audio/L16;codec=pcm;rate=24000'), 24000);
+    assert.equal(parseSampleRateFromMime('audio/l16; rate=16000; channels=1'), 16000);
+    assert.equal(parseSampleRateFromMime('audio/wav', 24000), 24000);
+
+    const pcm = new Uint8Array([1, 2, 3, 4, 5, 6]);
+    const wav = ensureWavBytes(pcm, 'audio/l16; rate=24000; channels=1');
+    assert.equal(isWavBytes(wav), true);
+    assert.equal(wav.byteLength, 44 + pcm.byteLength);
+    assert.deepEqual(Array.from(wav.slice(44)), [1, 2, 3, 4, 5, 6]);
+
+    // Existing WAV bytes pass through untouched.
+    const same = ensureWavBytes(wav, 'audio/wav');
+    assert.equal(same.byteLength, wav.byteLength);
   });
 });
