@@ -16,7 +16,6 @@ import {
   IconLayers,
   IconMoon,
   IconNewspaper,
-  IconSparkle,
   IconSun,
 } from './ModernIcons';
 import { OutletMark } from './OutletMark';
@@ -487,26 +486,6 @@ export function FollowingView({
             </span>
             <IconChevronRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
           </button>
-
-          {(proPreview || proCardDismissed) && (
-            <button
-              type="button"
-              className="zf-group-row"
-              onClick={() => {
-                triggerHaptic('light');
-                onOpenPlans();
-              }}
-            >
-              <IconSparkle size={16} style={{ color: 'var(--link)', flexShrink: 0 }} />
-              <span style={{ flex: '1 1 auto', fontSize: 14.5, fontWeight: 700 }}>
-                {ui === 'am' ? 'የማጠቃለያ እቅዶች' : 'Briefing plans'}
-              </span>
-              <span style={{ fontSize: 12.5, fontWeight: 600, color: proPreview ? 'var(--green-ink)' : 'var(--mute)' }}>
-                {proPreview ? (ui === 'am' ? 'ፕሮ' : 'Pro') : ui === 'am' ? 'መሠረታዊ' : 'Basic'}
-              </span>
-              <IconChevronRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
-            </button>
-          )}
 
           <button
             type="button"
