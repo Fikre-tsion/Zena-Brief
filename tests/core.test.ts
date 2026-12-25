@@ -9,9 +9,11 @@ import {
 } from '../src/lib/ask-guard';
 import { basicGroups, inferTopic, toStories } from '../src/lib/cluster';
 import { detectLang, normalizeUrl, scrubPii } from '../src/lib/fetcher';
+import { getTimeGreeting } from '../src/lib/figma-helpers';
 import { isAllowedImageUrl } from '../src/lib/image-policy';
 import { CURRENT_ONBOARDING_VERSION, defaultPrefs, hasCompletedOnboarding } from '../src/lib/prefs';
 import type { Article } from '../src/lib/sources';
+import { sanitizeTelegramPhotoUrl } from '../src/lib/telegram';
 
 const NOW = Date.parse('2026-12-25T09:00:00.000Z');
 
@@ -245,6 +247,20 @@ describe('PII scrubbing, URL hygiene & image SSRF policy', () => {
     assert.equal(isAllowedImageUrl('https://127.0.0.1/admin.png'), null);
     assert.equal(isAllowedImageUrl('https://localhost:3000/secret.png'), null);
     assert.equal(isAllowedImageUrl('https://random-untrusted.example/a.jpg'), null);
+  });
+
+  it('validates Telegram profile photo URLs and formats Addis Ababa greetings', () => {
+    assert.ok(sanitizeTelegramPhotoUrl('https://t.me/i/userpic/320/sample.jpg'));
+    assert.ok(sanitizeTelegramPhotoUrl('https://cdn4.telesco.pe/file/avatar.jpg'));
+    assert.equal(sanitizeTelegramPhotoUrl('http://t.me/i/userpic/320/a.jpg'), null);
+    assert.equal(sanitizeTelegramPhotoUrl('https://evil.example/avatar.jpg'), null);
+    assert.equal(sanitizeTelegramPhotoUrl('javascript:alert(1)'), null);
+
+    // 06:00Z = 09:00 EAT (morning), 11:00Z = 14:00 EAT (afternoon), 16:00Z = 19:00 EAT (evening)
+    assert.equal(getTimeGreeting('en', new Date('2026-12-25T06:00:00Z')), 'Good morning');
+    assert.equal(getTimeGreeting('am', new Date('2026-12-25T06:00:00Z')), 'እንደምን አደሩ');
+    assert.equal(getTimeGreeting('en', new Date('2026-12-25T11:00:00Z')), 'Good afternoon');
+    assert.equal(getTimeGreeting('am', new Date('2026-12-25T16:00:00Z')), 'እንደምን አመሹ');
   });
 });
 

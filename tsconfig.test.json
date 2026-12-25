@@ -17,6 +17,7 @@
     "src/lib/ask-guard.ts",
     "src/lib/cluster.ts",
     "src/lib/fetcher.ts",
+    "src/lib/figma-helpers.ts",
     "src/lib/format.ts",
     "src/lib/gemini.ts",
     "src/lib/image-policy.ts",
