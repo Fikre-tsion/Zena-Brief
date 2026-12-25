@@ -1,31 +1,25 @@
 'use client';
 
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState } from 'react';
 import { getOutletStyle, getStoryImageUrl, getTopicTone } from '@/lib/figma-helpers';
 import { SOURCES, type FeedResponse, type Lang } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
-import { countStoriesForTopic, CURATED_TOPICS } from '@/lib/topics';
+import { CURATED_TOPICS } from '@/lib/topics';
 import {
-  IconBank,
   IconBell,
   IconBookmark,
-  IconBuilding,
   IconCheck,
   IconChevronDown,
   IconChevronRight,
-  IconClock,
   IconLayers,
   IconMoon,
   IconNewspaper,
   IconPlus,
-  IconSearch,
-  IconShare,
-  IconShield,
   IconSparkle,
   IconSun,
-  IconTrend,
 } from './ModernIcons';
 import { OutletMark } from './OutletMark';
+import { renderTopicIcon } from './SelectTopicsView';
 import { StoryImage } from './StoryImage';
 
 interface FollowingViewProps {
@@ -48,34 +42,6 @@ interface FollowingViewProps {
   onEditTopics: () => void;
   onOpenGuide: () => void;
   onReplayOnboarding: () => void;
-}
-
-function getTopicIcon(id: string) {
-  switch (id) {
-    case 'official':
-      return <IconBell size={16} />;
-    case 'markets':
-      return <IconTrend size={16} />;
-    case 'finance':
-      return <IconBank size={16} />;
-    case 'business':
-      return <IconBuilding size={16} />;
-    case 'tech':
-      return <IconShare size={15.5} />;
-    case 'politics':
-      return <IconShield size={15.5} />;
-    case 'national':
-      return <IconNewspaper size={16} />;
-    case 'world':
-      return <IconLayers size={15.5} />;
-    case 'health':
-    case 'education':
-      return <IconSearch size={15.5} />;
-    case 'climate':
-      return <IconClock size={15.5} />;
-    default:
-      return <IconSparkle size={15.5} />;
-  }
 }
 
 /**
@@ -309,81 +275,30 @@ export function FollowingView({
                 onEditTopics();
               }}
             >
-              {ui === 'am' ? `${selectedTopicsCount} ተመርጧል · ሁሉንም` : `${selectedTopicsCount} active · All 16`}
+              {ui === 'am' ? `${selectedTopicsCount} ተመርጧል · ሁሉንም` : `${selectedTopicsCount} active · All ${CURATED_TOPICS.length}`}
             </button>
           </div>
 
-          <div className="zf-topics-scroll" style={{ paddingBottom: 4 }}>
+          <div className="zf-topic-pill-cloud" style={{ paddingTop: 2 }}>
             {CURATED_TOPICS.map((topic) => {
               const active = topicSet.has(topic.id);
-              const liveCount = topic.live ? countStoriesForTopic(topic.id, stories) : 0;
-              const tint = darkTheme ? topic.tintDark : topic.tintLight;
-              const accent = darkTheme ? topic.accentDark : topic.accent;
 
               return (
                 <button
                   key={topic.id}
                   type="button"
                   aria-pressed={active}
-                  className={`zf-topic-scroll-card${active ? ' is-followed' : ''}${!topic.live && !active ? ' is-soon' : ''}`}
-                  style={
-                    {
-                      backgroundColor: active ? tint : topic.live ? tint : 'var(--card)',
-                      '--topic-accent': accent,
-                    } as CSSProperties
-                  }
+                  className={`zf-topic-pill${!topic.live ? ' is-soon' : ''}${active ? ' is-selected' : ''}`}
                   onClick={() => {
                     triggerHaptic('select');
                     onToggleTopic(topic.id);
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                    <span
-                      className="zf-topic-badge-sq"
-                      style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: 10,
-                        backgroundColor: active ? accent : darkTheme ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.85)',
-                        color: active ? (darkTheme ? '#111110' : '#ffffff') : accent,
-                      }}
-                    >
-                      {getTopicIcon(topic.id)}
-                    </span>
-                    <span
-                      className="zf-onboard-check"
-                      style={{
-                        width: 21,
-                        height: 21,
-                        backgroundColor: active ? accent : 'transparent',
-                        borderColor: active ? accent : 'var(--stroke)',
-                        color: active ? (darkTheme ? '#111110' : '#ffffff') : 'var(--mute)',
-                      }}
-                    >
-                      {active ? <IconCheck size={12} /> : <IconPlus size={11.5} />}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }} lang={ui}>
-                      {ui === 'am' ? topic.am : topic.en}
-                    </span>
-                    {topic.live ? (
-                      <span style={{ fontSize: 11, fontWeight: 600, color: accent }}>
-                        {liveCount > 0
-                          ? ui === 'am'
-                            ? `${liveCount} ቀጥታ ዜና`
-                            : `${liveCount} stories live`
-                          : ui === 'am'
-                            ? 'ቀጥታ'
-                            : 'Live feed'}
-                      </span>
-                    ) : (
-                      <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--mute)' }}>
-                        {ui === 'am' ? 'በቅርቡ ይመጣል' : 'Coming soon'}
-                      </span>
-                    )}
-                  </div>
+                  <span className="zf-topic-pill-icon">{renderTopicIcon(topic.id, 14)}</span>
+                  <span lang={ui}>{ui === 'am' ? topic.am : topic.en}</span>
+                  <span className="zf-topic-pill-action" aria-hidden="true">
+                    {active ? <IconCheck size={11} /> : <IconPlus size={11} />}
+                  </span>
                 </button>
               );
             })}

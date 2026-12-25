@@ -1,51 +1,49 @@
 'use client';
 
-import type { CSSProperties } from 'react';
 import type { FeedResponse, Lang } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
-import { countStoriesForTopic, CURATED_TOPICS, TOPIC_GROUPS } from '@/lib/topics';
+import { CURATED_TOPICS } from '@/lib/topics';
 import {
   IconArrowRight,
   IconBank,
-  IconBell,
-  IconBuilding,
+  IconBriefcase,
   IconCheck,
-  IconClock,
-  IconLayers,
+  IconCpu,
+  IconGlobe,
+  IconHeartPulse,
   IconNewspaper,
+  IconPalette,
   IconPlus,
-  IconSearch,
-  IconShare,
-  IconShield,
+  IconScale,
   IconSparkle,
   IconTrend,
+  IconTrophy,
 } from './ModernIcons';
 
-function renderTopicIcon(id: string) {
+export function renderTopicIcon(id: string, size = 15) {
   switch (id) {
     case 'official':
-      return <IconBell size={16.5} />;
+      return <IconBank size={size} />;
     case 'markets':
-      return <IconTrend size={16.5} />;
-    case 'finance':
-      return <IconBank size={16.5} />;
+      return <IconTrend size={size} />;
     case 'business':
-      return <IconBuilding size={16.5} />;
+      return <IconBriefcase size={size} />;
     case 'tech':
-      return <IconShare size={16.5} />;
+      return <IconCpu size={size} />;
     case 'politics':
-      return <IconShield size={16.5} />;
+      return <IconScale size={size} />;
     case 'national':
-      return <IconNewspaper size={16.5} />;
+      return <IconNewspaper size={size} />;
     case 'world':
-      return <IconLayers size={16.5} />;
+      return <IconGlobe size={size} />;
+    case 'sports':
+      return <IconTrophy size={size} />;
     case 'health':
-    case 'education':
-      return <IconSearch size={16.5} />;
-    case 'climate':
-      return <IconClock size={16.5} />;
+      return <IconHeartPulse size={size} />;
+    case 'culture':
+      return <IconPalette size={size} />;
     default:
-      return <IconSparkle size={16.5} />;
+      return <IconSparkle size={size} />;
   }
 }
 
@@ -61,38 +59,40 @@ interface SelectTopicsViewProps {
 }
 
 /**
- * 00b · Creative editorial tinted-squircle 16-topic mosaic with live story counts.
+ * 00b · Clean hug-content capsule pill topic selector modeled directly on modern
+ * mobile onboarding clouds: minimal wasted space, distinct representative icons,
+ * crisp obsidian active flip, and 6 live + 4 sample upcoming beats.
  */
 export function SelectTopicsView({
   ui,
-  darkTheme = false,
-  feed = null,
   mandatory = false,
   followedTopics,
   onToggleTopic,
   onContinue,
   onSkip,
 }: SelectTopicsViewProps) {
+  const isAm = ui === 'am';
   const selectedSet = new Set(followedTopics);
+  const liveTopics = CURATED_TOPICS.filter((t) => t.live);
+  const soonTopics = CURATED_TOPICS.filter((t) => !t.live);
   const selectedCount = CURATED_TOPICS.filter((t) => selectedSet.has(t.id)).length;
-  const stories = feed?.stories ?? [];
 
   return (
-    <div className="zf-welcome-wrap zf-view-enter" style={{ gap: 18 }}>
+    <div className="zf-welcome-wrap zf-view-enter" style={{ gap: 22 }}>
       {/* Top Bar */}
       <header style={{ display: 'flex', alignItems: 'center', gap: 9, paddingTop: 4 }}>
         <img
           src="/figma/solar-disc-v2.svg"
           alt="Zena Brief"
-          width={29}
-          height={29}
+          width={28}
+          height={28}
           style={{ display: 'block', flexShrink: 0 }}
         />
         <span
           style={{
-            fontSize: 20,
+            fontSize: 19,
             fontWeight: 800,
-            letterSpacing: '-0.85px',
+            letterSpacing: '-0.8px',
             color: 'var(--ink)',
             marginRight: 'auto',
           }}
@@ -117,162 +117,127 @@ export function SelectTopicsView({
               onSkip();
             }}
           >
-            {ui === 'am' ? 'ተመለስ' : 'Back'}
+            {isAm ? 'ተመለስ' : 'Back'}
           </button>
         )}
       </header>
 
-      {/* Progress & Headline */}
+      {/* Progress & Tight Headline */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-          <span style={{ width: 28, height: 4, borderRadius: 99, backgroundColor: 'var(--selected)' }} />
-          <span style={{ width: 28, height: 4, borderRadius: 99, backgroundColor: 'var(--signal)' }} />
+          <span style={{ width: 26, height: 4, borderRadius: 99, backgroundColor: 'var(--selected)' }} />
+          <span style={{ width: 26, height: 4, borderRadius: 99, backgroundColor: 'var(--signal)' }} />
           <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)', marginLeft: 4 }}>
-            {ui === 'am' ? '2 ከ 2' : '2 of 2'}
+            {isAm ? '2 ከ 2' : '2 of 2'}
           </span>
-          <span style={{ marginLeft: 'auto', fontSize: 12.5, fontWeight: 700, color: 'var(--link)' }}>
-            {ui === 'am' ? `${selectedCount} ተመርጧል` : `${selectedCount} selected`}
-          </span>
+          {selectedCount > 0 && (
+            <span
+              style={{
+                marginLeft: 'auto',
+                fontSize: 12,
+                fontWeight: 700,
+                color: 'var(--ink)',
+              }}
+            >
+              {isAm ? `${selectedCount} ተመርጧል` : `${selectedCount} selected`}
+            </span>
+          )}
         </div>
 
         <h1
-          className={`zf-welcome-headline${ui === 'am' ? ' zf-ethiopic' : ''}`}
+          className={`zf-welcome-headline${isAm ? ' zf-ethiopic' : ''}`}
           lang={ui}
-          style={{ fontSize: ui === 'am' ? 28 : 34, lineHeight: ui === 'am' ? '38px' : '36px' }}
+          style={{ fontSize: isAm ? 28 : 34, lineHeight: isAm ? '38px' : '37px' }}
         >
-          {ui === 'am' ? 'የሚወዷቸውን ርዕሶች ይምረጡ' : 'Build your news desk'}
+          {isAm ? 'ርዕሶችዎን ይምረጡ' : 'Pick your beats'}
           <span className="zf-page-dot" aria-hidden="true">.</span>
         </h1>
 
-        <p style={{ margin: 0, fontSize: 13.5, lineHeight: ui === 'am' ? '21px' : '19px', color: 'var(--body)' }} lang={ui}>
-          {ui === 'am'
-            ? 'አሁን ዝግጁ የሆኑ ርዕሶችን ወዲያው ያንብቡ። «በቅርቡ» ምልክት ያላቸው ምርጫዎን ለቀጣይ ምንጮች ያስቀምጣሉ።'
-            : 'Pick the beats that shape your morning. Live counts update now; “Soon” votes guide upcoming feeds.'}
+        <p
+          style={{
+            margin: 0,
+            fontSize: 14,
+            lineHeight: isAm ? '21px' : '20px',
+            color: 'var(--mute)',
+            maxWidth: 310,
+          }}
+          lang={ui}
+        >
+          {isAm
+            ? 'የሚስቡዎትን ርዕሶች ይንኩ — በማንኛውም ጊዜ መቀየር ይችላሉ።'
+            : 'Tap what matters to you. You can update this anytime.'}
         </p>
       </div>
 
-      {/* 3 Creative Color-Coded Editorial Groups */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-        {TOPIC_GROUPS.map((grp) => {
-          const items = CURATED_TOPICS.filter((t) => t.group === grp.id);
-          return (
-            <section key={grp.id} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    letterSpacing: '0.65px',
-                    color: 'var(--mute)',
-                    textTransform: 'uppercase',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {ui === 'am' ? grp.am : grp.en}
+      {/* 6 Live Capsule Pills (hug content, zero wasted space) */}
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+        <div className="zf-topic-section-label">
+          <span>{isAm ? 'አሁን ዝግጁ' : 'Available now'}</span>
+          <span className="zf-topic-section-line" aria-hidden="true" />
+        </div>
+
+        <div className="zf-topic-pill-cloud">
+          {liveTopics.map((topic) => {
+            const active = selectedSet.has(topic.id);
+            return (
+              <button
+                key={topic.id}
+                type="button"
+                aria-pressed={active}
+                className={`zf-topic-pill${active ? ' is-selected' : ''}`}
+                onClick={() => {
+                  triggerHaptic('select');
+                  onToggleTopic(topic.id);
+                }}
+              >
+                <span className="zf-topic-pill-icon">{renderTopicIcon(topic.id, 14.5)}</span>
+                <span lang={ui}>{isAm ? topic.am : topic.en}</span>
+                <span className="zf-topic-pill-action" aria-hidden="true">
+                  {active ? <IconCheck size={11.5} /> : <IconPlus size={11.5} />}
                 </span>
-                <span style={{ flex: '1 1 auto', height: 1, backgroundColor: 'var(--line)' }} aria-hidden="true" />
-              </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
-              <div className="zf-topics-grid" style={{ gap: 10 }}>
-                {items.map((topic) => {
-                  const active = selectedSet.has(topic.id);
-                  const liveCount = topic.live ? countStoriesForTopic(topic.id, stories) : 0;
-                  const tint = darkTheme ? topic.tintDark : topic.tintLight;
-                  const accent = darkTheme ? topic.accentDark : topic.accent;
+      {/* 4 Sample Coming-Soon Capsule Pills */}
+      <section style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+        <div className="zf-topic-section-label">
+          <span>{isAm ? 'በቅርቡ · ቀጣዩን ይምረጡ' : 'Coming soon · vote next'}</span>
+          <span className="zf-topic-section-line" aria-hidden="true" />
+        </div>
 
-                  return (
-                    <button
-                      key={topic.id}
-                      type="button"
-                      aria-pressed={active}
-                      className={`zf-topic-mosaic-tile${active ? ' is-selected' : ''}${!topic.live && !active ? ' is-soon' : ''}`}
-                      style={
-                        {
-                          backgroundColor: active ? tint : topic.live ? tint : 'var(--card)',
-                          '--topic-accent': accent,
-                        } as CSSProperties
-                      }
-                      onClick={() => {
-                        triggerHaptic('select');
-                        onToggleTopic(topic.id);
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                        <span
-                          className="zf-topic-badge-sq"
-                          style={{
-                            backgroundColor: active ? accent : darkTheme ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.85)',
-                            color: active ? (darkTheme ? '#111110' : '#ffffff') : accent,
-                          }}
-                        >
-                          {renderTopicIcon(topic.id)}
-                        </span>
+        <div className="zf-topic-pill-cloud">
+          {soonTopics.map((topic) => {
+            const active = selectedSet.has(topic.id);
+            return (
+              <button
+                key={topic.id}
+                type="button"
+                aria-pressed={active}
+                className={`zf-topic-pill is-soon${active ? ' is-selected' : ''}`}
+                onClick={() => {
+                  triggerHaptic('select');
+                  onToggleTopic(topic.id);
+                }}
+              >
+                <span className="zf-topic-pill-icon">{renderTopicIcon(topic.id, 14.5)}</span>
+                <span lang={ui}>{isAm ? topic.am : topic.en}</span>
+                <span className="zf-topic-pill-action" aria-hidden="true">
+                  {active ? <IconCheck size={11.5} /> : <IconPlus size={11.5} />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
-                        <span
-                          className="zf-onboard-check"
-                          style={{
-                            width: 22,
-                            height: 22,
-                            backgroundColor: active ? accent : 'transparent',
-                            borderColor: active ? accent : 'var(--stroke)',
-                            color: active ? (darkTheme ? '#111110' : '#ffffff') : 'var(--mute)',
-                          }}
-                          aria-hidden="true"
-                        >
-                          {active ? <IconCheck size={12.5} /> : <IconPlus size={12} />}
-                        </span>
-                      </div>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        <span
-                          style={{
-                            fontSize: 13.5,
-                            fontWeight: 700,
-                            lineHeight: '17px',
-                            color: 'var(--ink)',
-                          }}
-                          lang={ui}
-                        >
-                          {ui === 'am' ? topic.am : topic.en}
-                        </span>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          {topic.live ? (
-                            <span
-                              className="zf-topic-count-chip"
-                              style={{
-                                backgroundColor: darkTheme ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.78)',
-                                color: accent,
-                              }}
-                            >
-                              {liveCount > 0
-                                ? ui === 'am'
-                                  ? `${liveCount} ቀጥታ`
-                                  : `${liveCount} live`
-                                : ui === 'am'
-                                  ? 'ቀጥታ'
-                                  : 'Live'}
-                            </span>
-                          ) : (
-                            <span className="zf-soon-badge">
-                              {ui === 'am' ? 'በቅርቡ' : 'Soon'}
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
-      </div>
-
-      {/* Primary Continue CTA */}
-      <div style={{ marginTop: 'auto', paddingTop: 10 }}>
+      {/* Primary Continue CTA — soft when 0 picked, solid high-contrast obsidian when 1+ picked */}
+      <div style={{ marginTop: 'auto', paddingTop: 12 }}>
         <button
           type="button"
-          className="zf-cta-pill"
+          className={`zf-topic-continue-btn${selectedCount > 0 ? ' is-active' : ''}`}
           onClick={() => {
             triggerHaptic('success');
             onContinue();
@@ -280,14 +245,14 @@ export function SelectTopicsView({
         >
           <span>
             {selectedCount === 0
-              ? ui === 'am'
+              ? isAm
                 ? 'ወደ ማጠቃለያው ቀጥል'
                 : 'Continue to briefing'
-              : ui === 'am'
-                ? `ማጠቃለያዬን አሳይ (${selectedCount})`
-                : `Show my briefing (${selectedCount})`}
+              : isAm
+                ? `ዝግጁ (${selectedCount})`
+                : `Ready (${selectedCount})`}
           </span>
-          <IconArrowRight size={17} />
+          <IconArrowRight size={16.5} />
         </button>
       </div>
     </div>

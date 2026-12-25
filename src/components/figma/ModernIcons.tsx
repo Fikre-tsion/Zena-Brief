@@ -315,3 +315,68 @@ export function IconCheckCircle({ size = 16, ...rest }: IconProps) {
     </svg>
   );
 }
+
+export function IconBriefcase({ size = 15, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <rect x="3" y="7" width="18" height="13" rx="2.5" stroke="currentColor" strokeWidth={1.85} />
+      <path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3 12.5h18" stroke="currentColor" strokeWidth={1.85} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconCpu({ size = 15, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <rect x="6.5" y="6.5" width="11" height="11" rx="2" stroke="currentColor" strokeWidth={1.85} />
+      <rect x="10" y="10" width="4" height="4" rx="0.8" fill="currentColor" />
+      <path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconScale({ size = 15, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M12 3.5v16.5M7 20h10M4.5 7.5h15" stroke="currentColor" strokeWidth={1.85} strokeLinecap="round" />
+      <path d="m6 7.5-2.6 5.4a2.9 2.9 0 0 0 5.2 0L6 7.5ZM18 7.5l-2.6 5.4a2.9 2.9 0 0 0 5.2 0L18 7.5Z" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconGlobe({ size = 15, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <circle cx="12" cy="12" r="8.75" stroke="currentColor" strokeWidth={1.85} />
+      <path d="M3.5 12h17M12 3.25c2.4 2.4 3.6 5.35 3.6 8.75S14.4 18.35 12 20.75M12 3.25C9.6 5.65 8.4 8.6 8.4 12s1.2 6.35 3.6 8.75" stroke="currentColor" strokeWidth={1.65} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconTrophy({ size = 15, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M7.5 4h9v5.2a4.5 4.5 0 0 1-9 0V4ZM12 13.7V18M8.5 20h7M7.5 5.5H5a1.5 1.5 0 0 0-1.5 1.5v.8a3.2 3.2 0 0 0 3.2 3.2h.9M16.5 5.5H19a1.5 1.5 0 0 1 1.5 1.5v.8a3.2 3.2 0 0 1-3.2 3.2h-.9" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconHeartPulse({ size = 15, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M12 19.6s-7.5-4.7-8.7-9.3A4.7 4.7 0 0 1 12 6.7a4.7 4.7 0 0 1 8.7 3.6c-1.2 4.6-8.7 9.3-8.7 9.3Z" stroke="currentColor" strokeWidth={1.85} strokeLinejoin="round" />
+      <path d="M7.2 12h2.1l1.4-2.5 2 5 1.3-2.5h2.6" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconPalette({ size = 15, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M12 3.5a8.5 8.5 0 1 0 0 17h1.4a2.2 2.2 0 0 0 1.6-3.7 1.8 1.8 0 0 1 1.3-3h1.9a2.3 2.3 0 0 0 2.3-2.3A8.5 8.5 0 0 0 12 3.5Z" stroke="currentColor" strokeWidth={1.85} strokeLinejoin="round" />
+      <circle cx="8.2" cy="11" r="1" fill="currentColor" />
+      <circle cx="11.5" cy="7.9" r="1" fill="currentColor" />
+      <circle cx="15.7" cy="9.2" r="1" fill="currentColor" />
+    </svg>
+  );
+}
