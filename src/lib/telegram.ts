@@ -13,6 +13,7 @@ export interface TelegramUser {
   username?: string;
   language_code?: string;
   is_premium?: boolean;
+  photo_url?: string;
 }
 
 export interface TelegramThemeParams {
@@ -96,6 +97,7 @@ export interface TelegramWebApp {
 export interface TelegramInitInfo {
   userId: string;
   firstName: string | null;
+  photoUrl: string | null;
   isTelegram: boolean;
 }
 
@@ -311,10 +313,38 @@ export function subscribeThemeChange(cb: (scheme: TelegramColorScheme) => void):
   };
 }
 
+/**
+ * Validates that a Telegram user photo_url is HTTPS on an official Telegram host.
+ */
+export function sanitizeTelegramPhotoUrl(raw?: string): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 1024) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 't.me' ||
+      host.endsWith('.t.me') ||
+      host === 'telegram.org' ||
+      host.endsWith('.telegram.org') ||
+      host.endsWith('.telesco.pe') ||
+      host.endsWith('.telegram-cdn.org')
+    ) {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function initTelegram(options?: { skipChrome?: boolean }): TelegramInitInfo {
   const tg = getTelegram();
   if (!tg) {
-    return { userId: 'anon', firstName: null, isTelegram: false };
+    return { userId: 'anon', firstName: null, photoUrl: null, isTelegram: false };
   }
 
   const inTelegram = isTelegramContext(tg);
@@ -351,8 +381,9 @@ export function initTelegram(options?: { skipChrome?: boolean }): TelegramInitIn
   const user = tg.initDataUnsafe?.user;
   const userId = user?.id != null ? String(user.id) : 'anon';
   const firstName = user?.first_name?.trim() || null;
+  const photoUrl = sanitizeTelegramPhotoUrl(user?.photo_url);
 
-  return { userId, firstName, isTelegram: inTelegram };
+  return { userId, firstName, photoUrl, isTelegram: inTelegram };
 }
 
 export function setBackButton(visible: boolean, onBack: () => void): () => void {

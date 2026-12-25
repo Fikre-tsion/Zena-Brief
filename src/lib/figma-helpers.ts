@@ -274,3 +274,33 @@ export function getStoryImageUrl(story: Story): string | null {
   }
   return null;
 }
+
+/**
+ * Time-aware bilingual greeting anchored to Africa/Addis_Ababa (EAT, UTC+3)
+ * so SSR and Ethiopian Telegram clients always agree.
+ */
+export function getTimeGreeting(ui: Lang, now: Date = new Date()): string {
+  let hour = now.getHours();
+  try {
+    const formatted = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Addis_Ababa',
+      hour: 'numeric',
+      hour12: false,
+    }).format(now);
+    const parsed = Number.parseInt(formatted, 10);
+    if (Number.isFinite(parsed)) hour = parsed % 24;
+  } catch {
+    // Fall back to local hour.
+  }
+
+  if (hour >= 5 && hour < 12) {
+    return ui === 'am' ? 'እንደምን አደሩ' : 'Good morning';
+  }
+  if (hour >= 12 && hour < 17) {
+    return ui === 'am' ? 'እንደምን ዋሉ' : 'Good afternoon';
+  }
+  if (hour >= 17 && hour < 22) {
+    return ui === 'am' ? 'እንደምን አመሹ' : 'Good evening';
+  }
+  return ui === 'am' ? 'መልካም ምሽት' : 'Good evening';
+}
