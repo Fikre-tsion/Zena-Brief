@@ -425,11 +425,7 @@ export default function Home() {
             followedTopics={prefs.followedTopics ?? []}
             onToggleTopic={(id) => toggleListPref('followedTopics', id)}
             onContinue={completeOnboarding}
-            onSkip={() => {
-              if (!onboardingDone) return;
-              setOnboardingStep('none');
-              window.scrollTo({ top: 0, behavior: 'auto' });
-            }}
+            onSkip={completeOnboarding}
           />
         ) : plansOpen ? (
           <PlansView

@@ -70,7 +70,7 @@ export function defaultPrefs(): StoredPrefs {
     askDate: todayKey(),
     askCount: 0,
     proPreview: false,
-    followedRegulators: ['NBE'],
+    followedRegulators: [],
   };
 }
 

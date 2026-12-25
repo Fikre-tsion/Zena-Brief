@@ -249,10 +249,11 @@ describe('PII scrubbing, URL hygiene & image SSRF policy', () => {
 });
 
 describe('Onboarding defaults & versioned gate (prefs.ts)', () => {
-  it('defaults to zero auto-selected topics/outlets and forces onboarding until current version', () => {
+  it('defaults to zero auto-selected topics/outlets/regulators and forces onboarding until current version', () => {
     const prefs = defaultPrefs();
     assert.deepEqual(prefs.followedTopics, []);
     assert.deepEqual(prefs.followedOutlets, []);
+    assert.deepEqual(prefs.followedRegulators, []);
     assert.equal(hasCompletedOnboarding(prefs), false);
     assert.equal(hasCompletedOnboarding({ onboarded: true }), false, 'legacy prefs without version must pass Welcome');
     assert.equal(

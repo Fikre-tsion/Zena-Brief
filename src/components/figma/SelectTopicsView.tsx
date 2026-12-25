@@ -76,9 +76,11 @@ interface SelectTopicsViewProps {
  */
 export function SelectTopicsView({
   ui,
+  mandatory = false,
   followedTopics,
   onToggleTopic,
   onContinue,
+  onSkip,
 }: SelectTopicsViewProps) {
   const isAm = ui === 'am';
   const selectedSet = new Set(followedTopics);
@@ -88,7 +90,7 @@ export function SelectTopicsView({
 
   return (
     <div className="zf-welcome-wrap zf-view-enter" style={{ gap: 20 }}>
-      {/* Top Bar — clean brand header, zero skip/back button */}
+      {/* Top Bar — brand header + subtle Skip button */}
       <header style={{ display: 'flex', alignItems: 'center', gap: 9, paddingTop: 4 }}>
         <img
           src="/figma/solar-disc-v2.svg"
@@ -108,6 +110,25 @@ export function SelectTopicsView({
         >
           Zena Brief
         </span>
+        <button
+          type="button"
+          className="zf-btn-reset"
+          style={{
+            height: 34,
+            padding: '0 14px',
+            borderRadius: 99,
+            backgroundColor: 'var(--soft)',
+            color: 'var(--ink)',
+            fontSize: 13,
+            fontWeight: 600,
+          }}
+          onClick={() => {
+            triggerHaptic('light');
+            onSkip();
+          }}
+        >
+          {mandatory ? (isAm ? 'ዝለል' : 'Skip') : isAm ? 'ተመለስ' : 'Back'}
+        </button>
       </header>
 
       {/* Progress & Tight Headline */}
