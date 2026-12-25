@@ -1,4 +1,4 @@
-﻿![Zena Brief • ዜና ብሪፍ](public/zena-banner.jpg)
+![Zena Brief • ዜና ብሪፍ](public/zena-banner.jpg)
 
 # Zena Brief (á‹œáŠ“ á‰¥áˆªá)
 
