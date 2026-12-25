@@ -40,8 +40,8 @@ export const metadata: Metadata = {
     'Bilingual Ethiopian news and market briefing in English and Amharic with cross-outlet clustering, verification, and grounded Q&A.',
   manifest: '/manifest.json',
   icons: {
-    icon: '/figma/solar-disc.svg',
-    apple: '/figma/solar-disc.svg',
+    icon: '/figma/solar-disc-v2.svg',
+    apple: '/figma/solar-disc-v2.svg',
   },
 };
 
@@ -50,8 +50,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#fbfaf7' },
-    { media: '(prefers-color-scheme: dark)', color: '#121210' },
+    { media: '(prefers-color-scheme: light)', color: '#f8f7f4' },
+    { media: '(prefers-color-scheme: dark)', color: '#111110' },
   ],
 };
 
