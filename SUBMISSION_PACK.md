@@ -40,10 +40,12 @@ Used AI coding assistants during build and **Gemini (`gemini-3.5-flash-lite` pri
 ```
 **Defended Design Choice — Decoupled Batch Clustering Over Live Per-User LLM Calls:** Clustering runs **once per cache window** behind a distributed Redis lock instead of on every user page load. Cold readers get instant cached ranked stories (even on slow Ethiopian mobile data), LLM spend stays flat as DAU scales, and `mergePreservedGeminiStories()` keeps working clusters alive if Gemini experiences a `503` spike.
 
-### Buyer, Route to Market & Honest Unit Economics
-- **Free (0 ETB/mo):** Top 5 stories + 3 AI questions/day + viral Telegram share cards (`t.me/share/url`).
-- **Pro B2C (200 ETB/mo):** Bankers, founders, diaspora — unlimited Q&A + sector/keyword alerts (*Telebirr/Chapa simulated preview in MVP*).
-- **Enterprise B2B (8,000–15,000 ETB/mo):** Banks, fintechs, NGOs, embassies — team seats, morning digests, NBE/ECMA/ESX alerts.
+### Buyer, Sandbox Disclosure, Who Pays & Why
+> **Sandbox Notice:** Checkout (`Telebirr` / `Chapa`) is a **sandbox flow (`0 ETB` charged today)** — no real money leaves any wallet. Live billing requires merchant credentials and server-side Telegram `initData` HMAC verification.
+
+- **Free (0 ETB/mo):** Everyday Telegram readers & students. Top 5 stories + **7 AI questions/day** *(early access; tapers to 5)* + viral Telegram share cards (`t.me/share/url`).
+- **Pro B2C (200 ETB/mo · ~6.7 ETB/day):** **Bankers, investment analysts, founders, lawyers & diaspora** who currently spend 30+ minutes daily scanning 13+ fragmented EN/AM channels for FX, NBE, banking, and ESX moves — unlimited grounded Q&A + custom sector/NBE alerts + 7:30 AM Telegram digest.
+- **Enterprise B2B (8,000–15,000 ETB/mo):** **Commercial banks, fintechs, NGOs, embassies & advisory firms** replacing manual staff monitoring of Telegram & regulatory announcements — multi-seat Telegram group digests, NBE/ECMA/ESX tracking, and custom keywords.
 - **Route to Market:** Telegram group sharing, Hulugram Mini App discovery, Telebirr/Chapa checkout, direct Addis Ababa B2B outreach.
 - **Costs & Break-Even:** **~3,500–4,700 ETB/mo** operating cost at 5k–10k DAU (`0 ETB` ingestion + batched Gemini + Vercel/Upstash). Break-even at **~23–25 Pro users** (incl. ~1–2% payment fees) or **1 B2B client**.
 
@@ -107,7 +109,9 @@ Used AI coding assistants during build and **Gemini (`gemini-3.5-flash-lite` pri
 ## 4. Pre-Submission Verification Checklist (Hard Deadline: Fri 25 Dec, 20:00 EAT)
 
 - [x] Wave 3 UI components built (`src/app/page.tsx` + 14 components under `src/components/`) and Wave 4 QA passed (`0` failures)
-- [ ] `npm run typecheck` and `npm run build` pass with **0 errors**
+- [x] `npm run typecheck`, `npm test` (**12/12 passing**), and `npm run build` pass with **0 errors**
+- [x] Ordinary-browser SSR landing + **Open in Telegram · @ZenaBriefBot** link + `error.tsx` + `<noscript>` card shipped
+- [ ] **Submit NEW Checkpoint 4 form (Fri 25 Dec, 14:00 EAT)** — do not edit Checkpoint 3
 - [ ] Production Vercel redeploy healthy: check `GET https://zena-brief.vercel.app/api/health` (`ok: true`, `sourceCount: 13`, `persistence: "upstash"`, `hasGeminiKey: true`, real `groupingModel`)
 - [ ] `INGEST_SECRET` / `CRON_SECRET`, `UPSTASH_REDIS_REST_*`, and `GEMINI_API_KEY` set in Vercel env vars; verify **zero secrets committed** (`git grep` check + `.env.example` clean)
 - [ ] Open `https://t.me/ZenaBriefBot/app` fresh on **non-team outside tester's phone** over Ethiopian mobile data; record exact observations in `AI_LOG.md` & `SUBMISSION_PACK.md`

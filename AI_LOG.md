@@ -18,7 +18,10 @@
 | 5 | Compliance | Data Hygiene | Live Telegram/RSS feeds leaked phone numbers, tip emails, Unicode Mathematical Bold ads, bare URLs, and tender duplicates | Live probe of `tikvahethiopia`, `thereporterethiopia`, `addisfortune`, `EthiopianNewsA`, and `esx.et` | `scrubPii()`, NFKC normalization, ad/tender/bare-URL filters in [`src/lib/fetcher.ts`](./src/lib/fetcher.ts) — verified **0 PII leaks** across all `177` articles |
 | 6 | Design / UX | WebView Audit | Prototype zip used `color-mix()`, `2.98:1` dark button contrast, `14px` inputs, duplicate `"All"` pills, hardcoded model label, instant fake Pro toggle | Pre-merge accessibility & Android/iOS Telegram WebView audit | Recorded defect list before UI merge; backend now exposes real `groupingModel` provenance and `proPreview` flag ([`src/lib/sources.ts`](./src/lib/sources.ts), [`src/lib/prefs.ts`](./src/lib/prefs.ts)) |
 | 7 | Backend | Reliability & Auth | Empty-array crash, infinite refresh loop, non-atomic Redis limiter, unauthenticated `?force=1`, colon in `CloudStorage` key, `AM EC` date suffix | Code audit against serverless concurrency & Telegram Bot API 6.9 specs | Fixed across `cluster.ts`, `api/feed/route.ts`, `store.ts`, `api/ingest/route.ts`, `prefs.ts`, and `format.ts` |
-| 8 | Runtime / AI | Q&A Recall & Chips | Blind newest-70 slice crowded out weekly banking/NBE stories; Gemini omitted inline `[1]` chip on AM reply | Wave 4 live red-team suite (`:3006`, `177` live articles) | Query-aware cross-script `buildCorpus()` (`max 85` + official boost) & inline chip guarantee in [`src/app/api/ask/route.ts`](./src/app/api/ask/route.ts) |
+| 8 | Runtime / AI | Q&A Recall & Chips | Blind newest-70 slice crowded out weekly banking/NBE stories; Gemini omitted inline `[1]` chip on AM reply | Wave 4 live red-team suite (`:3006`, `177` live articles) | Query-aware cross-script `buildCorpus()` (`max 85` + official boost) & inline chip guarantee in [`src/lib/ask-guard.ts`](./src/lib/ask-guard.ts) |
+| 9 | UX / SSR | Blank Screen Outside Telegram | `layout.tsx` loaded `telegram-web-app.js` with `beforeInteractive` and `page.tsx` rendered only a 44px icon before hydration | Organizer email review + fresh browser audit (`body.innerText === ""` on initial desktop paint) | Switched SDK to `afterInteractive` + `<noscript>` card + `src/app/error.tsx` + instant SSR `<WelcomeView />` with **Open in Telegram · @ZenaBriefBot** link |
+| 10 | Runtime / Data | Duplicates, Translation & Billing Bugs | `#Video_News :-` repost duplicated photo cards; MyMemory fallback translated `ፍልውሃ` as `"Waterfall"`; Enterprise button opened checkout showing `200 ETB` Pro price | Live mobile QA at `390×844` + user screenshots | Added `dedupeSimilarGroups()` + `choosePreferredLead()`, `planTier` prop on checkout, and honest `0 ETB` sandbox labels |
+| 11 | QA / Hygiene | Automated Tests & Checkpoint Draft | Repo shipped zero automated tests; Checkpoint 3 restored draft wrote `Neon Postgres` instead of `Upstash Redis` | Organizer review + form inspection before submitting | Added `npm test` (`tests/core.test.ts`, **12/12 passing**) + GitHub Actions CI ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)); fixed draft before Checkpoint 3 submission |
 
 ---
 
@@ -113,8 +116,23 @@
 
 ---
 
-## Upcoming Log Entries (Pending Friday & Saturday — Do Not Pre-Fill)
+### 9. Blank Screen Outside Telegram (Caught by Organizer Review — Fri 25 Dec)
+- **What went wrong:** Organizers opened `https://zena-brief.vercel.app` in a regular browser outside Telegram and saw a blank screen. Our fresh browser audit confirmed `body.innerText === ""` on first desktop paint (only a tiny `44px` logo rendered before client hydration).
+- **Root cause:** (1) `src/app/page.tsx` hid everything behind `{!hydrated ? <tiny icon /> : ...}` during SSR; (2) `src/app/layout.tsx` loaded `telegram-web-app.js` with `strategy="beforeInteractive"`, blocking initial hydration if `telegram.org` is slow or filtered; (3) no `"Open in Telegram"` button or `<noscript>` / Error Boundary fallback existed outside Telegram.
+- **Fix:** Switched `telegram-web-app.js` to `afterInteractive` (with a one-shot async SDK retry for Telegram WebViews), rendered `<WelcomeView />` immediately on SSR with an **Open in Telegram · @ZenaBriefBot** link when outside Telegram, added `<noscript>` HTML fallback, and added `src/app/error.tsx`.
 
-- `[PENDING — Fri 25 Dec 2026]` **Outside-user Telegram mobile-data test** (non-team tester, cold open latency, Amharic readability, Ask News prompt test): *Log exact device, Android/iOS Telegram version, network, issue found, and fix.*
-- `[PENDING — Fri 25 Dec 2026]` **Post-Wave-3 live Vercel deployment & smoke verification**: *Log final deployment ID, `/api/health` output, and live Ask News / out-of-scope response timings.*
+### 10. Real Session Catches: Duplicate Reposts, Literal Translation & Wrong Checkout Tier
+- **Duplicates:** Addis Standard's `#Video_News :- Exceptional #El_Niño...` text-only Telegram repost sat right above the clean photo-bearing headline. Added deterministic `dedupeSimilarGroups()` + `choosePreferredLead()` in `src/lib/cluster.ts` (covered by unit test).
+- **Amharic proper noun literalism:** When testing `/api/translate` locally without `GEMINI_API_KEY`, the public MyMemory fallback translated `ፍልውሃ` literally as `"Waterfall"`. Gemini handles Ethiopian proper nouns cleanly in production; documenting this reminds us never to trust fallback machine translation blindly for Amharic place names.
+- **Checkout pricing mismatch:** Clicking **Start Enterprise** (`10,000 ETB/mo`) opened the checkout sheet displaying `Pro Briefing · 200 ETB/mo`. Added explicit `planTier` wiring and restyled checkout with clear `Early access · Sandbox checkout · 0 ETB charged today` copy.
+
+### 11. Zero Automated Tests & Stale Checkpoint Draft
+- **Caught:** Organizers flagged **0 automated tests** in the repo. Extracted pure Q&A guardrails into [`src/lib/ask-guard.ts`](./src/lib/ask-guard.ts) and added [`tests/core.test.ts`](./tests/core.test.ts) (`npm test`, **12/12 passing** in `~650ms`, zero extra dependencies) plus GitHub Actions CI ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) running `typecheck` → `test` → `build`.
+- **Draft fact-check:** Caught the restored Google Form draft claiming `Neon Postgres` (we actually use **Upstash Redis** with in-memory fallback) and corrected it before submission.
+
+---
+
+## Upcoming Log Entries (Pending Friday — Do Not Pre-Fill)
+
+- `[PENDING — Fri 25 Dec 2026]` **Outside-user Telegram mobile-data test** (non-team testers — follow [`OUTSIDE_TEST_GUIDE.md`](./OUTSIDE_TEST_GUIDE.md)): *Log exact phone, network, cold-open speed, Amharic readability, issue found, and fix.*
 - `[PENDING — Fri 25 Dec 2026]` **2-minute video rehearsal & final dry run**: *Log any runtime AI edge cases caught during recording.*

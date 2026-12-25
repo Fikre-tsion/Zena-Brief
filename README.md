@@ -102,8 +102,11 @@ All sources in [`src/lib/sources.ts`](./src/lib/sources.ts) are public, login-fr
 - [x] **Wave 2 Backend & AI Engine:** 13-source sanitized fetcher (`13/13` in `2.18s`, `177` articles, `0` PII leaks), Upstash Redis store + atomic Lua rate limiter + distributed lock, Gemini 3.5 Flash-Lite fallback chain + cross-lingual clustering (`src/lib/cluster.ts`), `/api/ingest`, `/api/ask` (query-aware cross-script corpus + word-boundary fallback + strict citations), `/api/health`, `format.ts` (dual EC/GC calendar), `prefs.ts` (`CloudStorage` key fix), and `telegram-auth.ts`.
 - [x] **Wave 3 Editorial UI/UX System:** Modular 14-component mobile interface under `src/components/` (`Header`, `Masthead`, `FilterRail`, `SourceAvatarStack`, `StoryCard`, `ProofDrawer`, `SkeletonFeed`, `EmptyState`, `SourceHealthSheet`, `AskNewsView`, `ProPreviewView`, `SimulatedCheckoutSheet`, `BottomNav`, `Icons`), warm-newsprint light & night-edition dark themes (zero `color-mix()`, WCAG AA dark button contrast, `16px` inputs, `BackButton` + `themeChanged`), and `public/manifest.json` + `public/icon.svg`.
 - [x] **Wave 4 QA & Red-Team Audit:** `tsc --noEmit` & `next build` clean, `15/15` unit tests, `13/13` live sources (`5/5` multi-outlet clusters cross-script EN↔AM), `0` PII/ad/tender/secret leaks, prompt-injection & out-of-scope immunity verified, and query-aware `/api/ask` recall fix applied.
-- [ ] **Production Redeploy & Smoke Test:** Commit, push, redeploy to Vercel, and verify `/api/health`, `/api/feed`, and `/api/ask` live.
-- [ ] **Outside-User Phone Testing (Fri Dec 25):** Real non-team user test on Ethiopian mobile data inside Telegram.
+- [x] **Automated Tests & CI:** Extracted pure grounding guardrails to `src/lib/ask-guard.ts` and added `tests/core.test.ts` (**12/12 passing** via `npm test`, zero extra npm dependencies) + `.github/workflows/ci.yml`.
+- [x] **Ordinary-Browser Landing Fix:** Removed blank pre-hydration screen, switched `telegram-web-app.js` to `afterInteractive`, added `<noscript>` + `src/app/error.tsx`, and added **Open in Telegram · @ZenaBriefBot** button for visitors outside Telegram.
+- [x] **Editorial UI & Onboarding Polish:** 13 official publisher profile logos (`public/sources/`), mandatory Welcome + compact 10-topic capsule pill picker (`6` live + `4` coming-soon), live EN/AM article translation (`/api/translate`), editorial obsidian **Briefing plans** (`Personal | Teams`), and accurate `Pro`/`Enterprise` sandbox checkout.
+- [ ] **Outside-User Phone Testing (Fri Dec 25):** Real non-team user tests on Ethiopian mobile data inside Telegram — see [`OUTSIDE_TEST_GUIDE.md`](./OUTSIDE_TEST_GUIDE.md).
+- [ ] **Checkpoint 4 New Form (Fri Dec 25, 14:00 EAT):** Submit a **new** form response (do not edit Checkpoint 3).
 - [ ] **2-Minute No-Slides Demo Video & Final Brief (Fri Dec 25 before 20:00 EAT):** Record real phone flow and finalize [`SUBMISSION_PACK.md`](./SUBMISSION_PACK.md).
 
 ---
@@ -171,22 +174,25 @@ Run locally or verify build:
 ```bash
 npm run dev
 npm run typecheck
+npm test
 npm run build
 ```
 
 ---
 
-## Commercial Model & Unit Economics
+## Commercial Model, Sandbox Disclosure & Who Would Pay
 
-| Tier | Buyer | Price (ETB) | Offer |
+> **Honest Sandbox Notice:** The **Briefing plans** screen and **Telebirr / Chapa** checkout in this build are a **sandbox checkout (`0 ETB` charged today)**. No live money leaves any wallet. Production billing activates only after connecting merchant credentials (`Chapa` / direct `Telebirr`) and verifying Telegram `initData` HMAC signatures server-side.
+
+| Tier | Who Pays & Why | Price (ETB) | Offer |
 |---|---|---|---|
-| **Free Reader** | Everyday Telegram users & students | **0 ETB/mo** | Top 5 daily stories + 3 AI questions/day *(client-side quota)* + viral Telegram sharing |
-| **Pro Briefing (B2C)** | Bankers, consultants, founders, diaspora | **200 ETB/mo** | Unlimited Q&A + custom sector/keyword alerts *(simulated Telebirr/Chapa preview in MVP)* |
-| **Enterprise Monitor (B2B)** | Banks, fintechs, NGOs, embassies | **8,000–15,000 ETB/mo** | Team seats + morning sector digest + NBE/ECMA/ESX regulatory alerts |
+| **Free Reader** | Everyday Telegram users & students — drives viral adoption via `t.me/share/url` share cards | **0 ETB/mo** | Top 5 daily stories + **7 AI questions/day** *(early access; tapers to 5)* + live EN/AM reading |
+| **Pro Briefing (B2C)** | **Bankers, analysts, founders, lawyers & diaspora** — saves 30+ min/day checking 13 fragmented EN/AM channels for FX, NBE, banking, and ESX moves | **200 ETB/mo** *(~6.7 ETB/day)* | Unlimited Ask Zena Q&A + custom NBE/sector alerts + 7:30 AM Telegram digest |
+| **Enterprise Monitor (B2B)** | **Banks, fintechs, NGOs, embassies & advisory firms** — replaces manual staff monitoring across Telegram & regulatory feeds | **8,000–15,000 ETB/mo** | Multi-seat Telegram group digest + NBE/ECMA/ESX regulatory tracking + custom keyword monitoring |
 
 - **Estimated Operating Cost (5k–10k DAU):** **~3,500–4,700 ETB/month** (`0 ETB` public RSS/`t.me/s/` ingestion + batched `gemini-3.5-flash-lite` clustering on cached snapshots + Vercel/Upstash free-to-starter tiers).
-- **Break-Even:** **~23–25 Pro users** (covering upper-bound hosting/LLM cost plus ~1–2% Telebirr/Chapa gateway fees) **or 1 Enterprise B2B client** (`8,000–15,000 ETB/mo`).
-- **Route to Market:** Viral Telegram share cards (`t.me/share/url`), Hulugram Mini App directory discovery, Telebirr/Chapa local checkout, and direct Addis Ababa B2B outreach.
+- **Break-Even:** **~23–25 Pro users** (covering hosting/LLM cost plus ~1–2% Telebirr/Chapa fees) **or 1 Enterprise B2B client** (`8,000–15,000 ETB/mo`).
+- **Route to Market:** Viral Telegram share cards (`t.me/share/url`), Hulugram Mini App directory discovery, Telebirr/Chapa checkout, and direct Addis Ababa B2B outreach.
 
 ---
 
