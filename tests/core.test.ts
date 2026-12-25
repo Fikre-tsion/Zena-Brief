@@ -16,6 +16,14 @@ import {
 import { detectLang, normalizeUrl, parseTelegram, scrubPii } from '../src/lib/fetcher';
 import { getTimeGreeting } from '../src/lib/figma-helpers';
 import { isAllowedImageUrl } from '../src/lib/image-policy';
+import {
+  BANK_CAPITAL_BARS,
+  BANK_CAPITAL_TARGET_B,
+  buildSparklineGeometry,
+  COMPLIANCE_DIRECTIVES,
+  FX_PAIR_LIST,
+  FX_PAIRS,
+} from '../src/lib/markets-data';
 import { CURRENT_ONBOARDING_VERSION, defaultPrefs, hasCompletedOnboarding } from '../src/lib/prefs';
 import { SOURCES, type Article } from '../src/lib/sources';
 import { sanitizeTelegramPhotoUrl } from '../src/lib/telegram';
@@ -504,5 +512,45 @@ describe('Regulatory watchlist & Decision Brief helpers (decision-brief.ts)', ()
     assert.match(copied, /\[1\] Banks prepare for higher capital \(Addis Fortune\)/);
     assert.match(copied, /https:\/\/addisfortune\.news\/banks-capital/);
     assert.match(copied, /— Verified brief via @ZenaBriefBot$/);
+  });
+});
+
+describe('Markets & Compliance intelligence data (markets-data.ts)', () => {
+  it('provides USD/ETB, EUR/ETB, GBP/ETB FX series, spreads, compliance directives, and 15B ETB capital benchmarks', () => {
+    assert.deepEqual(FX_PAIR_LIST, ['USD/ETB', 'EUR/ETB', 'GBP/ETB']);
+    for (const code of FX_PAIR_LIST) {
+      const pair = FX_PAIRS[code];
+      assert.ok(pair.series7d.length >= 7, `${code} 7D series missing`);
+      assert.ok(pair.series30d.length >= 14, `${code} 30D series missing`);
+      assert.equal(pair.spreads.length, 3, `${code} must include 3 bank spreads`);
+      for (const s of pair.spreads) {
+        assert.ok(s.sell >= s.buy, `${code} ${s.bank} sell must be >= buy`);
+      }
+    }
+
+    assert.deepEqual(
+      COMPLIANCE_DIRECTIVES.map((d) => d.code),
+      ['FXD/04/2026', 'SBB/96/2025', 'SBB/95/2025'],
+    );
+    for (const dir of COMPLIANCE_DIRECTIVES) {
+      assert.ok(dir.askEn.trim().length > 10);
+      assert.ok(dir.askAm.trim().length > 10);
+    }
+
+    assert.equal(BANK_CAPITAL_TARGET_B, 15);
+    assert.ok(BANK_CAPITAL_BARS.length >= 5);
+  });
+
+  it('computes valid inline SVG sparkline geometry and handles empty arrays safely', () => {
+    const geom = buildSparklineGeometry([158.85, 159.42, 160.78], 300, 104, 10);
+    assert.match(geom.linePath, /^M[\d.]+ [\d.]+ L[\d.]+ [\d.]+ L[\d.]+ [\d.]+$/);
+    assert.match(geom.areaPath, /Z$/);
+    assert.ok(Number.isFinite(geom.lastX) && Number.isFinite(geom.lastY));
+    assert.ok(geom.changePct > 0);
+
+    const empty = buildSparklineGeometry([]);
+    assert.equal(empty.linePath, '');
+    assert.equal(empty.areaPath, '');
+    assert.equal(empty.changePct, 0);
   });
 });

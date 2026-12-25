@@ -14,6 +14,7 @@ import { FollowingView } from '@/components/figma/FollowingView';
 import { ForYouView } from '@/components/figma/ForYouView';
 import { FullCoverageView } from '@/components/figma/FullCoverageView';
 import { HeadlinesView } from '@/components/figma/HeadlinesView';
+import { MarketsView } from '@/components/figma/MarketsView';
 import { IconCheckCircle } from '@/components/figma/ModernIcons';
 import { PlansView } from '@/components/figma/PlansView';
 import { SelectTopicsView } from '@/components/figma/SelectTopicsView';
@@ -590,6 +591,23 @@ export default function Home() {
               onToggleSave={toggleSave}
               onOpenShare={setShareTarget}
               proPreview={prefs.proPreview}
+              onOpenPlans={() => {
+                setPlansOpen(true);
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
+            />
+          </div>
+        ) : tab === 'markets' ? (
+          <div key="tab-markets" className="zf-view-enter">
+            <MarketsView
+              ui={prefs.ui}
+              proPreview={prefs.proPreview}
+              onChangeUi={(next: Lang) => updatePrefs((prev) => ({ ...prev, ui: next }))}
+              onAskCompliance={handleAskSeed}
+              onUnlockPro={() => {
+                setCheckoutTier('pro');
+                setCheckoutProvider('chapa');
+              }}
               onOpenPlans={() => {
                 setPlansOpen(true);
                 window.scrollTo({ top: 0, behavior: 'auto' });

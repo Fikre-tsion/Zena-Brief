@@ -3,9 +3,9 @@
 import type { CSSProperties } from 'react';
 import type { Lang } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
-import { IconBookmarks, IconHome, IconNewspaper, IconSparkle } from './ModernIcons';
+import { IconBarChart, IconBookmarks, IconHome, IconNewspaper, IconSparkle } from './ModernIcons';
 
-export type FigmaTab = 'for-you' | 'headlines' | 'ask' | 'following';
+export type FigmaTab = 'for-you' | 'headlines' | 'markets' | 'ask' | 'following';
 
 interface BottomDockProps {
   ui: Lang;
@@ -20,9 +20,10 @@ const ITEMS: ReadonlyArray<{
   index: number;
 }> = [
   { id: 'for-you', en: 'For You', am: 'ለእርስዎ', index: 0 },
-  { id: 'headlines', en: 'Headlines', am: 'ዋና ዜና', index: 1 },
-  { id: 'ask', en: 'Ask News', am: 'ይጠይቁ', index: 2 },
-  { id: 'following', en: 'Following', am: 'እከተላለሁ', index: 3 },
+  { id: 'headlines', en: 'News', am: 'ዜና', index: 1 },
+  { id: 'markets', en: 'Markets', am: 'ገበያ', index: 2 },
+  { id: 'ask', en: 'Ask AI', am: 'ይጠይቁ', index: 3 },
+  { id: 'following', en: 'More', am: 'ሌሎች', index: 4 },
 ];
 
 function renderIcon(id: FigmaTab, filled: boolean, size: number) {
@@ -31,6 +32,8 @@ function renderIcon(id: FigmaTab, filled: boolean, size: number) {
       return <IconHome size={size} filled={filled} />;
     case 'headlines':
       return <IconNewspaper size={size} filled={filled} />;
+    case 'markets':
+      return <IconBarChart size={size} />;
     case 'ask':
       return <IconSparkle size={size} filled={filled} />;
     case 'following':
