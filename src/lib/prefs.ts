@@ -7,6 +7,8 @@ export type ProProvider = 'telebirr' | 'chapa';
 
 export type ThemeOverride = 'light' | 'dark';
 
+export const CURRENT_ONBOARDING_VERSION = 1;
+
 export interface StoredPrefs {
   ui: Lang;
   langFilter: LangFilter;
@@ -15,12 +17,18 @@ export interface StoredPrefs {
   readIds?: string[];
   followedTopics?: string[];
   followedOutlets?: string[];
+  onboarded?: boolean;
+  onboardedVersion?: number;
   themeOverride?: ThemeOverride;
   askDate: string;
   askCount: number;
   proPreview: boolean;
   proProvider?: ProProvider;
   followedRegulators?: Regulator[];
+}
+
+export function hasCompletedOnboarding(prefs: Pick<StoredPrefs, 'onboarded' | 'onboardedVersion'>): boolean {
+  return prefs.onboarded === true && (prefs.onboardedVersion ?? 0) >= CURRENT_ONBOARDING_VERSION;
 }
 
 const MAX_SAVED_IDS = 120;
@@ -55,8 +63,10 @@ export function defaultPrefs(): StoredPrefs {
     topic: 'all',
     savedIds: [],
     readIds: [],
-    followedTopics: ['markets', 'business'],
-    followedOutlets: ['nbe', 'shega'],
+    followedTopics: [],
+    followedOutlets: [],
+    onboarded: false,
+    onboardedVersion: 0,
     askDate: todayKey(),
     askCount: 0,
     proPreview: false,
@@ -108,10 +118,17 @@ function normalizePrefs(raw: unknown): StoredPrefs {
   const readIds = dedupeStrings(obj.readIds, MAX_READ_IDS);
   const followedTopics = Array.isArray(obj.followedTopics)
     ? dedupeStrings(obj.followedTopics, MAX_FOLLOWED)
-    : ['markets', 'business'];
+    : [];
   const followedOutlets = Array.isArray(obj.followedOutlets)
     ? dedupeStrings(obj.followedOutlets, MAX_FOLLOWED)
-    : ['nbe', 'shega'];
+    : [];
+  const onboarded = obj.onboarded === true;
+  const onboardedVersion =
+    typeof obj.onboardedVersion === 'number' &&
+    Number.isFinite(obj.onboardedVersion) &&
+    obj.onboardedVersion >= 0
+      ? Math.floor(obj.onboardedVersion)
+      : 0;
   const themeOverride: ThemeOverride | undefined =
     obj.themeOverride === 'light' || obj.themeOverride === 'dark'
       ? obj.themeOverride
@@ -137,6 +154,8 @@ function normalizePrefs(raw: unknown): StoredPrefs {
     readIds,
     followedTopics,
     followedOutlets,
+    onboarded,
+    onboardedVersion,
     ...(themeOverride ? { themeOverride } : {}),
     askDate,
     askCount,
@@ -262,8 +281,17 @@ export function hydratePrefsFromCloud(userId: string): Promise<StoredPrefs | nul
                   ? local.askCount
                   : 0;
 
+          const mergedOnboardedVersion = Math.max(
+            local.onboardedVersion ?? 0,
+            remote.onboardedVersion ?? 0,
+          );
+          const mergedOnboarded =
+            hasCompletedOnboarding(local) || hasCompletedOnboarding(remote);
+
           const merged: StoredPrefs = {
             ...remote,
+            onboarded: mergedOnboarded,
+            onboardedVersion: mergedOnboardedVersion,
             savedIds: mergedSaved,
             readIds: mergedRead,
             followedRegulators: mergedRegulators,

@@ -1,3 +1,4 @@
+import { buildImageProxyUrl } from './image-policy';
 import { SOURCES, type Article, type Lang, type Story, type Topic } from './sources';
 
 export interface OutletStyle {
@@ -5,22 +6,24 @@ export interface OutletStyle {
   bg: string;
   fg: string;
   shortLabel: string;
+  avatarUrl?: string;
+  avatarFit?: 'cover' | 'contain';
 }
 
 const OUTLET_STYLE_MAP: Record<string, OutletStyle> = {
-  nbe: { letter: 'N', bg: '#174780', fg: '#ffffff', shortLabel: 'NBE' },
-  ecma: { letter: 'EC', bg: '#174780', fg: '#ffffff', shortLabel: 'ECMA' },
-  esx: { letter: 'EX', bg: '#137333', fg: '#ffffff', shortLabel: 'ESX' },
-  shega: { letter: 'S', bg: '#163a28', fg: '#ffffff', shortLabel: 'Shega' },
-  capital: { letter: 'C', bg: '#155fc0', fg: '#ffffff', shortLabel: 'Capital' },
-  'addis-standard': { letter: 'AS', bg: '#352b48', fg: '#ffffff', shortLabel: 'Addis Standard' },
-  'addis-standard-am': { letter: 'አስ', bg: '#352b48', fg: '#ffffff', shortLabel: 'አዲስ ስታንዳርድ' },
-  tikvah: { letter: 'T', bg: '#b06000', fg: '#ffffff', shortLabel: 'Tikvah' },
-  reporter: { letter: 'R', bg: '#5b3a29', fg: '#ffffff', shortLabel: 'Reporter' },
-  'addis-fortune': { letter: 'AF', bg: '#1f3628', fg: '#ffffff', shortLabel: 'Fortune' },
-  ena: { letter: 'E', bg: '#3c4043', fg: '#ffffff', shortLabel: 'ENA' },
-  fana: { letter: 'F', bg: '#2f4858', fg: '#ffffff', shortLabel: 'Fana' },
-  ebc: { letter: 'EBC', bg: '#4f4640', fg: '#ffffff', shortLabel: 'EBC' },
+  nbe: { letter: 'N', bg: '#174780', fg: '#ffffff', shortLabel: 'NBE', avatarUrl: '/sources/nbe.jpg' },
+  ecma: { letter: 'EC', bg: '#ffffff', fg: '#174780', shortLabel: 'ECMA', avatarUrl: '/sources/ecma.svg', avatarFit: 'contain' },
+  esx: { letter: 'EX', bg: '#137333', fg: '#ffffff', shortLabel: 'ESX', avatarUrl: '/sources/esx.jpg' },
+  shega: { letter: 'S', bg: '#163a28', fg: '#ffffff', shortLabel: 'Shega', avatarUrl: '/sources/shega.jpg' },
+  capital: { letter: 'C', bg: '#ffffff', fg: '#155fc0', shortLabel: 'Capital', avatarUrl: '/sources/capital.png', avatarFit: 'contain' },
+  'addis-standard': { letter: 'AS', bg: '#352b48', fg: '#ffffff', shortLabel: 'Addis Standard', avatarUrl: '/sources/addis-standard.jpg' },
+  'addis-standard-am': { letter: 'አስ', bg: '#352b48', fg: '#ffffff', shortLabel: 'አዲስ ስታንዳርድ', avatarUrl: '/sources/addis-standard-am.jpg' },
+  tikvah: { letter: 'T', bg: '#b06000', fg: '#ffffff', shortLabel: 'Tikvah', avatarUrl: '/sources/tikvah.jpg' },
+  reporter: { letter: 'R', bg: '#5b3a29', fg: '#ffffff', shortLabel: 'Reporter', avatarUrl: '/sources/reporter.jpg' },
+  'addis-fortune': { letter: 'AF', bg: '#1f3628', fg: '#ffffff', shortLabel: 'Fortune', avatarUrl: '/sources/addis-fortune.jpg' },
+  ena: { letter: 'E', bg: '#3c4043', fg: '#ffffff', shortLabel: 'ENA', avatarUrl: '/sources/ena.jpg' },
+  fana: { letter: 'F', bg: '#2f4858', fg: '#ffffff', shortLabel: 'Fana', avatarUrl: '/sources/fana.jpg' },
+  ebc: { letter: 'EBC', bg: '#4f4640', fg: '#ffffff', shortLabel: 'EBC', avatarUrl: '/sources/ebc.jpg' },
 };
 
 const SOURCE_MAP = new Map(SOURCES.map((s) => [s.id, s]));
@@ -258,4 +261,16 @@ export function getStoryOutletCount(story: Story): number {
     return story.scoreBreakdown.outletCount;
   }
   return new Set(story.articles.map((a) => a.sourceId)).size;
+}
+
+/**
+ * Returns a proxied, allowlisted real publisher image URL for the story cluster,
+ * checking the lead article first then any corroborated sibling article in the cluster.
+ */
+export function getStoryImageUrl(story: Story): string | null {
+  for (const article of story.articles) {
+    const proxied = buildImageProxyUrl(article.imageUrl);
+    if (proxied) return proxied;
+  }
+  return null;
 }
