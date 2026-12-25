@@ -1,3 +1,4 @@
+import { isAllowedImageUrl } from './image-policy';
 import {
   SOURCES,
   type Article,
@@ -11,7 +12,9 @@ const PRIMARY_TIMEOUT_MS = 6000;
 const FALLBACK_TIMEOUT_MS = 5000;
 const PER_SOURCE = 20;
 const SNIPPET_MAX = 180;
-const TITLE_MAX = 140;
+const FULLTEXT_MAX = 4500;
+const TITLE_MAX = 112;
+const HEADLINE_MIN_SPLIT = 38;
 
 const OFFICIAL_BONUS_48H = 20;
 const OFFICIAL_BONUS_7D = 10;
@@ -230,6 +233,104 @@ function truncate(s: string, max: number): string {
   return chars.length <= max ? s : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
 }
 
+/**
+ * Strips noisy Telegram channel prefixes (e.g. "ETSA", "Breaking:", leading emojis)
+ * and splits the opening paragraph into a crisp 1-sentence headline + full uncut body.
+ */
+function stripLeadingPostTag(text: string): string {
+  return text
+    .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s•·|—–:]+/u, '')
+    .replace(
+      /^(?:#?\s*(?:VIDEO[_\s-]*NEWS|PHOTO[_\s-]*NEWS|NEWS[_\s-]*ALERT|AS[_\s-]*ALERT|LIVE[_\s-]*UPDATE|ETSA|BREAKING|URGENT|UPDATE|ALERT|NEWS|ሰበር(?:\s*ዜና)?|አዲስ\s*መረጃ)\s*[:\-|•·]*\s*)+/iu,
+      '',
+    )
+    .trim();
+}
+
+function splitHeadlineAndBody(rawLines: string[]): { title: string; snippet: string; fullText: string } {
+  const meaningful = rawLines
+    .filter(hasHeadlineContent)
+    .map((line) => line.replace(/\s*\b(?:link|read more):\s*$/i, '').trim())
+    .filter(Boolean);
+
+  if (meaningful.length === 0) return { title: '', snippet: '', fullText: '' };
+
+  const fullRaw = truncate(meaningful.join('\n\n'), FULLTEXT_MAX);
+  const firstCleaned = stripLeadingPostTag(meaningful[0]) || meaningful[0];
+  const mergedSingle = oneLine([firstCleaned, ...meaningful.slice(1)].join(' '));
+
+  // If the first line is already a crisp headline and there are more lines, keep line 1 as headline.
+  const firstChars = Array.from(firstCleaned);
+  if (meaningful.length >= 2 && firstChars.length <= TITLE_MAX) {
+    const restText = oneLine(meaningful.slice(1).join(' '));
+    return {
+      title: firstCleaned,
+      snippet: truncate(restText || firstCleaned, SNIPPET_MAX),
+      fullText: fullRaw,
+    };
+  }
+
+  // Otherwise split on the first natural sentence boundary (Amharic ።, !, ?, or English ". ")
+  // while skipping common abbreviations (ዶ/ር, ጠ/ሚ, Dr., Mr., U.S., decimals).
+  const candidateText = firstCleaned.length > TITLE_MAX ? firstCleaned : mergedSingle;
+  const sentRe = /(?:።|[!?]+|\.(?=\s+[\p{Lu}"'«“]|$))/gu;
+  let splitIdx = -1;
+
+  for (const m of candidateText.matchAll(sentRe)) {
+    const end = (m.index ?? 0) + m[0].length;
+    const prefix = candidateText.slice(Math.max(0, (m.index ?? 0) - 5), m.index ?? 0);
+    if (m[0] === '.' && /(?:Dr|Mr|Mrs|Ms|Prof|No|Sr|Jr|St|U\.S|e\.g|i\.e)$/i.test(prefix.trim())) continue;
+    const len = Array.from(candidateText.slice(0, end)).length;
+    if (len >= 22 && len <= TITLE_MAX + 12) {
+      splitIdx = end;
+      break;
+    }
+    if (len > TITLE_MAX + 12) break;
+  }
+
+  if (splitIdx > 0) {
+    const titlePart = candidateText.slice(0, splitIdx).trim();
+    const tailPart = candidateText.slice(splitIdx).trim();
+    const extraLines = meaningful.length >= 2 ? meaningful.slice(1).join(' ') : '';
+    const snippetSource = oneLine(`${tailPart} ${extraLines}`.trim()) || titlePart;
+    return {
+      title: truncate(titlePart, TITLE_MAX),
+      snippet: truncate(snippetSource, SNIPPET_MAX),
+      fullText: fullRaw,
+    };
+  }
+
+  // Long run-on sentence: break softly at clause punctuation (፣ ; , —) near TITLE_MAX.
+  const chars = Array.from(candidateText);
+  if (chars.length > TITLE_MAX) {
+    const windowStr = chars.slice(0, TITLE_MAX).join('');
+    let cutAt = -1;
+    for (const sep of ['፣', '፤', '—', '–', ',', ':']) {
+      const idx = windowStr.lastIndexOf(sep);
+      if (idx >= HEADLINE_MIN_SPLIT && idx > cutAt) cutAt = idx + sep.length;
+    }
+    if (cutAt < HEADLINE_MIN_SPLIT) {
+      const spaceIdx = windowStr.lastIndexOf(' ');
+      cutAt = spaceIdx >= HEADLINE_MIN_SPLIT ? spaceIdx : TITLE_MAX;
+    }
+    const titlePart = windowStr.slice(0, cutAt).replace(/[፣,;:—–\s]+$/, '').trim();
+    const tailPart = candidateText.slice(cutAt).trim();
+    const extraLines = meaningful.length >= 2 ? meaningful.slice(1).join(' ') : '';
+    const snippetSource = oneLine(`${tailPart} ${extraLines}`.trim()) || candidateText;
+    return {
+      title: titlePart,
+      snippet: truncate(snippetSource, SNIPPET_MAX),
+      fullText: fullRaw,
+    };
+  }
+
+  return {
+    title: firstCleaned,
+    snippet: truncate(oneLine(meaningful.slice(1).join(' ')) || firstCleaned, SNIPPET_MAX),
+    fullText: fullRaw,
+  };
+}
+
 /** Strips personal emails, Ethiopian phone numbers, hotline footers, and tip-line promos (Rule #4). */
 export function scrubPii(text: string): string {
   if (!text) return '';
@@ -349,6 +450,8 @@ function buildArticle(
   rawSnippet: string,
   rawUrl: string,
   rawDate: string,
+  rawImageUrl?: string,
+  rawFullText?: string,
 ): Article | null {
   const url = normalizeUrl(rawUrl);
   const time = Date.parse(rawDate);
@@ -356,8 +459,10 @@ function buildArticle(
   if (!title || !url || Number.isNaN(time)) return null;
 
   const snippet = truncate(oneLine(scrubPii(rawSnippet)), SNIPPET_MAX);
+  const fullClean = rawFullText ? truncate(scrubPii(rawFullText).trim(), FULLTEXT_MAX) : '';
   const combined = `${title} ${snippet}`.trim();
   const entities = extractEntities(combined, source);
+  const imageUrl = rawImageUrl ? isAllowedImageUrl(decodeEntities(unwrapCdata(rawImageUrl))) : null;
 
   return {
     id: `${source.id}:${url}`,
@@ -369,7 +474,9 @@ function buildArticle(
     lang: detectLang(combined, source.lang),
     title,
     snippet,
+    ...(fullClean && fullClean.length > snippet.length ? { fullText: fullClean } : {}),
     url,
+    ...(imageUrl ? { imageUrl } : {}),
     publishedAt: new Date(time).toISOString(),
     score: 0,
     ...(entities.length > 0 ? { entities } : {}),
@@ -407,21 +514,85 @@ function cleanRssSnippet(raw: string): string {
     .trim();
 }
 
-export function parseRss(xml: string, source: NewsSource): Article[] {
-  // Strictly drop full article bodies before parsing any items.
-  const clean = xml
-    .replace(/<content:encoded\b[^>]*>[\s\S]*?<\/content:encoded>/gi, '')
-    .replace(/<content:encoded\b[^>]*\/>/gi, '');
+function extractRssImage(rawBlock: string): string | undefined {
+  // 1. <media:thumbnail url="...">
+  const mediaThumb = rawBlock.match(/<media:thumbnail\b[^>]*\burl\s*=\s*["']([^"']+)["']/i)?.[1];
+  if (mediaThumb) {
+    const safe = isAllowedImageUrl(decodeEntities(mediaThumb));
+    if (safe) return safe;
+  }
 
-  const rssItems = clean.match(/<item\b[\s\S]*?<\/item>/gi) ?? [];
-  const isAtom = rssItems.length === 0;
-  const blocks = isAtom ? clean.match(/<entry\b[\s\S]*?<\/entry>/gi) ?? [] : rssItems;
+  // 2. <media:content url="..." ...> (skip non-image media)
+  const mediaContents = rawBlock.match(/<media:content\b[^>]*>/gi) ?? [];
+  for (const tag of mediaContents) {
+    const type = tag.match(/\btype\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() ?? '';
+    const medium = tag.match(/\bmedium\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() ?? '';
+    if (medium && medium !== 'image') continue;
+    if (type && !type.startsWith('image/')) continue;
+    const url = tag.match(/\burl\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (url) {
+      const safe = isAllowedImageUrl(decodeEntities(url));
+      if (safe) return safe;
+    }
+  }
+
+  // 3. <enclosure url="..." type="image/...">
+  const enclosures = rawBlock.match(/<enclosure\b[^>]*>/gi) ?? [];
+  for (const tag of enclosures) {
+    const type = tag.match(/\btype\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() ?? '';
+    if (type && !type.startsWith('image/')) continue;
+    const url = tag.match(/\burl\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (url) {
+      const safe = isAllowedImageUrl(decodeEntities(url));
+      if (safe) return safe;
+    }
+  }
+
+  // 4. First <img src="..."> (checked on raw block including encoded HTML before content:encoded is dropped)
+  const decoded = decodeEntities(unwrapCdata(rawBlock));
+  const imgs = decoded.match(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi) ?? [];
+  for (const tag of imgs) {
+    const widthMatch = tag.match(/\bwidth\s*=\s*["']?(\d+)/i);
+    if (widthMatch && Number.parseInt(widthMatch[1], 10) < 80) continue;
+    const src = tag.match(/\bsrc\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (!src) continue;
+    const safe = isAllowedImageUrl(decodeEntities(src));
+    if (safe) return safe;
+  }
+
+  return undefined;
+}
+
+function extractTelegramImage(block: string): string | undefined {
+  // Strip any embedded reply quote block so we only pick the post's own attached photo.
+  const withoutReply = block.replace(
+    /<a\b[^>]*class="[^"]*\btgme_widget_message_reply\b[^"]*"[^>]*>[\s\S]*?<\/a>/gi,
+    '',
+  );
+  const photoWrap = withoutReply.match(
+    /<a\b[^>]*class="[^"]*\btgme_widget_message_photo_wrap\b[^"]*"[^>]*style="[^"]*background-image\s*:\s*url\(\s*['"]?([^'")]+)['"]?\s*\)/i,
+  )?.[1];
+  if (!photoWrap) return undefined;
+  return isAllowedImageUrl(decodeEntities(photoWrap)) ?? undefined;
+}
+
+export function parseRss(xml: string, source: NewsSource): Article[] {
+  // Preserve raw item/entry blocks ONLY long enough to extract thumbnail URLs,
+  // while strictly dropping full article text bodies before parsing snippets.
+  const rawRssItems = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? [];
+  const isAtom = rawRssItems.length === 0;
+  const rawBlocks = isAtom ? xml.match(/<entry\b[\s\S]*?<\/entry>/gi) ?? [] : rawRssItems;
 
   const seen = new Set<string>();
   const articles: Article[] = [];
 
-  for (const block of blocks) {
+  for (const rawBlock of rawBlocks) {
     if (articles.length >= PER_SOURCE) break;
+
+    const imageUrl = extractRssImage(rawBlock);
+    const block = rawBlock
+      .replace(/<content:encoded\b[^>]*>[\s\S]*?<\/content:encoded>/gi, '')
+      .replace(/<content:encoded\b[^>]*\/>/gi, '');
 
     const title = sanitizeText(extractTag(block, 'title'));
     if (!title || isTenderNoise(source, title)) continue;
@@ -447,7 +618,7 @@ export function parseRss(xml: string, source: NewsSource): Article[] {
       rawDate = oneLine(toText(extractTag(block, 'pubDate') || extractTag(block, 'dc:date')));
     }
 
-    const article = buildArticle(source, title, rawSnippet, rawUrl, rawDate);
+    const article = buildArticle(source, title, rawSnippet, rawUrl, rawDate, imageUrl, rawSnippet);
     if (!article) continue;
 
     const key = dedupeKey(article.url);
@@ -522,18 +693,11 @@ export function parseTelegram(html: string, source: NewsSource): Article[] {
     const head = lines.findIndex(hasHeadlineContent);
     if (head === -1) continue;
 
-    const first = lines[head];
-    const rest = oneLine(lines.slice(head + 1).filter(hasHeadlineContent).join(' ')).replace(
-      /\s*\b(?:link|read more):\s*$/i,
-      '',
-    );
-    const title = truncate(first, TITLE_MAX);
-    const snippet =
-      title === first
-        ? rest
-        : `…${Array.from(first).slice(TITLE_MAX - 1).join('').trimStart()} ${rest}`.trim();
+    const { title, snippet, fullText } = splitHeadlineAndBody(lines.slice(head));
+    if (!title) continue;
 
-    const article = buildArticle(source, title, snippet, `https://t.me/${post}`, date);
+    const imageUrl = extractTelegramImage(block);
+    const article = buildArticle(source, title, snippet, `https://t.me/${post}`, date, imageUrl, fullText);
     if (!article) continue;
 
     const key = dedupeKey(article.url);
@@ -744,12 +908,14 @@ export async function fetchAll(): Promise<{ articles: Article[]; sourceStatuses:
       if (!existing) {
         byCanonicalUrl.set(key, article);
       } else if (article.isOfficial && !existing.isOfficial) {
-        byCanonicalUrl.set(key, article);
+        byCanonicalUrl.set(key, article.imageUrl ? article : { ...article, ...(existing.imageUrl ? { imageUrl: existing.imageUrl } : {}) });
       } else if (
         article.isOfficial === existing.isOfficial &&
         article.snippet.length > existing.snippet.length
       ) {
-        byCanonicalUrl.set(key, article);
+        byCanonicalUrl.set(key, article.imageUrl ? article : { ...article, ...(existing.imageUrl ? { imageUrl: existing.imageUrl } : {}) });
+      } else if (!existing.imageUrl && article.imageUrl) {
+        byCanonicalUrl.set(key, { ...existing, imageUrl: article.imageUrl });
       }
     }
   }

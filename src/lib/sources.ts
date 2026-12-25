@@ -30,8 +30,10 @@ export interface Article {
   regulator?: Regulator;
   lang: Lang;
   title: string;
-  snippet: string; // strictly capped at <=180 characters, never the full body
+  snippet: string; // strictly capped at <=180 characters for compact previews & AI context
+  fullText?: string; // complete clean public post/RSS description (capped safely at 2400 chars)
   url: string;
+  imageUrl?: string; // verified publisher thumbnail URL (allowlisted HTTPS only)
   publishedAt: string; // ISO 8601
   score: number;
   entities?: string[];

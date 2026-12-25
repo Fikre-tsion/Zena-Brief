@@ -196,11 +196,160 @@ export interface StoryGroupInput {
   summarySource?: Story['summarySource'];
 }
 
+const DEDUPE_WINDOW_MS = 48 * 60 * 60 * 1000;
+const DEDUPE_STOPWORDS = new Set([
+  'the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'are', 'was', 'were', 'has', 'have',
+  'had', 'will', 'over', 'amid', 'after', 'before', 'says', 'said', 'news', 'video', 'photo',
+  'alert', 'breaking', 'update', 'live', 'report', 'reports', 'read', 'more', 'link', 'ethiopia',
+  'ethiopias', 'ethiopian', 'new', 'out', 'off', 'its', 'his', 'her', 'not', 'but', 'all', 'who',
+  'ነው', 'ናቸው', 'እና', 'ላይ', 'ውስጥ', 'ጋር', 'ስለ', 'ዛሬ', 'ዜና', 'ሰበር', 'ገለጸ', 'ገለጹ', 'ተባለ', 'ብሏል',
+]);
+
+function normalizeHeadlineForDedupe(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s•·|—–:]+/u, '')
+    .replace(
+      /^(?:#?\s*(?:video[_\s-]*news|photo[_\s-]*news|news[_\s-]*alert|as[_\s-]*alert|breaking|urgent|update|alert|etsa|news|ሰበር(?:\s*ዜና)?)\s*[:\-|•·]*\s*)+/iu,
+      '',
+    )
+    .replace(/[#_'"“”‘’«».,!?;:()\[\]{}/\\\-–—…]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getDedupeTokens(article: Article): Set<string> {
+  const norm = normalizeHeadlineForDedupe(article.title);
+  const out = new Set<string>();
+  for (const tok of norm.split(' ')) {
+    if (!tok || DEDUPE_STOPWORDS.has(tok)) continue;
+    const isEthiopic = /[\u1200-\u139F]/.test(tok);
+    if (isEthiopic ? tok.length >= 2 : tok.length >= 3 || /^\d+$/.test(tok)) {
+      out.add(tok);
+    }
+  }
+  return out;
+}
+
+function areDuplicateArticles(
+  a: Article,
+  b: Article,
+  normA: string,
+  normB: string,
+  tokensA: Set<string>,
+  tokensB: Set<string>,
+): boolean {
+  if (!normA || !normB) return false;
+  if (a.lang !== b.lang) return false;
+  const tsA = Date.parse(a.publishedAt);
+  const tsB = Date.parse(b.publishedAt);
+  if (Number.isFinite(tsA) && Number.isFinite(tsB) && Math.abs(tsA - tsB) > DEDUPE_WINDOW_MS) {
+    return false;
+  }
+
+  if (normA === normB) return true;
+
+  const minPrefixLen = Math.min(normA.length, normB.length);
+  if (
+    minPrefixLen >= 28 &&
+    (normA.startsWith(normB.slice(0, minPrefixLen)) || normB.startsWith(normA.slice(0, minPrefixLen)))
+  ) {
+    return true;
+  }
+
+  if (tokensA.size === 0 || tokensB.size === 0) return false;
+  let shared = 0;
+  for (const t of tokensA) {
+    if (tokensB.has(t)) shared += 1;
+  }
+  if (shared === 0) return false;
+
+  const minSize = Math.min(tokensA.size, tokensB.size);
+  const unionSize = tokensA.size + tokensB.size - shared;
+  const containment = shared / minSize;
+  const jaccard = shared / unionSize;
+
+  if (a.sourceId === b.sourceId && shared >= 3 && containment >= 0.68) return true;
+  if (shared >= 4 && (containment >= 0.72 || jaccard >= 0.58)) return true;
+  return false;
+}
+
+function choosePreferredLead(items: Article[], now: number): Article[] {
+  const ranked = rank(items, now);
+  return ranked.sort((a, b) => {
+    const aHasImg = a.imageUrl ? 1 : 0;
+    const bHasImg = b.imageUrl ? 1 : 0;
+    const aNoisy = /^(?:#?\s*video|…|\.\.\.)/i.test(a.title) || a.title.endsWith('…') ? 1 : 0;
+    const bNoisy = /^(?:#?\s*video|…|\.\.\.)/i.test(b.title) || b.title.endsWith('…') ? 1 : 0;
+    // Prefer clean non-truncated headline + real image when articles are duplicates.
+    if (aNoisy !== bNoisy) return aNoisy - bNoisy;
+    if (aHasImg !== bHasImg) return bHasImg - aHasImg;
+    return b.score - a.score || b.publishedAt.localeCompare(a.publishedAt);
+  });
+}
+
+function dedupeSimilarGroups(groups: StoryGroupInput[]): StoryGroupInput[] {
+  if (groups.length <= 1) return groups;
+
+  const entries = groups.map((group) => {
+    const lead = group.articles[0];
+    return {
+      group,
+      lead,
+      norm: normalizeHeadlineForDedupe(lead.title),
+      tokens: getDedupeTokens(lead),
+    };
+  });
+
+  const merged: Array<{
+    group: StoryGroupInput;
+    articles: Article[];
+    reps: Array<{ article: Article; norm: string; tokens: Set<string> }>;
+  }> = [];
+
+  for (const entry of entries) {
+    let target = merged.find((cluster) =>
+      cluster.reps.some((r) =>
+        areDuplicateArticles(r.article, entry.lead, r.norm, entry.norm, r.tokens, entry.tokens),
+      ),
+    );
+    if (!target) {
+      target = {
+        group: { ...entry.group },
+        articles: [...entry.group.articles],
+        reps: [{ article: entry.lead, norm: entry.norm, tokens: entry.tokens }],
+      };
+      merged.push(target);
+      continue;
+    }
+
+    const seenIds = new Set(target.articles.map((a) => a.id));
+    for (const a of entry.group.articles) {
+      if (!seenIds.has(a.id)) {
+        seenIds.add(a.id);
+        target.articles.push(a);
+      }
+    }
+    target.reps.push({ article: entry.lead, norm: entry.norm, tokens: entry.tokens });
+    if (!target.group.summary && entry.group.summary) {
+      target.group.summary = entry.group.summary;
+      target.group.summarySource = entry.group.summarySource;
+    }
+    if (!target.group.topic && entry.group.topic) {
+      target.group.topic = entry.group.topic;
+    }
+  }
+
+  return merged.map((m) => ({ ...m.group, articles: m.articles }));
+}
+
 function buildStory(group: StoryGroupInput, now: number): Story | null {
   const sanitized = sanitizeArticles(group.articles);
   if (sanitized.length === 0) return null;
 
-  const ordered = rank(sanitized, now);
+  const ordered = choosePreferredLead(sanitized, now);
   const lead = ordered[0];
   const outletCount = new Set(ordered.map((a) => a.sourceId)).size;
   const sourceBonus = outletCount * 3;
@@ -263,8 +412,9 @@ function sortStories(stories: Story[]): Story[] {
 }
 
 export function toStories(groups: StoryGroupInput[], now: number = Date.now()): Story[] {
+  const dedupedGroups = dedupeSimilarGroups(groups.filter((g) => g.articles.length > 0));
   const stories: Story[] = [];
-  for (const group of groups) {
+  for (const group of dedupedGroups) {
     const story = buildStory(group, now);
     if (story) stories.push(story);
   }

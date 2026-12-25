@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { normalizeUrl } from './fetcher';
+import { isAllowedImageUrl } from './image-policy';
 import type { Article, FeedSnapshot } from './sources';
 
 export const FRESH_TTL_MS = 10 * 60 * 1000;
@@ -130,9 +131,19 @@ function sanitizeArticle(raw: Article): Article | null {
   const url = normalizeUrl(raw.url);
   const pubMs = Date.parse(raw.publishedAt);
   if (!url || Number.isNaN(pubMs)) return null;
+  const safeImage = isAllowedImageUrl(raw.imageUrl);
+  const fullText =
+    typeof raw.fullText === 'string' && raw.fullText.trim()
+      ? raw.fullText.trim().slice(0, 4500)
+      : undefined;
+  const { imageUrl: _dropped, fullText: _droppedFull, ...rest } = raw;
+  void _dropped;
+  void _droppedFull;
   return {
-    ...raw,
+    ...rest,
     url,
+    ...(safeImage ? { imageUrl: safeImage } : {}),
+    ...(fullText ? { fullText } : {}),
     publishedAt: new Date(pubMs).toISOString(),
     score: Number.isFinite(raw.score) ? raw.score : 0,
   };
