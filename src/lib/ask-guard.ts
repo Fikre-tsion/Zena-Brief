@@ -209,11 +209,24 @@ export function finalizeGroundedAnswer(
     return { covered: false, answer: NOT_COVERED[lang], citations: [] };
   }
 
-  const remapped = output.answer.replace(/\[(\d+)\]/g, (_match, digits: string) => {
-    const rawPos = Number.parseInt(digits, 10);
-    const mapped = rawPosToFinalPos.get(rawPos);
-    return mapped ? `[${mapped}]` : '';
-  });
+  // Expand single or comma-separated bracket tags (e.g. [2], [2, 7]) to valid remapped chips.
+  const remapped = output.answer
+    .replace(/\[(\d+(?:\s*,\s*\d+)*)\]/g, (_match, group: string) => {
+      const seenLocal = new Set<number>();
+      const chips: string[] = [];
+      for (const part of group.split(',')) {
+        const rawPos = Number.parseInt(part.trim(), 10);
+        const mapped = rawPosToFinalPos.get(rawPos);
+        if (mapped && !seenLocal.has(mapped)) {
+          seenLocal.add(mapped);
+          chips.push(`[${mapped}]`);
+        }
+      }
+      return chips.join(' ');
+    })
+    .replace(/,\s*\./g, '.')
+    .replace(/\.\s*\./g, '.')
+    .replace(/,\s*,+/g, ',');
 
   let cleaned = truncateUnicode(stripRawUrls(remapped), MAX_ANSWER_LEN);
   if (!cleaned) {

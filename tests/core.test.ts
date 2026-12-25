@@ -220,6 +220,13 @@ describe('Grounded Ask the News guardrails (ask-guard.ts)', () => {
     assert.ok(!noTag.answer.includes('https://'), 'raw URLs must be stripped');
     assert.match(noTag.answer, /\[1\]/, 'missing inline citation marker must be appended');
     assert.equal(validateAskOutput({ covered: 'yes' }), null);
+
+    const multiTag = finalizeGroundedAnswer(
+      { covered: true, answer: 'Banks face higher capital [1, 99],. Policy updates follow [1, 2].', citedIds: [0, 1] },
+      sampleCorpus,
+      'en',
+    );
+    assert.equal(multiTag.answer, 'Banks face higher capital [1]. Policy updates follow [1] [2].');
   });
 
   it('builds a deduplicated corpus preserving valid URLs only', () => {

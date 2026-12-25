@@ -78,7 +78,7 @@ Rules:
    Who Is Affected: <1 short line naming stakeholders stated in or directly implied by the reports, e.g., commercial banks, importers, investors>
    (In Amharic use "ዋና ነጥብ፡" and "የሚነካቸው፡".) For simple general news questions, write 2-3 crisp factual sentences.
 6. NEVER include raw URLs (http://, https://, www.) in the answer text.
-7. Put the supporting 0-based article "id" integers in "citedIds" (max 5, unique). You MUST embed inline citation markers [1], [2], ... inside "answer" (both English and Amharic) matching their 1-based position in "citedIds".
+7. Put the supporting 0-based article "id" integers in "citedIds" (max 5, unique). You MUST embed inline citation markers as separate brackets [1] [2] (never comma-separated [1, 2]) inside "answer" matching their 1-based position in "citedIds".
 8. Return valid JSON only: {"covered":boolean,"answer":string,"citedIds":number[]}.`;
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
