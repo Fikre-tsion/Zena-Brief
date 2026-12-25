@@ -2341,14 +2341,14 @@ html, body {
 }
 
 .zf-cta-limit-card {
-  padding: 18px;
-  border-radius: 18px;
-  border: 1.5px solid var(--signal);
-  background-color: var(--wash);
+  padding: 14px 15px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background-color: var(--card);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: zf-card-up 0.24s var(--ease-out) backwards;
+  animation: zf-card-up 0.2s var(--ease-out) backwards;
 }
 
 .zf-appreciation-box {

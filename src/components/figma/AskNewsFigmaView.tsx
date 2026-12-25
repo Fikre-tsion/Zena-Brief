@@ -560,44 +560,53 @@ export function AskNewsFigmaView({
           </div>
         )}
 
-        {/* Launch-ready Daily Limit Reached CTA Card (concise, warm, honest — zero "demo" wording) */}
+        {/* Minimalist Daily Limit Strip — direct CTA, zero fluff */}
         {exhausted && (
           <div className="zf-cta-limit-card" role="status">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, letterSpacing: '0.7px', color: 'var(--link)' }}>
-              <IconSparkle size={14} />
-              <span>{ui === 'am' ? `የዛሬ ${FREE_ASK_LIMIT}/${FREE_ASK_LIMIT} ተጠቅመዋል` : `${FREE_ASK_LIMIT}/${FREE_ASK_LIMIT} USED TODAY`}</span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)', lineHeight: '20px' }} lang={ui}>
+                  {ui === 'am' ? `ዛሬ ${FREE_ASK_LIMIT}/${FREE_ASK_LIMIT} ተጠቅመዋል` : `${FREE_ASK_LIMIT}/${FREE_ASK_LIMIT} used today`}
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--mute)', marginTop: 2 }} lang={ui}>
+                  {ui === 'am' ? 'ያልተገደበ AI · 200 ብር/ወር' : 'Unlimited asks · 200 ETB/mo'}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="zf-btn-reset"
+                style={{
+                  minHeight: 38,
+                  padding: '0 16px',
+                  borderRadius: 99,
+                  backgroundColor: 'var(--ink)',
+                  color: 'var(--paper)',
+                  fontSize: 13.5,
+                  fontWeight: 700,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+                onClick={() => {
+                  triggerHaptic('medium');
+                  onOpenPro();
+                }}
+              >
+                <span>{ui === 'am' ? 'ፕሮ' : 'Go Pro'}</span>
+                <IconArrowRight size={14} />
+              </button>
             </div>
 
-            <h3 className="zf-serif" style={{ margin: 0, fontSize: 23, fontWeight: 700, lineHeight: '27px', color: 'var(--ink)' }}>
-              {ui === 'am' ? 'መጠየቅ ይቀጥላሉ?' : 'Want to keep asking?'}
-            </h3>
-
-            <p style={{ margin: 0, fontSize: 13.5, lineHeight: '20px', color: 'var(--body)' }}>
-              {ui === 'am'
-                ? 'ያልተገደበ AI፣ ማንቂያ እና የ7:30 ጠዋት ሪፖርት ያግኙ።'
-                : 'Unlimited AI, NBE alerts & 7:30 AM briefs.'}
-            </p>
-
-            <button
-              type="button"
-              className="zf-cta-pill"
-              style={{ minHeight: 46, fontSize: 15, marginTop: 2 }}
-              onClick={() => {
-                triggerHaptic('medium');
-                onOpenPro();
-              }}
-            >
-              <span>{ui === 'am' ? 'ፕሮ ይጀምሩ — 200 ብር/ወር' : 'Go Pro — 200 ETB/mo'}</span>
-              <IconArrowRight size={17} />
-            </button>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 11.5, color: 'var(--mute)' }}>
-              <span>{ui === 'am' ? 'ቀዳሚ ተደራሽነት · ዛሬ 0 ብር።' : 'Early access · 0 ETB charged today.'}</span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingTop: 8, borderTop: '1px solid var(--line)', fontSize: 11, color: 'var(--mute)' }}>
+              <span>{ui === 'am' ? 'የሙከራ ክፍያ · ዛሬ 0 ብር' : 'Sandbox · 0 ETB charged today'}</span>
               {turns.length > 0 && (
                 <button
                   type="button"
                   className="zf-btn-reset"
-                  style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink)', whiteSpace: 'nowrap', flexShrink: 0 }}
+                  style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink)', whiteSpace: 'nowrap' }}
                   onClick={() => setTurns([])}
                 >
                   {ui === 'am' ? 'አጽዳ' : 'Clear'}
