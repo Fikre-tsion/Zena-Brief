@@ -12,6 +12,7 @@ import {
   parseCbeHistory,
   parseDashenRatesHtml,
   parseFrankfurterV2,
+  parseZemenRatesHtml,
 } from '@/lib/markets-parse';
 
 export const dynamic = 'force-dynamic';
@@ -66,9 +67,11 @@ export async function GET() {
   const todayIso = new Date().toISOString().slice(0, 10);
   const startIso = isoDaysAgo(35);
 
-  const [cbeRes, dashenRes, boaRes, ffRes] = await Promise.allSettled([
+  const [cbeRes, cbeLatestRes, dashenRes, zemenRes, boaRes, ffRes] = await Promise.allSettled([
     fetchJson('https://combanketh.et/cbeapi/daily-exchange-rates?_limit=30&_sort=Date:DESC', 8500),
+    fetchJson('https://combanketh.et/cbeapi/daily-exchange-rates?_limit=1&_sort=Date:DESC', 6000),
     fetchText('https://dashenbanksc.com/daily-exchange-rates/', 7500),
+    fetchText('https://www.zemenbank.com/exchange-rates', 7500),
     fetchText('https://www.bankofabyssinia.com/exchange-rate-2/', 7500),
     fetchJson(
       `https://api.frankfurter.dev/v2/rates?base=USD&quotes=ETB,EUR,GBP&from=${startIso}&to=${todayIso}`,
@@ -77,14 +80,22 @@ export async function GET() {
   ]);
 
   const cbeDays = cbeRes.status === 'fulfilled' ? parseCbeHistory(cbeRes.value) : [];
-  const latestCbeDay = cbeDays.length > 0 ? cbeDays[cbeDays.length - 1] : null;
+  const cbeLatestParsed = cbeLatestRes.status === 'fulfilled' ? parseCbeHistory(cbeLatestRes.value) : [];
+  const latestCbeDay =
+    cbeDays.length > 0
+      ? cbeDays[cbeDays.length - 1]
+      : cbeLatestParsed.length > 0
+        ? cbeLatestParsed[cbeLatestParsed.length - 1]
+        : null;
   const dashenRates = dashenRes.status === 'fulfilled' ? parseDashenRatesHtml(dashenRes.value) : {};
+  const zemenRates = zemenRes.status === 'fulfilled' ? parseZemenRatesHtml(zemenRes.value) : {};
   const boaParsed = boaRes.status === 'fulfilled' ? parseBoaRatesHtml(boaRes.value) : { date: null, rates: {} };
   const ffSeries = ffRes.status === 'fulfilled' ? parseFrankfurterV2(ffRes.value) : null;
 
   const sourcesOnline: string[] = [];
-  if (cbeDays.length > 0) sourcesOnline.push('CBE Official API');
+  if (latestCbeDay) sourcesOnline.push('CBE Official API');
   if (Object.keys(dashenRates).length > 0) sourcesOnline.push('Dashen Bank');
+  if (Object.keys(zemenRates).length > 0) sourcesOnline.push('Zemen Bank');
   if (Object.keys(boaParsed.rates).length > 0) sourcesOnline.push('Bank of Abyssinia');
   if (ffSeries && ffSeries['USD/ETB'].length > 0) sourcesOnline.push('Frankfurter Central Bank Ref');
 
@@ -104,6 +115,7 @@ export async function GET() {
 
     const cbeLatest = latestCbeDay?.rates[code];
     const dashenLatest = dashenRates[code];
+    const zemenLatest = zemenRates[code];
     const boaLatest = boaParsed.rates[code];
 
     const spreads = buildBankSpreadRows(code, {
@@ -111,6 +123,7 @@ export async function GET() {
         ? { cbe: { date: latestCbeDay.date, buy: cbeLatest.buy, sell: cbeLatest.sell } }
         : {}),
       ...(dashenLatest ? { dashen: dashenLatest } : {}),
+      ...(zemenLatest ? { zemen: zemenLatest } : {}),
       ...(boaLatest ? { boa: { date: boaParsed.date, buy: boaLatest.buy, sell: boaLatest.sell } } : {}),
       fallbackDate: latestCbeDay?.date ?? boaParsed.date ?? todayIso,
     });

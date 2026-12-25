@@ -30,6 +30,7 @@ import {
   parseCbeHistory,
   parseDashenRatesHtml,
   parseFrankfurterV2,
+  parseZemenRatesHtml,
 } from '../src/lib/markets-parse';
 import { computeTrialAccess, TRIAL_DURATION_MS } from '../src/lib/trial';
 import { CURRENT_ONBOARDING_VERSION, defaultPrefs, hasCompletedOnboarding } from '../src/lib/prefs';
@@ -549,6 +550,10 @@ describe('Live Markets parsers, audited filings, trial & role lens', () => {
     const dashen = parseDashenRatesHtml('<td>US Dollar</td><td>161.1787</td><td>164.4023</td><td>Euro</td><td>187.2025</td><td>190.9465</td>');
     assert.deepEqual(dashen['USD/ETB'], { buy: 161.1787, sell: 164.4023 });
     assert.deepEqual(dashen['EUR/ETB'], { buy: 187.2025, sell: 190.9465 });
+
+    const zemen = parseZemenRatesHtml('USD $ US Dollar 162.4123 165.6605 EUR € Euro 187.2119 190.9561 GBP £ Pound Sterling 212.3537 216.6008');
+    assert.deepEqual(zemen['USD/ETB'], { buy: 162.4123, sell: 165.6605 });
+    assert.deepEqual(zemen['GBP/ETB'], { buy: 212.3537, sell: 216.6008 });
 
     const boa = parseBoaRatesHtml('December 25, 2026 Cash Rates USD 162.1768 165.4203 GBP 215.6245 219.9370 EUR 188.3067 192.0728');
     assert.equal(boa.date, '2026-12-25');

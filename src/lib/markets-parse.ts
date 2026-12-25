@@ -192,11 +192,35 @@ export function parseFrankfurterV2(
   return out;
 }
 
+/** Parses Zemen Bank's public exchange-rates HTML table (USD, EUR, GBP). */
+export function parseZemenRatesHtml(
+  html: string,
+): Partial<Record<FxPairCode, { buy: number; sell: number }>> {
+  const text = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ');
+  const specs: Array<{ pair: FxPairCode; re: RegExp }> = [
+    { pair: 'USD/ETB', re: /\bUSD\s+\$?\s*US\s+Dollar\s+(\d{2,3}\.\d{2,4})\s+(\d{2,3}\.\d{2,4})/i },
+    { pair: 'EUR/ETB', re: /\bEUR\s+€?\s*Euro\s+(\d{2,3}\.\d{2,4})\s+(\d{2,3}\.\d{2,4})/i },
+    { pair: 'GBP/ETB', re: /\bGBP\s+£?\s*(?:Pound\s+Sterling|British\s+Pound)\s+(\d{2,3}\.\d{2,4})\s+(\d{2,3}\.\d{2,4})/i },
+  ];
+  const out: Partial<Record<FxPairCode, { buy: number; sell: number }>> = {};
+  for (const { pair, re } of specs) {
+    const m = text.match(re);
+    if (!m) continue;
+    const buy = Number(m[1]);
+    const sell = Number(m[2]);
+    if (isSaneRate(pair, buy) && isSaneRate(pair, sell) && sell >= buy) {
+      out[pair] = { buy: round4(buy), sell: round4(sell) };
+    }
+  }
+  return out;
+}
+
 export function buildBankSpreadRows(
   pair: FxPairCode,
   input: {
     cbe?: { date: string; buy: number; sell: number };
     dashen?: { buy: number; sell: number };
+    zemen?: { buy: number; sell: number };
     boa?: { date: string | null; buy: number; sell: number };
     fallbackDate: string;
   },
@@ -224,6 +248,18 @@ export function buildBankSpreadRows(
       spreadPct: Math.round(((input.dashen.sell - input.dashen.buy) / input.dashen.buy) * 10000) / 100,
       asOf: input.fallbackDate,
       sourceUrl: 'https://dashenbanksc.com/daily-exchange-rates/',
+    });
+  }
+  if (input.zemen) {
+    rows.push({
+      id: 'zemen',
+      bank: 'Zemen Bank',
+      logo: '/banks/zemen.png',
+      buy: input.zemen.buy,
+      sell: input.zemen.sell,
+      spreadPct: Math.round(((input.zemen.sell - input.zemen.buy) / input.zemen.buy) * 10000) / 100,
+      asOf: input.fallbackDate,
+      sourceUrl: 'https://www.zemenbank.com/exchange-rates',
     });
   }
   if (input.boa) {

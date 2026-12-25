@@ -13,7 +13,7 @@ export interface FxSeriesPoint {
 }
 
 export interface BankSpreadRow {
-  id: 'cbe' | 'dashen' | 'boa';
+  id: 'cbe' | 'dashen' | 'zemen' | 'boa';
   bank: string;
   logo: string;
   buy: number;

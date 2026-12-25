@@ -483,25 +483,7 @@ export function MarketsView({
           <span className="zf-page-dot" aria-hidden="true">.</span>
         </h1>
 
-        {!proPreview && isTrialActive ? (
-          <button
-            type="button"
-            className="zf-mk-trial-pill"
-            onClick={() => {
-              triggerHaptic('light');
-              onUnlockPro();
-            }}
-          >
-            <IconSparkle size={12} />
-            <span lang={ui}>
-              {isAm
-                ? `ሙከራ · ${trialDaysLeft} ቀን ቀረ`
-                : `Pro Trial · ${trialDaysLeft} ${trialDaysLeft === 1 ? 'day' : 'days'} left · Upgrade`}
-            </span>
-          </button>
-        ) : (
-          <UpgradePill ui={ui} proPreview={proPreview} variant="compact" onClick={onOpenPlans} />
-        )}
+        <UpgradePill ui={ui} proPreview={proPreview} variant="compact" onClick={onOpenPlans} />
 
         <div className="zf-lang-pill" role="group" aria-label="Language">
           <button
@@ -531,9 +513,27 @@ export function MarketsView({
       </header>
 
       <div className="zf-mk-wrap">
+        {!proPreview && isTrialActive && (
+          <button
+            type="button"
+            className="zf-mk-trial-pill"
+            onClick={() => {
+              triggerHaptic('light');
+              onUnlockPro();
+            }}
+          >
+            <IconSparkle size={12} />
+            <span lang={ui}>
+              {isAm
+                ? `ፕሮ ሙከራ · ${trialDaysLeft} ቀን ቀረ · አሻሽል`
+                : `Pro Trial · ${trialDaysLeft} ${trialDaysLeft === 1 ? 'day' : 'days'} left · Upgrade`}
+            </span>
+          </button>
+        )}
+
         <p className="zf-mk-sub" lang={ui}>
           {isAm
-            ? 'ከCBE፣ Dashen እና BoA ይፋዊ ገጾች የተወሰደ ቀጥታ መረጃና የNBE መመሪያ ፍጥነት።'
+            ? 'ከይፋዊ የባንክ ገጾች የተወሰደ ቀጥታ መረጃና የNBE መመሪያ ፍጥነት።'
             : 'Live official bank FX rates, audited filings & NBE regulatory speed.'}
         </p>
 
