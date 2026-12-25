@@ -1,22 +1,25 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { useState } from 'react';
+import { IconX } from '@/components/Icons';
 import type { ProProvider } from '@/lib/prefs';
 import type { Lang } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
 import {
-  IconArrowLeft,
   IconArrowRight,
   IconBell,
   IconBuilding,
   IconCheck,
-  IconCheckCircle,
-  IconChevronRight,
   IconClock,
+  IconGlobe,
   IconLayers,
+  IconNewspaper,
+  IconSearch,
   IconShield,
   IconSparkle,
 } from './ModernIcons';
+import { HeroPlanArt, type PlanTier } from './PlanArt';
 
 interface PlansViewProps {
   ui: Lang;
@@ -28,475 +31,462 @@ interface PlansViewProps {
   onDeactivatePro: () => void;
 }
 
-type PlanSegment = 'personal' | 'teams';
+const TIER_ORDER: PlanTier[] = ['free', 'pro', 'enterprise'];
+
+interface FeatureItem {
+  icon: ReactNode;
+  title: { en: string; am: string };
+  desc: { en: string; am: string };
+}
+
+interface TierConfig {
+  id: PlanTier;
+  tabLabel: { en: string; am: string };
+  badge: { en: string; am: string };
+  cardTitle: { en: string; am: string };
+  price: { en: string; am: string };
+  tagline: { en: string; am: string };
+  features: FeatureItem[];
+}
+
+const TIERS: Record<PlanTier, TierConfig> = {
+  free: {
+    id: 'free',
+    tabLabel: { en: 'Free', am: 'ነጻ' },
+    badge: { en: 'FREE', am: 'ነጻ' },
+    cardTitle: { en: 'Zena Free', am: 'ዜና ነጻ' },
+    price: { en: '0 ETB / month', am: '0 ብር / ወር' },
+    tagline: { en: 'Stay informed.', am: 'መረጃ ያግኙ።' },
+    features: [
+      {
+        icon: <IconNewspaper size={15} />,
+        title: { en: 'Daily Top 5 Briefing', am: 'የዕለቱ 5 ዋና ዜናዎች' },
+        desc: {
+          en: 'Stay updated with five important stories.',
+          am: 'በየቀኑ በአምስት ዋና ዜናዎች ወቅታዊ ይሁኑ።',
+        },
+      },
+      {
+        icon: <IconSparkle size={15} />,
+        title: { en: 'Ask Zena', am: 'Ask Zena' },
+        desc: {
+          en: 'Up to 5 AI-powered questions per day.*',
+          am: 'በቀን እስከ 5 የAI ጥያቄዎች።*',
+        },
+      },
+      {
+        icon: <IconGlobe size={15} />,
+        title: { en: 'English & አማርኛ', am: 'English እና አማርኛ' },
+        desc: {
+          en: 'Discover news in both languages.',
+          am: 'ዜናዎችን በሁለቱም ቋንቋዎች ያግኙ።',
+        },
+      },
+      {
+        icon: <IconLayers size={15} />,
+        title: { en: 'Multiple Perspectives', am: 'ብዙ አመለካከቶች' },
+        desc: {
+          en: 'Explore coverage from different publishers.',
+          am: 'ከተለያዩ ምንጮች የተሰበሰቡ ዘገባዎችን ያነጻጽሩ።',
+        },
+      },
+    ],
+  },
+  pro: {
+    id: 'pro',
+    tabLabel: { en: 'Pro', am: 'ፕሮ' },
+    badge: { en: 'PRO · RECOMMENDED', am: 'ፕሮ · የሚመከር' },
+    cardTitle: { en: 'Zena Pro', am: 'ዜና ፕሮ' },
+    price: { en: '200 ETB / mo', am: '200 ብር / ወር' },
+    tagline: {
+      en: 'Understand more. See the bigger picture.',
+      am: 'በጥልቀት ይረዱ። ሰፊውን ገጽታ ይመልከቱ።',
+    },
+    features: [
+      {
+        icon: <IconSparkle size={15} />,
+        title: { en: 'Expanded Ask Zena', am: 'ሰፊ Ask Zena' },
+        desc: {
+          en: 'Deeper AI-powered answers grounded in news stories.',
+          am: 'በዜና ምንጮች የተደገፉ ጥልቅ የAI መልሶች።',
+        },
+      },
+      {
+        icon: <IconBell size={15} />,
+        title: { en: 'Breaking News Alerts', am: 'የሰበር ዜና ማሳወቂያዎች' },
+        desc: {
+          en: 'Timely alerts on important Ethiopian developments.',
+          am: 'በአስፈላጊ የኢትዮጵያ ክስተቶች ላይ ወቅታዊ ማንቂያ።',
+        },
+      },
+      {
+        icon: <IconClock size={15} />,
+        title: { en: '7:30 AM Daily Digest', am: '7:30 ጠዋት ዕለታዊ ማጠቃለያ' },
+        desc: {
+          en: 'Your morning news briefing delivered on Telegram.',
+          am: 'የጠዋት ዜና ማጠቃለያዎ በቀጥታ በቴሌግራም።',
+        },
+      },
+      {
+        icon: <IconLayers size={15} />,
+        title: { en: 'Full Story Coverage', am: 'ሙሉ የዜና ሽፋን' },
+        desc: {
+          en: 'Deeper English and Amharic coverage with cross-publisher perspectives.',
+          am: 'በእንግሊዝኛ እና አማርኛ ጥልቅ ዘገባ ከተለያዩ አመለካከቶች ጋር።',
+        },
+      },
+    ],
+  },
+  enterprise: {
+    id: 'enterprise',
+    tabLabel: { en: 'Enterprise', am: 'ድርጅት' },
+    badge: { en: 'ENTERPRISE · B2B', am: 'ድርጅት · B2B' },
+    cardTitle: { en: 'Enterprise', am: 'ድርጅታዊ እቅድ' },
+    price: { en: '10,000 ETB / month', am: '10,000 ብር / ወር' },
+    tagline: {
+      en: 'Built for organizations and professional teams.',
+      am: 'ለድርጅቶች እና ሙያዊ ቡድኖች የተዘጋጀ።',
+    },
+    features: [
+      {
+        icon: <IconShield size={15} />,
+        title: { en: 'Regulatory Intelligence', am: 'የመመሪያ እና ቁጥጥር መረጃ' },
+        desc: {
+          en: 'Monitor NBE, ECMA and ESX announcements and regulatory updates.',
+          am: 'የNBE፣ ECMA እና ESX መግለጫዎችና መመሪያዎችን ይከታተሉ።',
+        },
+      },
+      {
+        icon: <IconBuilding size={15} />,
+        title: { en: 'Multi-seat Team Briefings', am: 'የቡድን ቴሌግራም ማጠቃለያ' },
+        desc: {
+          en: "Deliver daily intelligence briefings directly to your team's Telegram group.",
+          am: 'ዕለታዊ ማጠቃለያዎችን በቀጥታ ወደ ቡድንዎ ቴሌግራም ግሩፕ ያድርሱ።',
+        },
+      },
+      {
+        icon: <IconSearch size={15} />,
+        title: { en: 'Custom Keyword Tracking', am: 'ልዩ ቁልፍ ቃል ክትትል' },
+        desc: {
+          en: 'Track topics, companies, industries and developments relevant to your organization.',
+          am: 'ለድርጅትዎ አስፈላጊ ርዕሶችን፣ ኩባንያዎችንና ኢንዱስትሪዎችን ይከታተሉ።',
+        },
+      },
+      {
+        icon: <IconSparkle size={15} />,
+        title: { en: 'Enterprise Ask Zena', am: 'ድርጅታዊ Ask Zena' },
+        desc: {
+          en: 'AI-powered, source-grounded research and briefings for your team.',
+          am: 'ለቡድንዎ በምንጭ የተረጋገጠ የAI ጥናትና ማጠቃለያ።',
+        },
+      },
+    ],
+  },
+};
+
+const COMPARE_ROWS: Array<{
+  label: { en: string; am: string };
+  free: boolean | { en: string; am: string };
+  pro: boolean | { en: string; am: string };
+}> = [
+  { label: { en: 'Daily Top 5 briefing', am: 'የዕለቱ 5 ዋና ዜናዎች' }, free: true, pro: true },
+  {
+    label: { en: 'Ask Zena AI questions', am: 'Ask Zena AI ጥያቄዎች' },
+    free: { en: '5/day*', am: '5/ቀን*' },
+    pro: { en: 'Expanded', am: 'ሰፊ' },
+  },
+  { label: { en: 'English & Amharic', am: 'English እና አማርኛ' }, free: true, pro: true },
+  { label: { en: 'Multiple perspectives', am: 'ብዙ አመለካከቶች' }, free: true, pro: true },
+  { label: { en: 'Breaking news alerts', am: 'የሰበር ዜና ማሳወቂያ' }, free: false, pro: true },
+  { label: { en: 'Morning Telegram digest', am: 'የጠዋት ቴሌግራም ማጠቃለያ' }, free: false, pro: true },
+  {
+    label: { en: 'Deeper story coverage', am: 'ጥልቅ የዜና ሽፋን' },
+    free: { en: 'Standard', am: 'መደበኛ' },
+    pro: { en: 'Enhanced', am: 'የተሻሻለ' },
+  },
+];
 
 /**
- * 06 · Editorial obsidian membership paywall inspired by FT / Economist / Perplexity / Linear.
- * Keeps prices strictly grounded in the approved README commercial model and stays honest
- * with a clean sandbox checkout notice (0 ETB charged today, zero "demo" alarm boxes).
+ * 06 · Zena Brief Membership rising sheet with animated 3-tier switcher
+ * (Free | Pro | Enterprise), frosted hero prism, clean editorial feature list,
+ * Free vs Pro comparison table, and pinned obsidian CTA pill.
+ * Zero color-mix() for Android 9–11 Telegram WebView safety.
  */
 export function PlansView({
   ui,
   proPreview,
-  proProvider,
+  proProvider: _proProvider,
   onBack,
   onChoosePro,
   onChooseEnterprise,
   onDeactivatePro,
 }: PlansViewProps) {
-  const [segment, setSegment] = useState<PlanSegment>('personal');
+  void _proProvider;
+  const [tier, setTier] = useState<PlanTier>('pro');
+  const [direction, setDirection] = useState<'forward' | 'back'>('forward');
   const isAm = ui === 'am';
 
-  const proFeatures = [
-    {
-      icon: <IconSparkle size={13.5} />,
-      title: isAm ? 'ያልተገደበ Ask Zena' : 'Unlimited Ask Zena',
-      desc: isAm ? 'በቀጥታ EN እና አማ ዜናዎች ላይ ያልተገደበ ጥያቄ።' : 'Deep grounded Q&A across live EN & AM stories.',
-    },
-    {
-      icon: <IconBell size={13.5} />,
-      title: isAm ? 'የNBE እና የገበያ ማሳወቂያዎች' : 'NBE, FX & sector alerts',
-      desc: isAm ? 'ፖሊሲና ገበያ ሲንቀሳቀስ ፈጣን ማሳወቂያ።' : 'Instant Telegram pings when policy moves.',
-    },
-    {
-      icon: <IconClock size={13.5} />,
-      title: isAm ? '7:30 ጠዋት የቴሌግራም ማጠቃለያ' : '7:30 AM Telegram digest',
-      desc: isAm ? 'ገበያ ከመከፈቱ በፊት አንድ የተጣራ እትም።' : 'One clean brief before the morning desk opens.',
-    },
-    {
-      icon: <IconLayers size={13.5} />,
-      title: isAm ? 'ሙሉ ዘገባዎች እና ትርጉም' : 'Full EN ↔ አማ depth',
-      desc: isAm ? 'ያልተቆረጡ ዘገባዎችና የተጣመሩ ምንጮች።' : 'Uncut reports & cross-outlet tracking.',
-    },
-  ];
+  const activeIndex = TIER_ORDER.indexOf(tier);
+  const config = TIERS[tier];
 
-  const teamFeatures = [
-    {
-      icon: <IconShield size={13.5} />,
-      title: isAm ? 'NBE፣ ECMA እና ESX ክትትል' : 'NBE, ECMA & ESX monitoring',
-      desc: isAm ? 'የቁጥጥር መመሪያዎችን በፍጥነት ይከታተሉ።' : 'Track regulatory circulars as soon as published.',
-    },
-    {
-      icon: <IconBuilding size={13.5} />,
-      title: isAm ? 'የቡድን ቴሌግራም ግሩፕ ማጠቃለያ' : 'Multi-seat Telegram group digest',
-      desc: isAm ? 'ለመላው ቡድንዎ የጠዋት የዘርፍ ሪፖርት።' : 'Morning sector briefings delivered to your team chat.',
-    },
-    {
-      icon: <IconBell size={13.5} />,
-      title: isAm ? 'ልዩ ቁልፍ ቃል ክትትል' : 'Custom keyword tracking',
-      desc: isAm ? 'ለኩባንያዎ፣ ባንክዎ ወይም ዘርፍዎ ብጁ ማንቂያ።' : 'Tailored alerts for your bank, portfolio, or mandate.',
-    },
-    {
-      icon: <IconSparkle size={13.5} />,
-      title: isAm ? 'ያልተገደበ AI ጥናት' : 'Unlimited team Ask Zena',
-      desc: isAm ? 'በምንጭ የተረጋገጡ ፈጣን መልሶች።' : 'Source-cited briefings for analysts & leadership.',
-    },
-  ];
+  const selectTier = (next: PlanTier) => {
+    if (next === tier) return;
+    triggerHaptic('select');
+    const nextIndex = TIER_ORDER.indexOf(next);
+    setDirection(nextIndex >= activeIndex ? 'forward' : 'back');
+    setTier(next);
+  };
 
-  const compareRows: Array<{ label: string; free: string | boolean; pro: string | boolean }> = [
-    {
-      label: isAm ? 'የዕለቱ ዋና 5 ዜናዎች' : 'Daily Top 5 briefing',
-      free: true,
-      pro: true,
-    },
-    {
-      label: isAm ? 'Ask Zena ጥያቄዎች' : 'Ask Zena Q&A',
-      free: isAm ? '7/ቀን*' : '7/day*',
-      pro: '∞',
-    },
-    {
-      label: isAm ? 'የNBE እና FX ማሳወቂያ' : 'NBE & FX alerts',
-      free: false,
-      pro: true,
-    },
-    {
-      label: isAm ? '7:30 ጠዋት ማጠቃለያ' : '7:30 AM digest',
-      free: false,
-      pro: true,
-    },
-  ];
+  const handlePrimaryCta = () => {
+    triggerHaptic('medium');
+    if (tier === 'free') {
+      if (proPreview) onDeactivatePro();
+      else onBack();
+      return;
+    }
+    if (tier === 'pro') {
+      onChoosePro();
+      return;
+    }
+    onChooseEnterprise();
+  };
+
+  const ctaLabel = (() => {
+    if (tier === 'free') {
+      if (proPreview) return isAm ? 'ወደ ነጻ እቅድ ተመለስ' : 'Switch back to Free';
+      return isAm ? 'በነጻ ይቀጥሉ' : 'Continue Free';
+    }
+    if (tier === 'pro') {
+      if (proPreview) return isAm ? 'የፕሮ እቅድ ያስተዳድሩ' : 'Manage Pro Plan';
+      return isAm ? 'ወደ ፕሮ ያድጉ — 200 ብር/ወር' : 'Upgrade to Pro — 200 ETB/mo';
+    }
+    return isAm ? 'የድርጅት መዳረሻ ያግኙ' : 'Get Enterprise Access';
+  })();
+
+  const ctaIsMuted = tier === 'free' && !proPreview;
+
+  const renderCell = (val: boolean | { en: string; am: string }, isProCol: boolean) => {
+    if (typeof val === 'boolean') {
+      if (!val) return <span className="zf-cmp-dash" aria-label={isAm ? 'የለም' : 'Not included'}>—</span>;
+      return (
+        <span className={`zf-cmp-check${isProCol ? ' is-pro' : ''}`} aria-label={isAm ? 'ተካትቷል' : 'Included'}>
+          <IconCheck size={12} />
+        </span>
+      );
+    }
+    return (
+      <span className={`zf-cmp-text${isProCol ? ' is-pro' : ''}`} lang={ui}>
+        {isAm ? val.am : val.en}
+      </span>
+    );
+  };
 
   return (
-    <div className="zf-plans-page zf-detail-enter">
-      {/* Compact Sticky Header */}
-      <header className="zf-detail-bar" style={{ padding: '10px 18px 10px 10px' }}>
-        <button
-          type="button"
-          className="zf-btn-reset"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            minHeight: 44,
-            padding: '0 8px',
-            fontSize: 15,
-            fontWeight: 600,
-            color: 'var(--ink)',
-            marginRight: 'auto',
-          }}
-          onClick={() => {
-            triggerHaptic('light');
-            onBack();
-          }}
-        >
-          <IconArrowLeft size={20} />
-          <span>{isAm ? 'እከተላለሁ' : 'Following'}</span>
-        </button>
-        <img
-          src="/figma/solar-disc-v2.svg"
-          alt="Zena Brief"
-          width={28}
-          height={28}
-          style={{ display: 'block' }}
-        />
-      </header>
-
-      <div style={{ padding: '4px 18px 34px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {/* Tight Editorial Hero */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span className="zf-plans-eyebrow">
-            <span className="zf-plans-eyebrow-dot" aria-hidden="true" />
-            <span>{isAm ? 'የዜና ብሪፍ አባልነት' : 'Zena Brief Membership'}</span>
-          </span>
-
-          <h1
-            className={`zf-plans-headline${isAm ? ' zf-ethiopic' : ''}`}
-            lang={ui}
-            style={isAm ? { fontSize: 28, lineHeight: '38px' } : undefined}
-          >
-            {isAm ? (
-              <>
-                በፍጥነት ያንብቡ።
-                <br />
-                <em>በጥበብ ይወስኑ።</em>
-              </>
-            ) : (
-              <>
-                Read faster.
-                <br />
-                <em>Decide smarter.</em>
-              </>
-            )}
-          </h1>
-
-          <p className="zf-plans-sub" lang={ui}>
-            {isAm
-              ? 'የኢትዮጵያ ገበያ እና የፖሊሲ መረጃ — በቀጥታ በቴሌግራም።'
-              : 'Direct Ethiopian market & policy intelligence on Telegram.'}
-          </p>
-        </div>
-
-        {/* Sleek Segmented Switcher: Personal | Teams */}
-        <div className="zf-plans-switch" role="tablist" aria-label={isAm ? 'የእቅድ ምድብ' : 'Plan category'}>
-          <span
-            aria-hidden="true"
-            className={`zf-plans-switch-thumb${segment === 'teams' ? ' is-right' : ''}`}
-          />
+    <div
+      className="zf-popplan-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isAm ? 'እቅድዎን ይምረጡ' : 'Zena Brief Membership'}
+    >
+      <div className="zf-popplan-sheet">
+        {/* Top bar */}
+        <div className="zf-popplan-top">
           <button
             type="button"
-            role="tab"
-            aria-selected={segment === 'personal'}
-            className={`zf-plans-switch-btn${segment === 'personal' ? ' is-active' : ''}`}
+            className="zf-popplan-close"
             onClick={() => {
-              triggerHaptic('select');
-              setSegment('personal');
+              triggerHaptic('light');
+              onBack();
             }}
+            aria-label={isAm ? 'ዝጋ' : 'Close plans'}
           >
-            <span>{isAm ? 'ለግል (Pro)' : 'Personal'}</span>
+            <IconX size={16} />
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={segment === 'teams'}
-            className={`zf-plans-switch-btn${segment === 'teams' ? ' is-active' : ''}`}
-            onClick={() => {
-              triggerHaptic('select');
-              setSegment('teams');
-            }}
-          >
-            <span>{isAm ? 'ለቡድኖች' : 'Teams'}</span>
-          </button>
+          <span className="zf-popplan-grab" aria-hidden="true" />
+          <span style={{ width: 34, height: 34, flexShrink: 0 }} aria-hidden="true" />
         </div>
 
-        {segment === 'personal' ? (
-          <div key="seg-personal" className="zf-view-enter" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {/* Obsidian Pro Hero Card */}
-            <section className="zf-plan-hero" aria-label={isAm ? 'ፕሮ እቅድ' : 'Pro plan'}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                <span className={`zf-plan-hero-badge${proPreview ? ' is-active' : ''}`}>
-                  {proPreview ? <IconCheckCircle size={12.5} /> : <IconSparkle size={12} />}
-                  <span>
-                    {proPreview
-                      ? isAm
-                        ? `ንቁ · ${proProvider === 'chapa' ? 'Chapa' : 'Telebirr'}`
-                        : `Active · ${proProvider === 'chapa' ? 'Chapa' : 'Telebirr'}`
-                      : isAm
-                        ? 'ፕሮ · የሚመከር'
-                        : 'Pro · Recommended'}
-                  </span>
-                </span>
-                <span className="zf-plan-daily-pill">
-                  {isAm ? 'በቀን ~6.7 ብር' : '~6.7 ETB / day'}
-                </span>
-              </div>
+        {/* Scrollable content */}
+        <div className="zf-popplan-scroll zf-popplan-scroll--editorial">
+          <div className="zf-popplan-head">
+            <span className="zf-plans-eyebrow">
+              <span className="zf-plans-eyebrow-dot" aria-hidden="true" />
+              <span lang={ui}>{isAm ? 'የዜና ብሪፍ አባልነት' : 'ZENA BRIEF MEMBERSHIP'}</span>
+            </span>
 
-              <div className="zf-plan-price-row">
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                  <span className="zf-plan-price-num">200</span>
-                  <span className="zf-plan-price-unit">
-                    {isAm ? 'ብር / ወር' : 'ETB / mo'}
-                  </span>
-                </div>
-                <span style={{ fontSize: 11.5, color: 'rgba(246, 244, 239, 0.58)', fontWeight: 500 }}>
-                  {isAm ? 'በማንኛውም ጊዜ ይሰርዙ' : 'Cancel anytime'}
-                </span>
-              </div>
+            <h1 className={`zf-popplan-title${isAm ? ' zf-ethiopic' : ''}`} lang={ui}>
+              {isAm ? (
+                <>
+                  በፍጥነት ያንብቡ።
+                  <br />
+                  <em>በጥበብ ይወስኑ።</em>
+                </>
+              ) : (
+                <>
+                  Read faster.
+                  <br />
+                  <em>Decide smarter.</em>
+                </>
+              )}
+            </h1>
 
-              <div className="zf-plan-feature-list">
-                {proFeatures.map((f) => (
-                  <div key={f.title} className="zf-plan-feature-row">
-                    <span className="zf-plan-feature-icon" aria-hidden="true">
-                      {f.icon}
-                    </span>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="zf-plan-feature-title" lang={ui}>{f.title}</div>
-                      <div className="zf-plan-feature-desc" lang={ui}>{f.desc}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+            <p className="zf-popplan-lead" lang={ui}>
+              {isAm
+                ? 'ለኢትዮጵያ ዜናዎች፣ ብዙ አመለካከቶች እና በAI የተደገፈ ግንዛቤ የዕለት ምንጭዎ።'
+                : 'Your daily source for Ethiopian news, multiple perspectives, and AI-powered insights.'}
+            </p>
+          </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 2 }}>
+          {/* 3-Way Spring-Sliding Segmented Switcher: Free | Pro | Enterprise */}
+          <div className="zf-popplan-switch" role="tablist" aria-label={isAm ? 'እቅዶች' : 'Plan tiers'}>
+            <span
+              aria-hidden="true"
+              className="zf-popplan-thumb"
+              style={{ transform: `translateX(${activeIndex * 100}%)` }}
+            />
+            {TIER_ORDER.map((id) => {
+              const item = TIERS[id];
+              const isSelected = tier === id;
+              return (
                 <button
+                  key={id}
                   type="button"
-                  className="zf-plan-hero-cta"
-                  onClick={() => {
-                    triggerHaptic('medium');
-                    onChoosePro();
-                  }}
+                  role="tab"
+                  aria-selected={isSelected}
+                  className={`zf-popplan-tab${isSelected ? ' is-active' : ''}`}
+                  onClick={() => selectTier(id)}
+                  lang={ui}
                 >
-                  <span>
-                    {proPreview
-                      ? isAm
-                        ? 'የክፍያ ዘዴ ቀይር'
-                        : 'Manage payment method'
-                      : isAm
-                        ? 'ፕሮ ይጀምሩ — 200 ብር/ወር'
-                        : 'Go Pro — 200 ETB/mo'}
-                  </span>
-                  <IconArrowRight size={17} />
+                  {isAm ? item.tabLabel.am : item.tabLabel.en}
                 </button>
+              );
+            })}
+          </div>
 
-                {proPreview && (
-                  <button
-                    type="button"
-                    className="zf-btn-reset"
-                    style={{
-                      minHeight: 32,
-                      fontSize: 12.5,
-                      fontWeight: 600,
-                      color: 'rgba(246, 244, 239, 0.7)',
-                      textAlign: 'center',
-                    }}
-                    onClick={() => {
-                      triggerHaptic('light');
-                      onDeactivatePro();
-                    }}
-                  >
-                    {isAm ? 'ወደ ነጻ እቅድ ተመለስ' : 'Switch back to Basic'}
-                  </button>
-                )}
+          {/* Animated Hero Card + Editorial Feature List + Free vs Pro Comparison */}
+          <div
+            key={`${tier}-${direction}`}
+            className={`zf-popplan-stage ${direction === 'forward' ? 'is-from-right' : 'is-from-left'}`}
+          >
+            <section
+              className={`zf-popplan-hero zf-popplan-hero--compact is-${tier}`}
+              aria-label={isAm ? config.cardTitle.am : config.cardTitle.en}
+            >
+              <HeroPlanArt tier={tier} />
 
-                <div className="zf-plan-rails-row" aria-label={isAm ? 'የክፍያ መንገዶች' : 'Payment methods'}>
-                  <span className="zf-plan-rail-chip">
-                    <span className="zf-plan-rail-dot" style={{ backgroundColor: '#58c99d' }} />
-                    <span>Telebirr</span>
-                  </span>
-                  <span className="zf-plan-rail-chip">
-                    <span className="zf-plan-rail-dot" style={{ backgroundColor: '#f5b951' }} />
-                    <span>Chapa</span>
-                  </span>
-                  <span className="zf-plan-rail-chip">
-                    <span>{isAm ? 'CBE Birr · ካርድ' : 'CBE Birr · Cards'}</span>
-                  </span>
-                </div>
+              <div className="zf-popplan-hero-copy">
+                <span className={`zf-tier-pill is-${tier}`} lang={ui}>
+                  {isAm ? config.badge.am : config.badge.en}
+                </span>
+                <h2 className="zf-popplan-hero-title" lang={ui}>
+                  {isAm ? config.cardTitle.am : config.cardTitle.en}
+                </h2>
+                <p className="zf-popplan-hero-price zf-popplan-hero-price--tight" lang={ui}>
+                  {isAm ? config.price.am : config.price.en}
+                </p>
+                <p className="zf-tier-tagline" lang={ui}>
+                  {isAm ? config.tagline.am : config.tagline.en}
+                </p>
               </div>
             </section>
 
-            {/* Quiet, Honest Billing Footnote (no ugly yellow warning box) */}
-            <div className="zf-plan-footnote" role="note">
-              <IconShield size={13.5} style={{ flexShrink: 0 }} />
-              <span>
-                {isAm
-                  ? 'ቀዳሚ ተደራሽነት · የሙከራ ክፍያ · ዛሬ 0 ብር ይከፈላል'
-                  : 'Early access · Sandbox checkout · 0 ETB charged today'}
-              </span>
-            </div>
-
-            {/* Compact Hairline Basic vs Pro Table */}
-            <section className="zf-compare-card" aria-label={isAm ? 'የእቅዶች ንጽጽር' : 'Plan comparison'}>
-              <div className="zf-compare-row">
-                <span>{isAm ? 'የተካተቱ' : 'Included'}</span>
-                <span className="zf-compare-cell">{isAm ? 'ነጻ' : 'Free'}</span>
-                <span className="zf-compare-cell is-pro">{isAm ? 'ፕሮ' : 'Pro'}</span>
-              </div>
-              {compareRows.map((row) => (
-                <div key={row.label} className="zf-compare-row">
-                  <span lang={ui} style={{ fontWeight: 500 }}>{row.label}</span>
-                  <span className="zf-compare-cell">
-                    {row.free === true ? (
-                      <IconCheck size={14} style={{ color: 'var(--mute)' }} />
-                    ) : row.free === false ? (
-                      <span style={{ color: 'var(--stroke)' }}>—</span>
-                    ) : (
-                      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)' }}>{row.free}</span>
-                    )}
+            {/* Clean Editorial Feature List */}
+            <section className={`zf-tier-list-card is-${tier}`} aria-label={isAm ? 'ጥቅሞች' : 'Included features'}>
+              {config.features.map((f, idx) => (
+                <div
+                  key={f.title.en}
+                  className="zf-tier-feat-row"
+                  style={{ animationDelay: `${idx * 40}ms` }}
+                >
+                  <span className={`zf-tier-feat-icon is-${tier}`} aria-hidden="true">
+                    {f.icon}
                   </span>
-                  <span className="zf-compare-cell is-pro">
-                    {row.pro === true ? (
-                      <IconCheck size={15} style={{ color: 'var(--signal)' }} />
-                    ) : (
-                      <span style={{ fontSize: 15, fontWeight: 800, color: 'var(--signal)' }}>{row.pro}</span>
-                    )}
-                  </span>
+                  <div className="zf-tier-feat-copy">
+                    <div className="zf-tier-feat-title" lang={ui}>
+                      {isAm ? f.title.am : f.title.en}
+                    </div>
+                    <div className="zf-tier-feat-desc" lang={ui}>
+                      {isAm ? f.desc.am : f.desc.en}
+                    </div>
+                  </div>
                 </div>
               ))}
             </section>
 
-            <div style={{ fontSize: 11, color: 'var(--mute)', marginTop: -8, paddingLeft: 4 }}>
-              {isAm
-                ? '*በቀዳሚ ተደራሽነት በቀን 7 ጥያቄዎች — በቅርቡ ወደ 5 ይስተካከላል።'
-                : '*Early access includes 7 free questions/day — tapers to 5.'}
-            </div>
-
-            {/* One-tap teaser to Enterprise Teams */}
-            <button
-              type="button"
-              className="zf-teams-teaser"
-              onClick={() => {
-                triggerHaptic('select');
-                setSegment('teams');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)' }}>
-                  {isAm ? 'ለባንክ፣ ፊንቴክ ወይም ቡድን ይፈልጋሉ?' : 'For banks, fintechs or teams?'}
-                </span>
-                <span style={{ fontSize: 12, color: 'var(--mute)' }}>
-                  {isAm ? 'የኢንተርፕራይዝ መከታተያ · 10,000 ብር/ወር' : 'Enterprise Monitor · 10,000 ETB/mo'}
-                </span>
-              </div>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 2,
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  color: 'var(--link)',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                <span>{isAm ? 'እይ' : 'View'}</span>
-                <IconChevronRight size={15} />
-              </span>
-            </button>
-          </div>
-        ) : (
-          <div key="seg-teams" className="zf-view-enter" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {/* Obsidian Enterprise Hero Card */}
-            <section className="zf-plan-hero is-enterprise" aria-label={isAm ? 'ኢንተርፕራይዝ እቅድ' : 'Enterprise plan'}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-                <span className="zf-plan-hero-badge is-enterprise">
-                  <IconBuilding size={12} />
-                  <span>{isAm ? 'ኢንተርፕራይዝ · B2B' : 'Enterprise · B2B'}</span>
-                </span>
-                <span className="zf-plan-daily-pill">
-                  {isAm ? '8k–15k እንደ ቡድን መጠን' : '8k–15k by seats'}
-                </span>
-              </div>
-
-              <div className="zf-plan-price-row">
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                  <span className="zf-plan-price-num" style={{ fontSize: 34 }}>10,000</span>
-                  <span className="zf-plan-price-unit">
-                    {isAm ? 'ብር / ወር' : 'ETB / mo'}
-                  </span>
-                </div>
-              </div>
-
-              <div className="zf-plan-feature-list">
-                {teamFeatures.map((f) => (
-                  <div key={f.title} className="zf-plan-feature-row">
-                    <span className="zf-plan-feature-icon" aria-hidden="true">
-                      {f.icon}
+            {/* Free vs Pro Comparison Table (Individuals) or Enterprise Starting Note */}
+            {tier !== 'enterprise' ? (
+              <>
+                <section className="zf-cmp-card" aria-label={isAm ? 'ነጻ እና ፕሮ ንጽጽር' : 'Free vs Pro comparison'}>
+                  <div className="zf-cmp-head">
+                    <span className="zf-cmp-col-title" lang={ui}>
+                      {isAm ? 'የተካተተው' : 'Included'}
                     </span>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="zf-plan-feature-title" lang={ui}>{f.title}</div>
-                      <div className="zf-plan-feature-desc" lang={ui}>{f.desc}</div>
-                    </div>
+                    <span className={`zf-cmp-col-tier${tier === 'free' ? ' is-current' : ''}`} lang={ui}>
+                      {isAm ? 'ነጻ' : 'Free'}
+                    </span>
+                    <span className={`zf-cmp-col-tier${tier === 'pro' ? ' is-current-pro' : ''}`} lang={ui}>
+                      {isAm ? 'ፕሮ' : 'Pro'}
+                    </span>
                   </div>
-                ))}
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 2 }}>
-                <button
-                  type="button"
-                  className="zf-plan-hero-cta is-enterprise"
-                  onClick={() => {
-                    triggerHaptic('medium');
-                    onChooseEnterprise();
-                  }}
-                >
-                  <span>{isAm ? 'ኢንተርፕራይዝ ይጀምሩ' : 'Start Enterprise'}</span>
-                  <IconArrowRight size={17} />
-                </button>
-
-                <div className="zf-plan-rails-row">
-                  <span className="zf-plan-rail-chip">
-                    <span className="zf-plan-rail-dot" style={{ backgroundColor: '#58c99d' }} />
-                    <span>Telebirr</span>
-                  </span>
-                  <span className="zf-plan-rail-chip">
-                    <span className="zf-plan-rail-dot" style={{ backgroundColor: '#f5b951' }} />
-                    <span>Chapa</span>
-                  </span>
-                  <span className="zf-plan-rail-chip">
-                    <span>{isAm ? 'ደረሰኝ ዝግጁ' : 'Invoice ready'}</span>
-                  </span>
-                </div>
-              </div>
-            </section>
-
-            {/* Honest Billing Footnote */}
-            <div className="zf-plan-footnote" role="note">
-              <IconShield size={13.5} style={{ flexShrink: 0 }} />
-              <span>
+                  <div className="zf-cmp-body">
+                    {COMPARE_ROWS.map((row) => (
+                      <div key={row.label.en} className="zf-cmp-row">
+                        <span className="zf-cmp-label" lang={ui}>
+                          {isAm ? row.label.am : row.label.en}
+                        </span>
+                        <span className="zf-cmp-cell">{renderCell(row.free, false)}</span>
+                        <span className="zf-cmp-cell">{renderCell(row.pro, true)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+                <p className="zf-tier-footnote" lang={ui}>
+                  {isAm
+                    ? '*በቀደምት ተደራሽነት ጊዜ በቀን 7 ጥያቄዎች ይገኛሉ።'
+                    : '*7 AI questions/day are open during early access; steady-state Free is 5/day.'}
+                </p>
+              </>
+            ) : (
+              <div className="zf-ent-note-card" lang={ui}>
                 {isAm
-                  ? 'ቀዳሚ ተደራሽነት · የሙከራ ክፍያ · ዛሬ 0 ብር ይከፈላል'
-                  : 'Early access · Sandbox checkout · 0 ETB charged today'}
-              </span>
-            </div>
-
-            {/* Who uses Enterprise */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 2 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.6px', textTransform: 'uppercase', color: 'var(--mute)' }}>
-                {isAm ? 'የተዘጋጀው ለ' : 'Built for'}
-              </span>
-              <div className="zf-plan-audience-row">
-                {(isAm
-                  ? ['ባንኮችና ፊንቴኮች', 'NGOዎች', 'ኤምባሲዎችና አማካሪዎች']
-                  : ['Banks & Fintechs', 'NGOs', 'Embassies & Advisory']
-                ).map((item) => (
-                  <span key={item} className="zf-plan-audience-pill">
-                    {item}
-                  </span>
-                ))}
+                  ? 'መነሻ ዋጋ 10,000 ብር/ወር — ለቡድንዎ ብጁ ማጠቃለያ እና ማዋቀር።'
+                  : 'Custom team pricing starting at 10,000 ETB/month.'}
               </div>
-            </div>
+            )}
           </div>
-        )}
+        </div>
+
+        {/* Pinned Bottom Obsidian CTA Pill */}
+        <div className="zf-popplan-footer">
+          <button
+            type="button"
+            className={`zf-popplan-cta is-${tier}${ctaIsMuted ? ' is-current' : ''}`}
+            onClick={handlePrimaryCta}
+          >
+            <span className="zf-popplan-cta-text" key={ctaLabel} lang={ui}>
+              {ctaLabel}
+            </span>
+            {!ctaIsMuted && <IconArrowRight size={17} />}
+          </button>
+
+          <p className="zf-popplan-note" lang={ui}>
+            {tier === 'pro'
+              ? proPreview
+                ? isAm
+                  ? 'ፕሮ ንቁ ነው · በማንኛውም ጊዜ ይሰርዙ · ዛሬ 0 ብር'
+                  : 'Pro active · Cancel anytime · 0 ETB charged today'
+                : isAm
+                  ? 'በማንኛውም ጊዜ ይሰርዙ · የሙከራ ማስተዋወቂያ (0 ብር)'
+                  : 'Cancel anytime · Preview billing (0 ETB charged)'
+              : tier === 'enterprise'
+                ? isAm
+                  ? 'ለድርጅቶች እና ሙያዊ ቡድኖች · የሙከራ ማስተዋወቂያ'
+                  : 'Built for organizations and teams · Preview mode'
+                : isAm
+                  ? 'ምንም ክፍያ አያስፈልግም'
+                  : 'No payment required'}
+          </p>
+        </div>
       </div>
     </div>
   );

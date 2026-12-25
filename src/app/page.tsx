@@ -402,6 +402,7 @@ export default function Home() {
         className={`zf-main${selectedStory || plansOpen ? ' is-detail' : ''}${
           showOnboarding ? ' is-onboarding' : ''
         }`}
+        style={plansOpen ? { paddingBottom: 0 } : undefined}
       >
         {onboardingStep === 'welcome' ? (
           <WelcomeView
