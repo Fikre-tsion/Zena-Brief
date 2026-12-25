@@ -53,6 +53,22 @@ interface FullCoverageViewProps {
   onAskAbout: (question: string) => void;
 }
 
+function formatUniqueSources(
+  articles: Story['articles'],
+  ui: Lang,
+): string {
+  const counts = new Map<string, { label: string; count: number }>();
+  for (const a of articles) {
+    const label = getDisplaySourceName(a, ui);
+    const prev = counts.get(a.sourceId);
+    if (prev) prev.count += 1;
+    else counts.set(a.sourceId, { label, count: 1 });
+  }
+  return [...counts.values()]
+    .map((entry) => (entry.count > 1 ? `${entry.label} ×${entry.count}` : entry.label))
+    .join(' · ');
+}
+
 /**
  * 02 · Full coverage matching Figma v2:
  * Headline first, clean uncovered rounded photo below, Brief/Compare/Sources tabs,
@@ -746,51 +762,295 @@ export function FullCoverageView({
           </div>
         )}
 
-        {/* TAB 2: COMPARE */}
-        {chapter === 'compare' && (
-          <div className="zf-view-enter" key="tab-compare" style={{ paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              <IconLayers size={15} style={{ color: 'var(--link)' }} />
-              <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--ink)' }} lang={ui}>
-                {ui === 'am' ? 'የቋንቋ ንጽጽር' : 'Cross-language framing'}
-              </h3>
-            </div>
+        {/* TAB 2: COMPARE — Cross-language balance, deduplicated outlets & live translation gap filler */}
+        {chapter === 'compare' && (() => {
+          const enOutletCount = new Set(enArticles.map((a) => a.sourceId)).size;
+          const amOutletCount = new Set(amArticles.map((a) => a.sourceId)).size;
+          const totalLangOutlets = Math.max(1, enOutletCount + amOutletCount);
+          const enPct = Math.round((enOutletCount / totalLangOutlets) * 100);
+          const amPct = 100 - enPct;
+          const hasGeminiEn = Boolean(hasRealGeminiBrief && story.summary?.en);
+          const hasGeminiAm = Boolean(hasRealGeminiBrief && story.summary?.am);
+          const autoEnText =
+            ui === 'en' && enArticles.length === 0 && hl.translated && hl.lang === 'en' ? hl.text : '';
+          const autoAmText =
+            ui === 'am' && amArticles.length === 0 && hl.translated && hl.lang === 'am' ? hl.text : '';
 
-            <div style={{ padding: 15, borderRadius: 16, border: '1px solid var(--line)', backgroundColor: 'var(--card)', display: 'flex', gap: 10 }}>
-              <span style={{ padding: '3px 7px', borderRadius: 8, backgroundColor: 'var(--soft)', color: 'var(--ink)', fontSize: 11, fontWeight: 700, height: 'fit-content' }}>
-                EN
-              </span>
-              <div style={{ flex: '1 1 auto', minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)', marginBottom: 4 }}>
-                  {enArticles.length > 0
-                    ? enArticles.map((a) => getDisplaySourceName(a, 'en')).join(' · ')
-                    : 'English summary'}
+          const statusLabel = hasBothLangs
+            ? ui === 'am'
+              ? 'በእንግሊዝኛና አማርኛ ተረጋግጧል'
+              : 'EN + አማ · Cross-checked'
+            : amArticles.length > 0
+              ? ui === 'am'
+                ? 'በአማርኛ ብቻ የተዘገበ'
+                : 'Amharic-only coverage so far'
+              : ui === 'am'
+                ? 'በእንግሊዝኛ ብቻ የተዘገበ'
+                : 'English-only coverage so far';
+
+          return (
+            <div className="zf-view-enter" key="tab-compare" style={{ paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <IconLayers size={15} style={{ color: 'var(--link)' }} />
+                    <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--ink)' }} lang={ui}>
+                      {ui === 'am' ? 'የቋንቋ ንጽጽር' : 'EN vs አማ framing'}
+                    </h3>
+                  </div>
+                  <span
+                    style={{
+                      padding: '3px 9px',
+                      borderRadius: 99,
+                      backgroundColor: hasBothLangs ? 'var(--mint)' : 'var(--soft)',
+                      color: hasBothLangs ? 'var(--green-ink)' : 'var(--mute)',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {statusLabel}
+                  </span>
                 </div>
-                <p style={{ margin: 0, fontSize: 14.5, lineHeight: '22px', color: 'var(--body)' }}>
-                  {summaryEn || enArticles[0]?.title || 'No direct English source report collected in this cluster yet.'}
+
+                <p style={{ margin: 0, fontSize: 12.5, lineHeight: ui === 'am' ? '19px' : '17.5px', color: 'var(--mute)' }} lang={ui}>
+                  {ui === 'am'
+                    ? 'የእንግሊዝኛና የአማርኛ ምንጮች ተመሳሳይ ዜናን እንዴት እንደዘገቡ ያነጻጽሩ፣ የሽፋን ክፍተትም ይለዩ።'
+                    : 'Compare how English and Amharic newsrooms frame this event — and spot coverage gaps.'}
                 </p>
+
+                {/* Outlet Language Balance Bar */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 2 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, fontWeight: 600, color: 'var(--mute)' }}>
+                    <span>
+                      {ui === 'am'
+                        ? `እንግሊዝኛ (EN): ${enOutletCount} ${enOutletCount === 1 ? 'ምንጭ' : 'ምንጮች'}`
+                        : `English: ${enOutletCount} ${enOutletCount === 1 ? 'outlet' : 'outlets'}`}
+                    </span>
+                    <span>
+                      {ui === 'am'
+                        ? `አማርኛ (አማ): ${amOutletCount} ${amOutletCount === 1 ? 'ምንጭ' : 'ምንጮች'}`
+                        : `Amharic: ${amOutletCount} ${amOutletCount === 1 ? 'outlet' : 'outlets'}`}
+                    </span>
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      display: 'flex',
+                      height: 6,
+                      width: '100%',
+                      borderRadius: 99,
+                      overflow: 'hidden',
+                      backgroundColor: 'var(--soft)',
+                    }}
+                  >
+                    {enOutletCount > 0 && (
+                      <div style={{ width: `${enPct}%`, backgroundColor: 'var(--ink)' }} />
+                    )}
+                    {amOutletCount > 0 && (
+                      <div style={{ width: `${amPct}%`, backgroundColor: 'var(--signal)' }} />
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* English Card */}
+              <div style={{ padding: 14, borderRadius: 16, border: '1px solid var(--line)', backgroundColor: 'var(--card)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ padding: '3px 7px', borderRadius: 8, backgroundColor: 'var(--soft)', color: 'var(--ink)', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>
+                    EN
+                  </span>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {enArticles.length > 0
+                      ? formatUniqueSources(enArticles, ui)
+                      : ui === 'am'
+                        ? 'የእንግሊዝኛ ሽፋን'
+                        : 'English coverage'}
+                  </div>
+                  {autoEnText && (
+                    <span style={{ marginLeft: 'auto', fontSize: 10.5, fontWeight: 600, color: 'var(--link)', whiteSpace: 'nowrap' }}>
+                      {ui === 'am' ? 'በራስ የተተረጎመ' : 'Auto-translated'}
+                    </span>
+                  )}
+                </div>
+
+                {enArticles.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {hasGeminiEn && (
+                      <p style={{ margin: 0, fontSize: 13.8, lineHeight: '21px', color: 'var(--body)' }}>
+                        {summaryEn}
+                      </p>
+                    )}
+                    {enArticles.slice(0, 3).map((art) => (
+                      <div
+                        key={art.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: 9,
+                          paddingTop: hasGeminiEn ? 9 : 0,
+                          borderTop: hasGeminiEn ? '1px solid var(--line)' : 'none',
+                        }}
+                      >
+                        <OutletMark sourceId={art.sourceId} sourceName={art.sourceName} size={24} />
+                        <div style={{ flex: '1 1 auto', minWidth: 0 }}>
+                          <div style={{ fontSize: 13.5, fontWeight: 600, lineHeight: '19px', color: 'var(--ink)' }}>
+                            {art.title}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3, fontSize: 11.5, color: 'var(--mute)' }}>
+                            <span>{getDisplaySourceName(art, ui)} · {relativeTime(art.publishedAt, ui)}</span>
+                            <button
+                              type="button"
+                              className="zf-btn-reset"
+                              style={{ color: 'var(--link)', fontSize: 11.5, fontWeight: 700 }}
+                              onClick={() => openExternal(art.url)}
+                            >
+                              {ui === 'am' ? 'ምንጩን ክፈት ↗' : 'Read ↗'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : autoEnText ? (
+                  <p style={{ margin: 0, fontSize: 14, lineHeight: '21px', color: 'var(--body)' }}>
+                    {autoEnText}
+                  </p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <p style={{ margin: 0, fontSize: 13.5, lineHeight: '20px', color: 'var(--mute)' }} lang={ui}>
+                      {ui === 'am'
+                        ? 'ቀጥተኛ የእንግሊዝኛ ምንጭ ገና የለም — የአማርኛ ምንጮች ብቻ ዘግበውታል።'
+                        : 'No English newsroom has reported this yet — Amharic sources only so far.'}
+                    </p>
+                    {onChangeUi && (
+                      <button
+                        type="button"
+                        className="zf-btn-reset"
+                        style={{
+                          alignSelf: 'flex-start',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          padding: '6px 12px',
+                          borderRadius: 99,
+                          backgroundColor: 'var(--soft)',
+                          color: 'var(--ink)',
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                        }}
+                        onClick={() => {
+                          triggerHaptic('select');
+                          onChangeUi('en');
+                        }}
+                      >
+                        <span>{ui === 'am' ? 'በእንግሊዝኛ ተርጉም →' : 'View English translation →'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Amharic Card */}
+              <div style={{ padding: 14, borderRadius: 16, border: '1px solid var(--selected)', backgroundColor: 'var(--wash)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ padding: '3px 7px', borderRadius: 8, backgroundColor: 'var(--selected)', color: 'var(--link)', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>
+                    አማ
+                  </span>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {amArticles.length > 0
+                      ? formatUniqueSources(amArticles, ui)
+                      : ui === 'am'
+                        ? 'የአማርኛ ሽፋን'
+                        : 'Amharic coverage'}
+                  </div>
+                  {autoAmText && (
+                    <span style={{ marginLeft: 'auto', fontSize: 10.5, fontWeight: 600, color: 'var(--link)', whiteSpace: 'nowrap' }}>
+                      {ui === 'am' ? 'በራስ የተተረጎመ' : 'Auto-translated'}
+                    </span>
+                  )}
+                </div>
+
+                {amArticles.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {hasGeminiAm && (
+                      <p className="zf-ethiopic" style={{ margin: 0, fontSize: 14, lineHeight: '24px', color: 'var(--body)' }} lang="am">
+                        {summaryAm}
+                      </p>
+                    )}
+                    {amArticles.slice(0, 3).map((art) => (
+                      <div
+                        key={art.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: 9,
+                          paddingTop: hasGeminiAm ? 9 : 0,
+                          borderTop: hasGeminiAm ? '1px solid var(--selected)' : 'none',
+                        }}
+                      >
+                        <OutletMark sourceId={art.sourceId} sourceName={art.sourceName} size={24} />
+                        <div style={{ flex: '1 1 auto', minWidth: 0 }}>
+                          <div className="zf-ethiopic" style={{ fontSize: 14, fontWeight: 600, lineHeight: '22px', color: 'var(--ink)' }} lang="am">
+                            {art.title}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 3, fontSize: 11.5, color: 'var(--mute)' }}>
+                            <span>{getDisplaySourceName(art, ui)} · {relativeTime(art.publishedAt, ui)}</span>
+                            <button
+                              type="button"
+                              className="zf-btn-reset"
+                              style={{ color: 'var(--link)', fontSize: 11.5, fontWeight: 700 }}
+                              onClick={() => openExternal(art.url)}
+                            >
+                              {ui === 'am' ? 'ምንጩን ክፈት ↗' : 'Read ↗'}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : autoAmText ? (
+                  <p className="zf-ethiopic" style={{ margin: 0, fontSize: 14.5, lineHeight: '24px', color: 'var(--body)' }} lang="am">
+                    {autoAmText}
+                  </p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <p className={ui === 'am' ? 'zf-ethiopic' : undefined} style={{ margin: 0, fontSize: 13.5, lineHeight: '21px', color: 'var(--mute)' }} lang={ui}>
+                      {ui === 'am'
+                        ? 'ቀጥተኛ የአማርኛ ምንጭ ገና የለም — የእንግሊዝኛ ምንጮች ብቻ ዘግበውታል።'
+                        : 'No Amharic newsroom has reported this yet — English sources only so far.'}
+                    </p>
+                    {onChangeUi && (
+                      <button
+                        type="button"
+                        className="zf-btn-reset"
+                        style={{
+                          alignSelf: 'flex-start',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          padding: '6px 12px',
+                          borderRadius: 99,
+                          backgroundColor: 'var(--card)',
+                          border: '1px solid var(--selected)',
+                          color: 'var(--link)',
+                          fontSize: 12.5,
+                          fontWeight: 600,
+                        }}
+                        onClick={() => {
+                          triggerHaptic('select');
+                          onChangeUi('am');
+                        }}
+                      >
+                        <span>{ui === 'am' ? 'ወደ አማርኛ ተርጉም →' : 'ወደ አማርኛ ተርጉም →'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
-
-            <div style={{ padding: 15, borderRadius: 16, border: '1px solid var(--selected)', backgroundColor: 'var(--wash)', display: 'flex', gap: 10 }}>
-              <span style={{ padding: '3px 7px', borderRadius: 8, backgroundColor: 'var(--selected)', color: 'var(--link)', fontSize: 11, fontWeight: 700, height: 'fit-content' }}>
-                አማ
-              </span>
-              <div style={{ flex: '1 1 auto', minWidth: 0 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--ink)', marginBottom: 4 }}>
-                  {amArticles.length > 0
-                    ? amArticles.map((a) => getDisplaySourceName(a, 'am')).join(' · ')
-                    : ui === 'am'
-                      ? 'የአማርኛ ማጠቃለያ'
-                      : 'Amharic framing'}
-                </div>
-                <p className="zf-ethiopic" style={{ margin: 0, fontSize: 14.5, lineHeight: '25px', color: 'var(--body)' }} lang="am">
-                  {summaryAm || amArticles[0]?.title || 'በዚህ ዜና ላይ ቀጥተኛ የአማርኛ ምንጭ ገና አልተገኘም።'}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* TAB 3: SOURCES */}
         {chapter === 'sources' && (
@@ -955,7 +1215,9 @@ export function FullCoverageView({
           <div style={{ flex: '1 1 auto', minWidth: 0 }}>
             <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.7px', color: 'var(--link)', marginBottom: 2 }}>
               {nextStory
-                ? `UP NEXT · 0${topIdx + 2} / 0${topFive.length}`
+                ? ui === 'am'
+                  ? `ቀጣይ · 0${topIdx + 2} / 0${topFive.length}`
+                  : `UP NEXT · 0${topIdx + 2} / 0${topFive.length}`
                 : ui === 'am'
                   ? 'የዋና 5 መጨረሻ'
                   : 'END OF TOP 5'}
