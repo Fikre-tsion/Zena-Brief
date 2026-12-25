@@ -18,9 +18,10 @@ interface WelcomeViewProps {
 }
 
 /**
- * 00a · Welcome screen — bespoke Addis Ababa skyline artwork
- * (public/figma/welcome-skyline.jpg), bilingual "Beyond the headline. / ከርዕሱ ባሻገር።"
- * motto, and Gemini-inspired iridescent aurora & border glow.
+ * 00a · Welcome screen — Keynote-grade flagship hierarchy:
+ * Minimal EN/አማ pill → Levitating gradient-sparkle "Z" logo & wordmark →
+ * Centered bilingual "Beyond the headline. / ከርዕሱ ባሻገር።" motto →
+ * Luminous Addis Ababa skyline 16:9 card → Spectrum-harmonized CTA stack.
  * Zero color-mix() for Android 9–11 Telegram WebView compatibility.
  */
 export function WelcomeView({
@@ -37,28 +38,16 @@ export function WelcomeView({
 
   return (
     <div className="zf-welcome-wrap zf-welcome-stage zf-view-enter">
-      {/* Ambient Gemini-style aurora wash behind the Welcome canvas */}
+      {/* Ambient aurora wash harmonized to the flagship "Z" palette */}
       <div className="zf-welcome-aurora" aria-hidden="true">
-        <span className="zf-welcome-orb is-sapphire" />
-        <span className="zf-welcome-orb is-violet" />
-        <span className="zf-welcome-orb is-amber" />
+        <span className="zf-welcome-orb is-gold" />
         <span className="zf-welcome-orb is-coral" />
+        <span className="zf-welcome-orb is-magenta" />
+        <span className="zf-welcome-orb is-indigo" />
       </div>
 
-      {/* Top Brand + Bilingual Toggle */}
+      {/* Minimal Top Chrome — frosted bilingual switch */}
       <header className="zf-welcome-topbar">
-        <span className="zf-welcome-brand-mark" aria-hidden="true">
-          <img
-            src="/figma/zena-logo-mark.png"
-            alt=""
-            width={30}
-            height={30}
-            style={{ display: 'block', flexShrink: 0 }}
-          />
-        </span>
-        <span className="zf-welcome-brand-name">Zena Brief</span>
-        <span className="zf-ethiopic zf-welcome-brand-am">ዜና ብሪፍ</span>
-
         <div className="zf-lang-pill zf-welcome-lang" role="group" aria-label="Language">
           <button
             type="button"
@@ -86,66 +75,149 @@ export function WelcomeView({
         </div>
       </header>
 
-      {/* Flagship Bilingual Motto: Beyond the headline. / ከርዕሱ ባሻገር። */}
-      <div className="zf-welcome-hero">
-        {isAm ? (
-          <div className="zf-welcome-titles">
-            <h1 className="zf-welcome-headline zf-welcome-headline--am zf-ethiopic" lang="am">
-              ከርዕሱ{' '}
-              <em className="zf-welcome-grad">ባሻገር።</em>
-            </h1>
-            <p className="zf-welcome-motto-pair" lang="en">
-              <span className="zf-welcome-slash" aria-hidden="true">/</span>
-              <span>Beyond the headline.</span>
-            </p>
-          </div>
-        ) : (
-          <div className="zf-welcome-titles">
-            <h1 className="zf-welcome-headline zf-welcome-headline--en" lang="en">
-              Beyond the
-              <br />
-              <em className="zf-welcome-grad">headline.</em>
-            </h1>
-            <p className="zf-welcome-motto-pair zf-ethiopic" lang="am">
-              <span className="zf-welcome-slash" aria-hidden="true">/</span>
-              <span>ከርዕሱ ባሻገር።</span>
-            </p>
-          </div>
-        )}
+      {/* Vertically balanced flagship showcase: Logo → Motto → Skyline Card */}
+      <div className="zf-welcome-center">
+        {/* #1 · Hero Flagship Logo */}
+        <div className="zf-welcome-identity">
+          <div className="zf-welcome-logo-stage" aria-hidden="true">
+            <span className="zf-welcome-logo-aura" />
 
-        <p className="zf-welcome-sub" lang={ui}>
-          {isAm
-            ? `የኢትዮጵያ ንግድ፣ ገበያ እና የብሔራዊ ባንክ መግለጫዎች — ከ${sourceCount} ምንጮች ተጣርተው።`
-            : `Ethiopia’s business, market, and NBE briefings — cross-checked across ${sourceCount} sources.`}
-        </p>
-      </div>
-
-      {/* Pure Cinema Addis Ababa Skyline Card with Gemini-Style Iridescent Rim */}
-      <div className="zf-welcome-showcase">
-        <div className="zf-welcome-card-glow" aria-hidden="true" />
-        <div className="zf-welcome-frame">
-          <div className="zf-welcome-card zf-welcome-card--luxe">
-            <div className="zf-welcome-media-wrap">
-              <img
-                src="/figma/welcome-skyline.jpg"
-                alt="Addis Ababa skyline illuminated with warm editorial signal waves"
-                className="zf-welcome-skyline-img"
+            {/* Crisp GPU-rotated concentric orbital halo (SVG avoids Android WebView mask bugs) */}
+            <svg
+              className="zf-welcome-logo-halo"
+              viewBox="0 0 120 120"
+              fill="none"
+            >
+              <defs>
+                <linearGradient id="zf-z-halo-grad" x1="12" y1="108" x2="108" y2="12" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#ffb347" stopOpacity="0.72" />
+                  <stop offset="34%" stopColor="#f15b35" stopOpacity="0.62" />
+                  <stop offset="68%" stopColor="#d93870" stopOpacity="0.68" />
+                  <stop offset="100%" stopColor="#4b6ee8" stopOpacity="0.76" />
+                </linearGradient>
+                <linearGradient id="zf-z-halo-inner" x1="104" y1="20" x2="16" y2="100" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stopColor="#4b6ee8" stopOpacity="0.28" />
+                  <stop offset="50%" stopColor="#d93870" stopOpacity="0.18" />
+                  <stop offset="100%" stopColor="#ffb347" stopOpacity="0.28" />
+                </linearGradient>
+              </defs>
+              <circle
+                cx="60"
+                cy="60"
+                r="47"
+                stroke="url(#zf-z-halo-inner)"
+                strokeWidth="0.9"
               />
-              <div className="zf-welcome-vignette" aria-hidden="true" />
-              <span className="zf-welcome-live-pill">
-                <span className="zf-desk-dot zf-desk-dot--glow" aria-hidden="true" />
-                <span>
-                  {isAm
-                    ? `${sourceCount} ይፋዊና የዜና ምንጮች · ቀጥታ`
-                    : `${sourceCount} ETHIOPIAN SOURCES · LIVE`}
+              <circle
+                cx="60"
+                cy="60"
+                r="55"
+                stroke="url(#zf-z-halo-grad)"
+                strokeWidth="1.25"
+                strokeLinecap="round"
+                strokeDasharray="104 242"
+              />
+            </svg>
+
+            {/* Levitating "Z" emblem with locked-on central sparkle glint */}
+            <div className="zf-welcome-logo-float">
+              <img
+                src="/figma/zena-z-logo.png"
+                alt=""
+                width={74}
+                height={74}
+                className="zf-welcome-logo-img"
+              />
+              <svg
+                className="zf-welcome-logo-glint"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <path
+                  d="M12 1.8L13.95 10.05L22.2 12L13.95 13.95L12 22.2L10.05 13.95L1.8 12L10.05 10.05L12 1.8Z"
+                  fill="currentColor"
+                />
+              </svg>
+            </div>
+          </div>
+
+          <div className="zf-welcome-wordmark">
+            {isAm ? (
+              <>
+                <span className="zf-welcome-brand-name zf-ethiopic" lang="am">ዜና ብሪፍ</span>
+                <span className="zf-welcome-brand-dot" aria-hidden="true">·</span>
+                <span className="zf-welcome-brand-pair" lang="en">Zena Brief</span>
+              </>
+            ) : (
+              <>
+                <span className="zf-welcome-brand-name" lang="en">Zena Brief</span>
+                <span className="zf-welcome-brand-dot" aria-hidden="true">·</span>
+                <span className="zf-welcome-brand-pair zf-ethiopic" lang="am">ዜና ብሪፍ</span>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* #2 · Centered Bilingual Platform Motto */}
+        <div className="zf-welcome-hero">
+          {isAm ? (
+            <div className="zf-welcome-titles">
+              <h1 className="zf-welcome-headline zf-welcome-headline--am zf-ethiopic" lang="am">
+                ከርዕሱ <em className="zf-welcome-grad">ባሻገር።</em>
+              </h1>
+              <p className="zf-welcome-motto-pair" lang="en">
+                <span className="zf-welcome-slash" aria-hidden="true">/</span>
+                <span>Beyond the headline.</span>
+              </p>
+            </div>
+          ) : (
+            <div className="zf-welcome-titles">
+              <h1 className="zf-welcome-headline zf-welcome-headline--en" lang="en">
+                Beyond the
+                <br />
+                <em className="zf-welcome-grad">headline.</em>
+              </h1>
+              <p className="zf-welcome-motto-pair zf-ethiopic" lang="am">
+                <span className="zf-welcome-slash" aria-hidden="true">/</span>
+                <span>ከርዕሱ ባሻገር።</span>
+              </p>
+            </div>
+          )}
+
+          <p className="zf-welcome-sub" lang={ui}>
+            {isAm
+              ? `የኢትዮጵያ ንግድ፣ ገበያ እና የብሔራዊ ባንክ መግለጫዎች — ከ${sourceCount} ምንጮች ተጣርተው።`
+              : `Ethiopia’s business, market & NBE briefings — cross-checked across ${sourceCount} sources.`}
+          </p>
+        </div>
+
+        {/* #3 · Pure Cinema Addis Ababa Skyline Card with "Z"-Harmonized Iridescent Rim */}
+        <div className="zf-welcome-showcase">
+          <div className="zf-welcome-card-glow" aria-hidden="true" />
+          <div className="zf-welcome-frame">
+            <div className="zf-welcome-card zf-welcome-card--luxe">
+              <div className="zf-welcome-media-wrap">
+                <img
+                  src="/figma/welcome-skyline.jpg"
+                  alt="Addis Ababa skyline illuminated with warm editorial signal waves"
+                  className="zf-welcome-skyline-img"
+                />
+                <div className="zf-welcome-vignette" aria-hidden="true" />
+                <span className="zf-welcome-live-pill">
+                  <span className="zf-desk-dot zf-desk-dot--glow" aria-hidden="true" />
+                  <span>
+                    {isAm
+                      ? `${sourceCount} ይፋዊና የዜና ምንጮች · ቀጥታ`
+                      : `${sourceCount} ETHIOPIAN SOURCES · LIVE`}
+                  </span>
                 </span>
-              </span>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Actions */}
+      {/* #4 · Tactile Action Stack */}
       <div className="zf-welcome-actions">
         <div className="zf-welcome-cta-wrap">
           <span className="zf-welcome-cta-glow" aria-hidden="true" />

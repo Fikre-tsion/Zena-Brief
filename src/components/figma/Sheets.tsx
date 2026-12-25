@@ -628,7 +628,13 @@ export function SharePreviewSheet({
           </div>
           <div style={{ padding: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-              <img src="/figma/solar-disc-v2.svg" alt="" width={22} height={22} style={{ display: 'block' }} />
+              <img
+                src="/figma/zena-z-logo.png"
+                alt=""
+                width={22}
+                height={22}
+                style={{ display: 'block', flexShrink: 0, objectFit: 'contain' }}
+              />
               <span style={{ flex: '1 1 auto', fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>
                 Zena Brief
               </span>

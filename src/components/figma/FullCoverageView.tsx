@@ -1276,7 +1276,13 @@ export function FullCoverageView({
               />
             </div>
           ) : (
-            <img src="/figma/solar-disc-v2.svg" alt="" width={40} height={40} style={{ display: 'block', flexShrink: 0 }} />
+            <img
+              src="/figma/zena-z-logo.png"
+              alt=""
+              width={40}
+              height={40}
+              style={{ display: 'block', flexShrink: 0, objectFit: 'contain' }}
+            />
           )}
 
           <div style={{ flex: '1 1 auto', minWidth: 0 }}>

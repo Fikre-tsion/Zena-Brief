@@ -93,11 +93,11 @@ export function SelectTopicsView({
       {/* Top Bar — brand header + subtle Skip button */}
       <header style={{ display: 'flex', alignItems: 'center', gap: 9, paddingTop: 4 }}>
         <img
-          src="/figma/solar-disc-v2.svg"
+          src="/figma/zena-z-logo.png"
           alt="Zena Brief"
           width={28}
           height={28}
-          style={{ display: 'block', flexShrink: 0 }}
+          style={{ display: 'block', flexShrink: 0, objectFit: 'contain' }}
         />
         <span
           style={{

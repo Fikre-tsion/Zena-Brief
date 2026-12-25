@@ -40,8 +40,8 @@ export const metadata: Metadata = {
     'Bilingual Ethiopian news and market briefing in English and Amharic with cross-outlet clustering, verification, and grounded Q&A.',
   manifest: '/manifest.json',
   icons: {
-    icon: '/figma/solar-disc-v2.svg',
-    apple: '/figma/solar-disc-v2.svg',
+    icon: '/figma/zena-z-logo.png',
+    apple: '/figma/zena-z-logo.png',
   },
 };
 

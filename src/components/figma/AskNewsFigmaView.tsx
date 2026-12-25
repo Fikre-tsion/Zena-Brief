@@ -209,11 +209,11 @@ export function AskNewsFigmaView({
       {/* Light Top Bar */}
       <header className="zf-appbar" style={{ paddingRight: 18 }}>
         <img
-          src="/figma/solar-disc-v2.svg"
+          src="/figma/zena-z-logo.png"
           alt="Zena Brief"
           width={30}
           height={30}
-          style={{ display: 'block', flexShrink: 0 }}
+          style={{ display: 'block', flexShrink: 0, objectFit: 'contain' }}
         />
         <h1 className="zf-appbar-title" style={{ fontSize: 21 }} lang={ui}>
           {ui === 'am' ? 'ዜና ብሪፍ' : 'Zena Brief'}

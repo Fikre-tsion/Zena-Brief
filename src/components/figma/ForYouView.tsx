@@ -183,11 +183,11 @@ export function ForYouView({
       {/* Sticky Top App Bar */}
       <header className="zf-appbar zf-appbar--profile">
         <img
-          src="/figma/solar-disc-v2.svg"
+          src="/figma/zena-z-logo.png"
           alt="Zena Brief"
           width={28}
           height={28}
-          style={{ display: 'block', flexShrink: 0 }}
+          style={{ display: 'block', flexShrink: 0, objectFit: 'contain' }}
         />
         <h1 className="zf-appbar-title" lang={ui}>
           {ui === 'am' ? 'ዜና ብሪፍ' : 'Zena Brief'}

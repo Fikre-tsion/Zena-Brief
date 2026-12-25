@@ -30,11 +30,11 @@ export default function GlobalError({
       }}
     >
       <img
-        src="/figma/solar-disc-v2.svg"
+        src="/figma/zena-z-logo.png"
         alt="Zena Brief"
-        width={42}
-        height={42}
-        style={{ display: 'block' }}
+        width={48}
+        height={48}
+        style={{ display: 'block', objectFit: 'contain' }}
       />
       <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>
         Zena Brief hit a hiccup
