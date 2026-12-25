@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import {
+  extractLiveFxRate,
   extractRealFigure,
   getDisplaySourceName,
   getOutletStyle,
@@ -12,7 +13,7 @@ import {
   getTopicTone,
 } from '@/lib/figma-helpers';
 import { relativeTime } from '@/lib/format';
-import type { FeedResponse, Lang, Story } from '@/lib/sources';
+import type { FeedResponse, Lang, Regulator, Story } from '@/lib/sources';
 import { filterStories, type LangFilter, type TopicFilter } from '@/lib/story-helpers';
 import { triggerHaptic } from '@/lib/telegram';
 import {
@@ -55,6 +56,18 @@ const SECTIONS: ReadonlyArray<{ id: TopicFilter; en: string; am: string }> = [
   { id: 'official', en: 'NBE Directives', am: 'ይፋዊ መመሪያ' },
 ];
 
+const REGULATOR_CHIPS: ReadonlyArray<{ id: Regulator; sourceId: string; en: string; am: string }> = [
+  { id: 'NBE', sourceId: 'nbe', en: 'NBE', am: 'NBE' },
+  { id: 'ECMA', sourceId: 'ecma', en: 'ECMA', am: 'ECMA' },
+  { id: 'ESX', sourceId: 'esx', en: 'ESX', am: 'ESX' },
+];
+
+function storyMatchesRegulator(story: Story, reg: Regulator): boolean {
+  if (story.regulators?.includes(reg)) return true;
+  const lower = reg.toLowerCase();
+  return story.articles.some((a) => a.regulator === reg || a.sourceId === lower);
+}
+
 export function HeadlinesView({
   ui,
   feed,
@@ -74,11 +87,27 @@ export function HeadlinesView({
   onOpenPlans,
 }: HeadlinesViewProps) {
   const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [regulatorFilter, setRegulatorFilter] = useState<Regulator | null>(null);
 
-  const stories = useMemo(
-    () => (feed ? filterStories(feed.stories, langFilter, topicFilter, '', 'all', savedIds) : []),
-    [feed, langFilter, savedIds, topicFilter],
+  const allStories = useMemo(() => feed?.stories ?? [], [feed]);
+
+  const regulatorCounts = useMemo(
+    () =>
+      REGULATOR_CHIPS.map((chip) => ({
+        ...chip,
+        count: allStories.filter((s) => storyMatchesRegulator(s, chip.id)).length,
+      })),
+    [allStories],
   );
+
+  const liveFx = useMemo(() => extractLiveFxRate(allStories), [allStories]);
+  const hasAnyRegStories = regulatorCounts.some((c) => c.count > 0);
+
+  const stories = useMemo(() => {
+    if (!feed) return [];
+    const base = filterStories(feed.stories, langFilter, topicFilter, '', 'all', savedIds);
+    return regulatorFilter ? base.filter((s) => storyMatchesRegulator(s, regulatorFilter)) : base;
+  }, [feed, langFilter, regulatorFilter, savedIds, topicFilter]);
 
   const currentLangLabel =
     langFilter === 'en'
@@ -159,6 +188,7 @@ export function HeadlinesView({
                 className={`zf-section-tab${active ? ' is-active' : ''}`}
                 onClick={() => {
                   triggerHaptic('select');
+                  setRegulatorFilter(null);
                   onChangeTopic(sec.id);
                 }}
               >
@@ -168,6 +198,55 @@ export function HeadlinesView({
           })}
         </div>
       </div>
+
+      {/* Compact Official Watch Rail (NBE / ECMA / ESX + live cited FX only when reported) */}
+      {(hasAnyRegStories || liveFx) && (
+        <div
+          className="zf-reg-strip"
+          role="group"
+          aria-label={ui === 'am' ? 'ይፋዊ ተቆጣጣሪ ክትትል' : 'Official regulator watch'}
+        >
+          {regulatorCounts
+            .filter((chip) => chip.count > 0 || regulatorFilter === chip.id)
+            .map((chip) => {
+              const active = regulatorFilter === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  aria-pressed={active}
+                  className={`zf-reg-pill${active ? ' is-active' : ''}`}
+                  onClick={() => {
+                    triggerHaptic('select');
+                    const next = active ? null : chip.id;
+                    setRegulatorFilter(next);
+                    if (next && topicFilter !== 'all' && topicFilter !== 'official') {
+                      onChangeTopic('all');
+                    }
+                  }}
+                >
+                  <OutletMark sourceId={chip.sourceId} sourceName={chip.en} size={15} />
+                  <span>{ui === 'am' ? chip.am : chip.en}</span>
+                  <span className="zf-reg-count">{chip.count}</span>
+                </button>
+              );
+            })}
+          {liveFx && (
+            <button
+              type="button"
+              className="zf-reg-pill is-fx"
+              title={liveFx.story.articles[0]?.title}
+              onClick={() => {
+                triggerHaptic('light');
+                onOpenStory(liveFx.story);
+              }}
+            >
+              <span>FX</span>
+              <span className="zf-reg-count">{liveFx.rate}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Dedup Summary + Language Dropdown */}
       <div className="zf-dedup-bar" style={{ position: 'relative' }}>
@@ -285,6 +364,7 @@ export function HeadlinesView({
             className="zf-dark-btn"
             style={{ marginTop: 8 }}
             onClick={() => {
+              setRegulatorFilter(null);
               onChangeTopic('all');
               onChangeLangFilter('all');
             }}

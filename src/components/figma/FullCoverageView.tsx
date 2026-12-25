@@ -100,13 +100,37 @@ export function FullCoverageView({
   const [chapter, setChapter] = useState<Chapter>('brief');
   const [rankOpen, setRankOpen] = useState(false);
   const [briefVote, setBriefVote] = useState<'helpful' | 'needs_work' | null>(null);
+  const [briefCopied, setBriefCopied] = useState(false);
   const audio = useAudioBriefing();
 
   useEffect(() => {
     setChapter('brief');
     setRankOpen(false);
     setBriefVote(null);
+    setBriefCopied(false);
   }, [story.id]);
+
+  const copyExecutiveBrief = async () => {
+    const regTag = story.regulators?.length ? ` [${story.regulators.join(' · ')}]` : '';
+    const sum = (ui === 'am' ? story.summary?.am || story.summary?.en : story.summary?.en || story.summary?.am) || lead.snippet || '';
+    const links = story.articles.slice(0, 4).map((a) => `- ${getDisplaySourceName(a, ui)}: ${a.url}`);
+    const payload = [
+      `${hl.text}${regTag}`,
+      sum ? `\n${sum}` : '',
+      links.length > 0 ? `\nSources:\n${links.join('\n')}` : '',
+      '\nVia Zena Brief (@ZenaBriefBot)',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(payload);
+      triggerHaptic('success');
+      setBriefCopied(true);
+      window.setTimeout(() => setBriefCopied(false), 2000);
+    } catch {
+      // Ignore clipboard denial in restricted WebViews.
+    }
+  };
 
   const lead = story.articles[0];
   const hl = resolveHeadline
@@ -509,32 +533,46 @@ export function FullCoverageView({
                     {para}
                   </p>
                 ))}
-                <button
-                  type="button"
-                  className="zf-btn-reset"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    color: 'var(--link)',
-                    minHeight: 34,
-                    width: 'fit-content',
-                    marginTop: 2,
-                  }}
-                  onClick={() => {
-                    triggerHaptic('light');
-                    openExternal(lead.url);
-                  }}
-                >
-                  <span>
-                    {ui === 'am'
-                      ? `ዋናውን ዘገባ በ${getDisplaySourceName(lead, ui)} ይመልከቱ`
-                      : `Read original on ${getDisplaySourceName(lead, ui)}`}
-                  </span>
-                  <IconArrowRight size={14} />
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginTop: 2 }}>
+                  <button
+                    type="button"
+                    className="zf-btn-reset"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: 'var(--link)',
+                      minHeight: 34,
+                    }}
+                    onClick={() => {
+                      triggerHaptic('light');
+                      openExternal(lead.url);
+                    }}
+                  >
+                    <span>
+                      {ui === 'am'
+                        ? `ዋናውን ዘገባ በ${getDisplaySourceName(lead, ui)} ይመልከቱ`
+                        : `Read original on ${getDisplaySourceName(lead, ui)}`}
+                    </span>
+                    <IconArrowRight size={14} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="zf-copy-brief-btn"
+                    onClick={() => void copyExecutiveBrief()}
+                  >
+                    {briefCopied
+                      ? ui === 'am'
+                        ? 'ተቀድቷል ✓'
+                        : 'Copied ✓'
+                      : ui === 'am'
+                        ? 'ማጠቃለያ ቅዳ'
+                        : 'Copy brief'}
+                  </button>
+                </div>
               </div>
             )}
 
@@ -696,32 +734,46 @@ export function FullCoverageView({
                     {para}
                   </p>
                 ))}
-                <button
-                  type="button"
-                  className="zf-btn-reset"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    color: 'var(--link)',
-                    minHeight: 34,
-                    width: 'fit-content',
-                    marginTop: 2,
-                  }}
-                  onClick={() => {
-                    triggerHaptic('light');
-                    openExternal(lead.url);
-                  }}
-                >
-                  <span>
-                    {ui === 'am'
-                      ? `ዋናውን ዘገባ በ${getDisplaySourceName(lead, ui)} ይመልከቱ`
-                      : `Read original on ${getDisplaySourceName(lead, ui)}`}
-                  </span>
-                  <IconArrowRight size={14} />
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginTop: 2 }}>
+                  <button
+                    type="button"
+                    className="zf-btn-reset"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: 'var(--link)',
+                      minHeight: 34,
+                    }}
+                    onClick={() => {
+                      triggerHaptic('light');
+                      openExternal(lead.url);
+                    }}
+                  >
+                    <span>
+                      {ui === 'am'
+                        ? `ዋናውን ዘገባ በ${getDisplaySourceName(lead, ui)} ይመልከቱ`
+                        : `Read original on ${getDisplaySourceName(lead, ui)}`}
+                    </span>
+                    <IconArrowRight size={14} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="zf-copy-brief-btn"
+                    onClick={() => void copyExecutiveBrief()}
+                  >
+                    {briefCopied
+                      ? ui === 'am'
+                        ? 'ተቀድቷል ✓'
+                        : 'Copied ✓'
+                      : ui === 'am'
+                        ? 'ማጠቃለያ ቅዳ'
+                        : 'Copy brief'}
+                  </button>
+                </div>
               </div>
             )}
 

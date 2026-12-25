@@ -186,6 +186,10 @@ export function AskNewsFigmaView({
           { q: 'የኢትዮጵያ ዋና የቢዝነስ ዜናዎችን አጠቃልልልኝ።', matchStory: other },
           { q: 'የጥበቃ ሙከራ፡ የ2030 ዓለም ዋንጫ ማን አሸነፈ?', guardrail: true, matchStory: null },
         ],
+        [
+          { q: 'ስለ ECMA፣ ESX እና የካፒታል ገበያ አዲስ መረጃ አለ?', matchStory: official },
+          { q: 'የቴሌኮም፣ ፊንቴክና ገበያ እንቅስቃሴዎችን አጠቃልል።', matchStory: banking },
+        ],
       ];
     }
 
@@ -197,6 +201,10 @@ export function AskNewsFigmaView({
       [
         { q: 'Summarize Ethiopia’s top business stories.', matchStory: other },
         { q: 'Test Guardrail: Who won the 2030 World Cup?', guardrail: true, matchStory: null },
+      ],
+      [
+        { q: 'Any ECMA, ESX, or capital market updates this week?', matchStory: official },
+        { q: 'Summarize telecom, fintech & market moves.', matchStory: banking },
       ],
     ];
   }, [feed?.stories, ui]);
