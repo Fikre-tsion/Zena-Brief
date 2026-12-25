@@ -6,12 +6,14 @@ import { detectScriptLang } from '@/lib/format';
 import { SOURCES, type AskResponse, type FeedResponse, type Lang, type Story } from '@/lib/sources';
 import { splitCitationSegments } from '@/lib/story-helpers';
 import { openExternal, triggerHaptic } from '@/lib/telegram';
+import { useAudioBriefing } from './AudioBriefingProvider';
 import {
   IconArrowRight,
   IconArrowUp,
   IconCheckCircle,
   IconShield,
   IconSparkle,
+  IconVolume,
 } from './ModernIcons';
 import { OutletMark } from './OutletMark';
 import { StoryImage } from './StoryImage';
@@ -66,6 +68,21 @@ export function AskNewsFigmaView({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const citeRefs = useRef<Map<string, HTMLElement>>(new Map());
   const exhausted = !proPreview && remainingAsks <= 0;
+
+  const sendMlFeedback = useCallback(
+    (rating: 'helpful' | 'needs_work' | 'click', featureVector?: number[]) => {
+      if (!featureVector || featureVector.length !== 7) return;
+      void fetch('/api/ask/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating, featureVector }),
+        keepalive: true,
+      }).catch(() => {
+        // Non-blocking online learning event; never disrupt reading UI.
+      });
+    },
+    [],
+  );
 
   const submitQuestion = useCallback(
     async (raw: string) => {
@@ -185,6 +202,7 @@ export function AskNewsFigmaView({
   }, [feed?.stories, ui]);
 
   const activeSuggestions = suggestedPages[promptPage % suggestedPages.length];
+  const audio = useAudioBriefing();
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto' }}>
@@ -370,7 +388,11 @@ export function AskNewsFigmaView({
           </>
         ) : (
           /* Active Conversation Turns */
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, flex: '1 1 auto' }}>
+          <div
+            style={{ display: 'flex', flexDirection: 'column', gap: 12, flex: '1 1 auto' }}
+            aria-live="polite"
+            aria-atomic="false"
+          >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.6px', color: 'var(--mute)' }}>
                 {ui === 'am' ? 'በምንጭ የተደገፈ ውይይት' : 'GROUNDED ANSWERS'}
@@ -415,11 +437,20 @@ export function AskNewsFigmaView({
                   )}
 
                   {res && !res.covered && (
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold)', marginBottom: 4 }}>
-                        {ui === 'am'
-                          ? 'በተሰበሰቡ ዜናዎች ውስጥ አልተሸፈነም'
-                          : 'Not covered in recent collected stories'}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold)' }}>
+                          {ui === 'am'
+                            ? 'በተሰበሰቡ ዜናዎች ውስጥ አልተሸፈነም'
+                            : 'Not covered in recent collected stories'}
+                        </div>
+                        {res.retrieval?.abstainedLocally && (
+                          <span className="zf-ml-chip is-guardrail">
+                            {ui === 'am'
+                              ? `አካባቢያዊ ጥበቃ · ${res.retrieval.queryMs.toFixed(1)}ms`
+                              : `Local guardrail · ${res.retrieval.queryMs.toFixed(1)}ms`}
+                          </span>
+                        )}
                       </div>
                       <p style={{ margin: 0, fontSize: 14, lineHeight: '21px', color: 'var(--gold)' }}>
                         {res.answer ||
@@ -427,6 +458,35 @@ export function AskNewsFigmaView({
                             ? 'ይህን ጥያቄ የሚደግፍ የተረጋገጠ ምንጭ የለም።'
                             : 'No verified source in the last 7 days of reporting addresses this question.')}
                       </p>
+                      <button
+                        type="button"
+                        className="zf-ask-listen-btn"
+                        aria-pressed={audio.isPlayingTrack(`ask:${turn.id}`)}
+                        onClick={() =>
+                          audio.playSingle({
+                            id: `ask:${turn.id}`,
+                            sourceLabel: 'Ask Zena',
+                            headline: turn.question,
+                            body:
+                              res.answer ||
+                              (ui === 'am'
+                                ? 'ይህን ጥያቄ የሚደግፍ የተረጋገጠ ምንጭ የለም።'
+                                : 'Not covered in recent collected stories.'),
+                            lang: detectScriptLang(res.answer || turn.question),
+                          })
+                        }
+                      >
+                        <IconVolume size={13.5} />
+                        <span>
+                          {audio.isPlayingTrack(`ask:${turn.id}`)
+                            ? ui === 'am'
+                              ? 'አቁም'
+                              : 'Pause'
+                            : ui === 'am'
+                              ? 'ያዳምጡ'
+                              : 'Listen'}
+                        </span>
+                      </button>
                     </div>
                   )}
 
@@ -463,6 +523,59 @@ export function AskNewsFigmaView({
                         )}
                       </p>
 
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className={`zf-ask-listen-btn${audio.isPlayingTrack(`ask:${turn.id}`) ? ' is-live' : ''}`}
+                          aria-pressed={audio.isPlayingTrack(`ask:${turn.id}`)}
+                          aria-label={
+                            audio.isPlayingTrack(`ask:${turn.id}`)
+                              ? ui === 'am'
+                                ? 'መልሱን ማንበብ አቁም'
+                                : 'Pause answer audio'
+                              : ui === 'am'
+                                ? 'መልሱን በድምፅ ያዳምጡ'
+                                : 'Listen to grounded answer'
+                          }
+                          onClick={() =>
+                            audio.playSingle({
+                              id: `ask:${turn.id}`,
+                              sourceLabel: ui === 'am' ? 'ዜና ብሪፍ AI' : 'Ask Zena',
+                              headline: turn.question,
+                              body: res.answer,
+                              lang: detectScriptLang(res.answer),
+                            })
+                          }
+                        >
+                          {audio.isPlayingTrack(`ask:${turn.id}`) ? (
+                            <span className="zf-wave is-live is-compact" aria-hidden="true">
+                              <i />
+                              <i />
+                              <i />
+                            </span>
+                          ) : (
+                            <IconVolume size={13.5} />
+                          )}
+                          <span>
+                            {audio.isPlayingTrack(`ask:${turn.id}`)
+                              ? ui === 'am'
+                                ? 'አቁም'
+                                : 'Pause'
+                              : ui === 'am'
+                                ? 'ያዳምጡ'
+                                : 'Listen'}
+                          </span>
+                        </button>
+                        {res.retrieval && (
+                          <span
+                            className="zf-ml-chip"
+                            title={`${res.retrieval.modelVersion} · ${res.retrieval.candidatesScored} scored · ${res.retrieval.queryMs.toFixed(1)}ms`}
+                          >
+                            {Math.round(res.retrieval.confidence * 100)}% {ui === 'am' ? 'ተመሳሳይነት' : 'match'} · {res.retrieval.modelVersion.replace('zena-ir-', '')}
+                          </span>
+                        )}
+                      </div>
+
                       {res.citations.length > 0 && (
                         <>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -497,6 +610,7 @@ export function AskNewsFigmaView({
                                   className={`zf-cite-row${highlighted === key ? ' is-highlighted' : ''}`}
                                   onClick={() => {
                                     triggerHaptic('light');
+                                    sendMlFeedback('click', res.retrieval?.learningFeatures);
                                     openExternal(cite.url);
                                   }}
                                 >
@@ -537,6 +651,7 @@ export function AskNewsFigmaView({
                                 onClick={() => {
                                   triggerHaptic('select');
                                   setTurnVotes((v) => ({ ...v, [turn.id]: 'helpful' }));
+                                  sendMlFeedback('helpful', res.retrieval?.learningFeatures);
                                   onFeedback('helpful', turn.id);
                                 }}
                               >
@@ -549,6 +664,7 @@ export function AskNewsFigmaView({
                                 onClick={() => {
                                   triggerHaptic('select');
                                   setTurnVotes((v) => ({ ...v, [turn.id]: 'needs_work' }));
+                                  sendMlFeedback('needs_work', res.retrieval?.learningFeatures);
                                   onFeedback('needs_work', turn.id);
                                 }}
                               >
