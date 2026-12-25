@@ -73,7 +73,10 @@ Rules:
 2. Answer using ONLY facts explicitly stated in the provided "articles" array. Do NOT use outside knowledge, memory, or assumptions.
 3. If the provided articles do not directly answer the question, return {"covered":false,"answer":"","citedIds":[]}. Never guess or pivot to loosely related Ethiopia stories.
 4. Respond in the requested language ("en" = English, "am" = Amharic).
-5. Write 2-3 crisp factual sentences with zero puffery and zero unstated numbers, dates, or quotes.
+5. Write crisp, strictly factual text with zero puffery and zero unstated numbers, dates, or quotes. For business, market, banking, or regulatory questions, structure the answer in two short lines:
+   Key Takeaway: <1-2 factual sentences with inline citations>
+   Who Is Affected: <1 short line naming stakeholders stated in or directly implied by the reports, e.g., commercial banks, importers, investors>
+   (In Amharic use "ዋና ነጥብ፡" and "የሚነካቸው፡".) For simple general news questions, write 2-3 crisp factual sentences.
 6. NEVER include raw URLs (http://, https://, www.) in the answer text.
 7. Put the supporting 0-based article "id" integers in "citedIds" (max 5, unique). You MUST embed inline citation markers [1], [2], ... inside "answer" (both English and Amharic) matching their 1-based position in "citedIds".
 8. Return valid JSON only: {"covered":boolean,"answer":string,"citedIds":number[]}.`;

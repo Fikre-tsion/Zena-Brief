@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatDecisionBriefCopy, parseDecisionBrief } from '@/lib/decision-brief';
 import { getOutletStyle, getStoryImageUrl, getTopicTone } from '@/lib/figma-helpers';
 import { detectScriptLang } from '@/lib/format';
 import { SOURCES, type AskResponse, type FeedResponse, type Lang, type Story } from '@/lib/sources';
@@ -19,7 +20,7 @@ import { OutletMark } from './OutletMark';
 import { StoryImage } from './StoryImage';
 import { UpgradePill } from './UpgradePill';
 
-export const FREE_ASK_LIMIT = 7;
+export const FREE_ASK_LIMIT = 3;
 
 interface AskTurn {
   id: string;
@@ -39,6 +40,7 @@ interface AskNewsFigmaViewProps {
   onAskSucceeded: () => void;
   onOpenPro: () => void;
   onFeedback?: (rating: 'helpful' | 'needs_work', contextId: string) => void;
+  onToast?: (message: string) => void;
 }
 
 const SOURCE_ID_BY_NAME = new Map(SOURCES.map((s) => [s.name.toLowerCase(), s.id]));
@@ -58,6 +60,7 @@ export function AskNewsFigmaView({
   onAskSucceeded,
   onOpenPro,
   onFeedback,
+  onToast,
 }: AskNewsFigmaViewProps) {
   const [input, setInput] = useState('');
   const [asking, setAsking] = useState(false);
@@ -148,17 +151,18 @@ export function AskNewsFigmaView({
 
   const copyTurn = async (turn: AskTurn) => {
     if (!turn.response) return;
-    const lines = [turn.response.answer];
-    if (turn.response.citations.length > 0) {
-      lines.push('');
-      turn.response.citations.forEach((c, i) => {
-        lines.push(`[${i + 1}] ${c.sourceName}: ${c.title} — ${c.url}`);
-      });
-    }
+    const text = formatDecisionBriefCopy(
+      turn.question,
+      turn.response.answer,
+      turn.response.citations,
+      ui,
+    );
     try {
-      await navigator.clipboard.writeText(lines.join('\n'));
+      await navigator.clipboard.writeText(text);
+      triggerHaptic('success');
       setCopiedId(turn.id);
-      window.setTimeout(() => setCopiedId((c) => (c === turn.id ? null : c)), 1800);
+      onToast?.(ui === 'am' ? 'ከምንጮች ጋር ተቀድቷል ✓' : 'Copied with citations ✓');
+      window.setTimeout(() => setCopiedId((c) => (c === turn.id ? null : c)), 2200);
     } catch {
       // Ignore clipboard denials.
     }
@@ -227,19 +231,22 @@ export function AskNewsFigmaView({
           {ui === 'am' ? 'ዜና ብሪፍ' : 'Zena Brief'}
         </h1>
 
-        {!proPreview && (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-              padding: '6px 10px',
-              borderRadius: 99,
-              backgroundColor: 'var(--soft)',
-              fontSize: 11.5,
-              fontWeight: 600,
-              color: 'var(--ink)',
-              whiteSpace: 'nowrap',
+        <UpgradePill
+          ui={ui}
+          proPreview={proPreview}
+          variant="compact"
+          onClick={onOpenPro}
+        />
+      </header>
+
+      {!proPreview && (
+        <div className="zf-ask-quota-row">
+          <button
+            type="button"
+            className="zf-ask-quota-chip"
+            onClick={() => {
+              triggerHaptic('select');
+              onOpenPro();
             }}
           >
             <span
@@ -248,23 +255,21 @@ export function AskNewsFigmaView({
                 height: 6,
                 borderRadius: 999,
                 backgroundColor: exhausted ? 'var(--gold)' : 'var(--signal)',
+                flexShrink: 0,
               }}
             />
-            <span>
+            <span lang={ui}>
               {ui === 'am'
-                ? `${remainingAsks}/${FREE_ASK_LIMIT} ነጻ`
-                : `${remainingAsks}/${FREE_ASK_LIMIT} free`}
+                ? `${remainingAsks} ነጻ ማጠቃለያ ቀርቷል`
+                : `${remainingAsks} free ${remainingAsks === 1 ? 'brief' : 'briefs'} left today`}
             </span>
-          </span>
-        )}
-
-        <UpgradePill
-          ui={ui}
-          proPreview={proPreview}
-          variant="compact"
-          onClick={onOpenPro}
-        />
-      </header>
+            <span aria-hidden="true">·</span>
+            <span style={{ color: 'var(--link)', fontWeight: 700 }}>
+              {ui === 'am' ? 'ያሳድጉ' : 'Upgrade'}
+            </span>
+          </button>
+        </div>
+      )}
 
       <div style={{ padding: '2px 18px 14px', display: 'flex', flexDirection: 'column', flex: '1 1 auto', gap: 12 }}>
         {/* Empty State: Glowing Floating Orb + Greeting + Suggested Cards */}
@@ -511,25 +516,56 @@ export function AskNewsFigmaView({
                         </span>
                       </div>
 
-                      <p
-                        style={{ margin: 0, fontSize: 15, lineHeight: '23px', color: 'var(--body)' }}
-                        lang={detectScriptLang(res.answer)}
-                      >
-                        {splitCitationSegments(res.answer, res.citations.length).map((seg, i) =>
-                          seg.type === 'cite' ? (
-                            <button
-                              key={`c-${i}-${seg.index}`}
-                              type="button"
-                              className="zf-cite-chip"
-                              onClick={() => jumpToCite(turn.id, seg.index)}
-                            >
-                              [{seg.index}]
-                            </button>
-                          ) : (
-                            <span key={`t-${i}`}>{seg.value}</span>
-                          ),
-                        )}
-                      </p>
+                      {(() => {
+                        const parsedBrief = parseDecisionBrief(res.answer);
+                        const renderInline = (text: string, prefix: string) =>
+                          splitCitationSegments(text, res.citations.length).map((seg, i) =>
+                            seg.type === 'cite' ? (
+                              <button
+                                key={`${prefix}-c-${i}-${seg.index}`}
+                                type="button"
+                                className="zf-cite-chip"
+                                onClick={() => jumpToCite(turn.id, seg.index)}
+                              >
+                                [{seg.index}]
+                              </button>
+                            ) : (
+                              <span key={`${prefix}-t-${i}`}>{seg.value}</span>
+                            ),
+                          );
+
+                        if (parsedBrief.keyTakeaway || parsedBrief.whoIsAffected) {
+                          return (
+                            <div className="zf-brief-structured" lang={detectScriptLang(res.answer)}>
+                              {parsedBrief.keyTakeaway && (
+                                <p style={{ margin: 0, fontSize: 15, lineHeight: '23px', color: 'var(--ink)' }}>
+                                  <strong className="zf-brief-label">
+                                    {ui === 'am' ? 'ዋና ነጥብ፡ ' : 'Key Takeaway: '}
+                                  </strong>
+                                  {renderInline(parsedBrief.keyTakeaway, 'kt')}
+                                </p>
+                              )}
+                              {parsedBrief.whoIsAffected && (
+                                <p style={{ margin: 0, fontSize: 13.5, lineHeight: '20px', color: 'var(--body)' }}>
+                                  <strong className="zf-brief-label is-affected">
+                                    {ui === 'am' ? 'የሚነካቸው፡ ' : 'Who Is Affected: '}
+                                  </strong>
+                                  {renderInline(parsedBrief.whoIsAffected, 'wa')}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <p
+                            style={{ margin: 0, fontSize: 15, lineHeight: '23px', color: 'var(--body)' }}
+                            lang={detectScriptLang(res.answer)}
+                          >
+                            {renderInline(res.answer, 'p')}
+                          </p>
+                        );
+                      })()}
 
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                         <button
@@ -597,7 +633,7 @@ export function AskNewsFigmaView({
                               onClick={() => void copyTurn(turn)}
                             >
                               {copiedId === turn.id
-                                ? ui === 'am' ? 'ተቀድቷል' : 'Copied'
+                                ? ui === 'am' ? 'ከምንጮች ጋር ተቀድቷል ✓' : 'Copied with citations ✓'
                                 : ui === 'am' ? 'ቅዳ' : 'Copy'}
                             </button>
                           </div>
@@ -699,7 +735,7 @@ export function AskNewsFigmaView({
                   {ui === 'am' ? `ዛሬ ${FREE_ASK_LIMIT}/${FREE_ASK_LIMIT} ተጠቅመዋል` : `${FREE_ASK_LIMIT}/${FREE_ASK_LIMIT} used today`}
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--mute)', marginTop: 2 }} lang={ui}>
-                  {ui === 'am' ? 'ሰፊ Ask Zena · 200 ብር/ወር' : 'Expanded Ask Zena · 200 ETB/mo'}
+                  {ui === 'am' ? 'ያልተገደበ Ask AI · 200 ብር/ወር' : 'Unlimited Ask AI · 200 ETB/mo'}
                 </div>
               </div>
 

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { ProProvider } from '@/lib/prefs';
 import type { Lang } from '@/lib/sources';
 import { getTelegram, isTelegramContext, openExternal, triggerHaptic } from '@/lib/telegram';
-import { IconArrowRight, IconShield } from './figma/ModernIcons';
+import { IconArrowRight, IconBuilding, IconCheck, IconShield } from './figma/ModernIcons';
 import { IconX } from './Icons';
 
 export const PENDING_CHAPA_KEY = 'zb:chapa:pending';
@@ -27,6 +27,7 @@ interface SimulatedCheckoutSheetProps {
   firstName?: string | null;
   onConfirm: (provider: ProProvider) => void;
   onClose: () => void;
+  onRequestTeamAccess?: () => void;
 }
 
 export function SimulatedCheckoutSheet({
@@ -37,6 +38,7 @@ export function SimulatedCheckoutSheet({
   firstName,
   onConfirm,
   onClose,
+  onRequestTeamAccess,
 }: SimulatedCheckoutSheetProps) {
   const isAm = ui === 'am';
   const [contact, setContact] = useState('');
@@ -291,6 +293,35 @@ export function SimulatedCheckoutSheet({
             </div>
           </div>
 
+          {!isEnterprise && (
+            <ul className="zf-pro-bullets" aria-label={isAm ? 'የፕሮ ጥቅሞች' : 'Pro benefits'}>
+              <li lang={ui}>
+                <IconCheck size={14} style={{ color: 'var(--green-ink)', flexShrink: 0 }} />
+                <span>
+                  {isAm
+                    ? 'ያልተገደበ Ask AI በምንጭ ማገናኛዎች'
+                    : 'Unlimited grounded Ask AI with source citations'}
+                </span>
+              </li>
+              <li lang={ui}>
+                <IconCheck size={14} style={{ color: 'var(--green-ink)', flexShrink: 0 }} />
+                <span>
+                  {isAm
+                    ? 'ፈጣን የNBE፣ ECMA እና ESX መመሪያ ማሳወቂያዎች'
+                    : 'Instant NBE, ECMA & ESX regulatory alerts'}
+                </span>
+              </li>
+              <li lang={ui}>
+                <IconCheck size={14} style={{ color: 'var(--green-ink)', flexShrink: 0 }} />
+                <span>
+                  {isAm
+                    ? 'ሙሉ EN/አማ የእግር ጉዞ ድምፅ ማጠቃለያ'
+                    : 'Full EN/AM Walking Mode neural audio briefings'}
+                </span>
+              </li>
+            </ul>
+          )}
+
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)' }} lang={ui}>
               {isAm ? 'ኢሜይል ወይም ስልክ (አማራጭ)' : 'Email or phone (optional)'}
@@ -410,7 +441,7 @@ export function SimulatedCheckoutSheet({
           </div>
         </div>
 
-        <div className="zb-sheet-footer" style={{ backgroundColor: 'var(--paper)', borderTopColor: 'var(--line)' }}>
+        <div className="zb-sheet-footer" style={{ backgroundColor: 'var(--paper)', borderTopColor: 'var(--line)', flexDirection: 'column', gap: 10 }}>
           <button
             type="button"
             disabled={submitting}
@@ -421,7 +452,7 @@ export function SimulatedCheckoutSheet({
                 : `Pay ${planRate} with Chapa (Test)`
             }
             style={{
-              flex: '1 1 auto',
+              width: '100%',
               minHeight: 52,
               borderRadius: 999,
               border: '1px solid rgba(125, 200, 62, 0.28)',
@@ -457,6 +488,33 @@ export function SimulatedCheckoutSheet({
               </>
             )}
           </button>
+
+          <div className="zf-b2b-card">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0, flex: '1 1 auto' }}>
+              <span className="zf-b2b-icon" aria-hidden="true">
+                <IconBuilding size={15} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink)', lineHeight: '16px' }} lang={ui}>
+                  {isAm ? 'ለባንኮች፣ የሕግ ቢሮዎች እና ቡድኖች' : 'For Banks, Law Firms & Teams'}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--mute)', lineHeight: '16px' }} lang={ui}>
+                  {isAm ? 'ብዙ መቀመጫዎች እና ብጁ ክትትል' : 'Bulk seats & custom regulatory watchlists'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="zf-b2b-btn"
+              onClick={() => {
+                triggerHaptic('light');
+                openExternal('https://t.me/ZenaBriefBot?start=b2b');
+                onRequestTeamAccess?.();
+              }}
+            >
+              {isAm ? 'የቡድን መዳረሻ' : 'Request Team Access'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

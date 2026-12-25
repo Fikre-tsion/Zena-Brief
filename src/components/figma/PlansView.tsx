@@ -70,8 +70,8 @@ const TIERS: Record<PlanTier, TierConfig> = {
         icon: <IconSparkle size={15} />,
         title: { en: 'Ask Zena', am: 'Ask Zena' },
         desc: {
-          en: 'Up to 5 AI-powered questions per day.*',
-          am: 'በቀን እስከ 5 የAI ጥያቄዎች።*',
+          en: 'Up to 3 AI-powered decision briefs per day.',
+          am: 'በቀን እስከ 3 የAI ማጠቃለያዎች።',
         },
       },
       {
@@ -192,8 +192,8 @@ const COMPARE_ROWS: Array<{
   { label: { en: 'Daily Top 5 briefing', am: 'የዕለቱ 5 ዋና ዜናዎች' }, free: true, pro: true },
   {
     label: { en: 'Ask Zena AI questions', am: 'Ask Zena AI ጥያቄዎች' },
-    free: { en: '5/day*', am: '5/ቀን*' },
-    pro: { en: 'Expanded', am: 'ሰፊ' },
+    free: { en: '3/day', am: '3/ቀን' },
+    pro: { en: 'Unlimited', am: 'ያልተገደበ' },
   },
   { label: { en: 'English & Amharic', am: 'English እና አማርኛ' }, free: true, pro: true },
   { label: { en: 'Multiple perspectives', am: 'ብዙ አመለካከቶች' }, free: true, pro: true },
@@ -442,8 +442,8 @@ export function PlansView({
                 </section>
                 <p className="zf-tier-footnote" lang={ui}>
                   {isAm
-                    ? '*በቀደምት ተደራሽነት ጊዜ በቀን 7 ጥያቄዎች ይገኛሉ።'
-                    : '*7 AI questions/day are open during early access; steady-state Free is 5/day.'}
+                    ? 'ነጻ እቅድ በቀን 3 የAsk Zena ጥያቄዎችን ይሰጣል።'
+                    : 'Free includes 3 grounded Ask Zena briefs per day.'}
                 </p>
               </>
             ) : (

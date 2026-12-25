@@ -8,6 +8,11 @@ import {
   validateAskOutput,
 } from '../src/lib/ask-guard';
 import { basicGroups, inferTopic, toStories } from '../src/lib/cluster';
+import {
+  formatDecisionBriefCopy,
+  matchesWatchlist,
+  parseDecisionBrief,
+} from '../src/lib/decision-brief';
 import { detectLang, normalizeUrl, parseTelegram, scrubPii } from '../src/lib/fetcher';
 import { getTimeGreeting } from '../src/lib/figma-helpers';
 import { isAllowedImageUrl } from '../src/lib/image-policy';
@@ -391,5 +396,106 @@ describe('Accessible TTS speech chunker & sanitizer (tts.ts)', () => {
     // Existing WAV bytes pass through untouched.
     const same = ensureWavBytes(wav, 'audio/wav');
     assert.equal(same.byteLength, wav.byteLength);
+  });
+});
+
+describe('Regulatory watchlist & Decision Brief helpers (decision-brief.ts)', () => {
+  it('filters stories across NBE & Banking, ECMA & ESX, and FX & Policy without substring false positives', () => {
+    const stories = toStories(
+      [
+        {
+          articles: [
+            makeArticle({
+              id: 'wl-nbe',
+              sourceId: 'addis-fortune',
+              title: 'Commercial banks raise paid-up capital ahead of deadline',
+              snippet: 'CBE and peers respond to the latest capital framework.',
+              url: 'https://addisfortune.news/banks-capital',
+            }),
+          ],
+        },
+        {
+          articles: [
+            makeArticle({
+              id: 'wl-ecma',
+              sourceId: 'shega',
+              title: 'ESX opens brokerage onboarding with ECMA oversight',
+              snippet: 'New securities exchange listing milestones announced.',
+              url: 'https://shega.co/esx-ecma-update',
+            }),
+          ],
+        },
+        {
+          articles: [
+            makeArticle({
+              id: 'wl-fx',
+              sourceId: 'capital',
+              title: 'New customs excise tax directive affects importers',
+              snippet: 'Revised birr tariff schedule published.',
+              url: 'https://capitalethiopia.com/customs-tax',
+            }),
+          ],
+        },
+        {
+          articles: [
+            makeArticle({
+              id: 'wl-other',
+              sourceId: 'ena',
+              title: 'Highway embankment syntax museum opens in regional town',
+              snippet: 'Cultural exhibition welcomes local students.',
+              url: 'https://t.me/EthiopianNewsA/99999',
+            }),
+          ],
+        },
+      ],
+      NOW,
+    );
+    const nbeStory = stories.find((s) => s.id === 'wl-nbe')!;
+    const ecmaStory = stories.find((s) => s.id === 'wl-ecma')!;
+    const fxStory = stories.find((s) => s.id === 'wl-fx')!;
+    const unrelatedStory = stories.find((s) => s.id === 'wl-other')!;
+
+    assert.equal(matchesWatchlist(nbeStory, 'nbe-banking'), true);
+    assert.equal(matchesWatchlist(ecmaStory, 'ecma-esx'), true);
+    assert.equal(matchesWatchlist(fxStory, 'fx-policy'), true);
+    assert.equal(matchesWatchlist(unrelatedStory, 'all'), true);
+    assert.equal(matchesWatchlist(unrelatedStory, 'nbe-banking'), false);
+    assert.equal(matchesWatchlist(unrelatedStory, 'ecma-esx'), false);
+    assert.equal(matchesWatchlist(unrelatedStory, 'fx-policy'), false);
+  });
+
+  it('parses structured Decision Briefs and formats verified copy with citations and bot footer', () => {
+    const raw =
+      'Key Takeaway: NBE raised minimum bank capital to 15 billion birr by 2032 [1].\nWho Is Affected: Commercial banks and equity investors [1].';
+    const parsed = parseDecisionBrief(raw);
+    assert.match(parsed.keyTakeaway ?? '', /15 billion birr/);
+    assert.match(parsed.whoIsAffected ?? '', /Commercial banks/);
+
+    const amParsed = parseDecisionBrief('ዋና ነጥብ፡ ባንኮች ካፒታላቸውን ያሳድጋሉ [1]።\nየሚነካቸው፡ የንግድ ባንኮች [1]።');
+    assert.match(amParsed.keyTakeaway ?? '', /ካፒታላቸውን/);
+    assert.match(amParsed.whoIsAffected ?? '', /ባንኮች/);
+
+    const plain = parseDecisionBrief('No structured headers here.');
+    assert.equal(plain.keyTakeaway, null);
+    assert.equal(plain.whoIsAffected, null);
+
+    const copied = formatDecisionBriefCopy(
+      'What happened in banking?',
+      raw,
+      [
+        {
+          title: 'Banks prepare for higher capital',
+          sourceName: 'Addis Fortune',
+          url: 'https://addisfortune.news/banks-capital',
+        },
+      ],
+      'en',
+    );
+    assert.match(copied, /Q: What happened in banking\?/);
+    assert.match(copied, /Key Takeaway:/);
+    assert.match(copied, /Who Is Affected:/);
+    assert.match(copied, /\[1\] Banks prepare for higher capital \(Addis Fortune\)/);
+    assert.match(copied, /https:\/\/addisfortune\.news\/banks-capital/);
+    assert.match(copied, /— Verified brief via @ZenaBriefBot$/);
   });
 });

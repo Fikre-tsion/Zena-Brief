@@ -2,6 +2,12 @@
 
 import { useMemo, useState } from 'react';
 import {
+  getWatchlistOption,
+  matchesWatchlist,
+  WATCHLIST_OPTIONS,
+  type WatchlistFilter,
+} from '@/lib/decision-brief';
+import {
   extractRealFigure,
   formatDualBriefingHeader,
   formatShortDate,
@@ -60,6 +66,7 @@ interface ForYouViewProps {
   onRetry: () => void;
   proPreview?: boolean;
   onOpenPlans?: () => void;
+  onAskAbout?: (question: string) => void;
 }
 
 function getRingShortLabel(story: Story, ui: Lang): string {
@@ -102,12 +109,20 @@ export function ForYouView({
   onRetry,
   proPreview = false,
   onOpenPlans,
+  onAskAbout,
 }: ForYouViewProps) {
   const [aiBriefOpen, setAiBriefOpen] = useState(false);
+  const [watchlist, setWatchlist] = useState<WatchlistFilter>('all');
   const audio = useAudioBriefing();
 
   const stories = feed?.stories ?? [];
+  const filteredStories = useMemo(
+    () => (watchlist === 'all' ? stories : stories.filter((s) => matchesWatchlist(s, watchlist))),
+    [stories, watchlist],
+  );
   const topFive = useMemo(() => stories.slice(0, 5), [stories]);
+  const activeStories = watchlist === 'all' ? topFive : filteredStories.slice(0, 5);
+  const activeWatchOpt = getWatchlistOption(watchlist);
 
   const buildTrack = (story: Story): AudioTrack => {
     const leadArt = story.articles[0];
@@ -171,8 +186,8 @@ export function ForYouView({
     const seen = base.filter((s) => readIds.has(s.id));
     return [...unseen, ...seen];
   }, [readIds, stories, topFive]);
-  const lead = topFive[0] ?? null;
-  const rest = topFive.slice(1);
+  const lead = activeStories[0] ?? null;
+  const rest = activeStories.slice(1);
   const readCount = topFive.filter((s) => readIds.has(s.id)).length;
   const nextDailyFive = useMemo(
     () => topFive.find((s) => !readIds.has(s.id)) ?? topFive[0] ?? null,
@@ -407,6 +422,81 @@ export function ForYouView({
           </span>
         </button>
       </div>
+
+      {/* Regulatory Watchlist Filter Bar */}
+      {!loading && !hardError && stories.length > 0 && (
+        <div
+          className="zf-reg-strip"
+          role="tablist"
+          aria-label={ui === 'am' ? 'የቁጥጥር ክትትል ማጣሪያ' : 'Regulatory watchlist filter'}
+          style={{ paddingTop: 2, paddingBottom: 10 }}
+        >
+          {WATCHLIST_OPTIONS.map((opt) => {
+            const active = watchlist === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`zf-reg-pill${active ? ' is-active' : ''}`}
+                style={{ paddingLeft: 12, paddingRight: 12 }}
+                onClick={() => {
+                  triggerHaptic('select');
+                  setWatchlist(opt.id);
+                }}
+              >
+                <span lang={ui}>{ui === 'am' ? opt.am : opt.en}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Empty Watchlist State with direct Ask AI shortcut */}
+      {!loading && !hardError && watchlist !== 'all' && activeStories.length === 0 && (
+        <div className="zf-watchlist-empty" role="status">
+          <h3 className="zf-serif" style={{ margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--ink)' }} lang={ui}>
+            {ui === 'am'
+              ? `ለ${activeWatchOpt.am} አዲስ ዜና የለም`
+              : `No live ${activeWatchOpt.en} stories right now`}
+          </h3>
+          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--body)', lineHeight: '20px' }} lang={ui}>
+            {ui === 'am'
+              ? 'ባለፉት 7 ቀናት ውስጥ የወጡ ተዛማጅ ዘገባዎችን Ask Zena ይጠይቁ።'
+              : 'Ask Zena to check our full 7-day archive for any related briefings.'}
+          </p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+            {onAskAbout && (
+              <button
+                type="button"
+                className="zf-dark-btn"
+                onClick={() => {
+                  triggerHaptic('light');
+                  onAskAbout(ui === 'am' ? activeWatchOpt.askAm : activeWatchOpt.askEn);
+                }}
+              >
+                <span>
+                  {ui === 'am'
+                    ? `ስለ ${activeWatchOpt.am} AI ይጠይቁ →`
+                    : `Ask AI about ${activeWatchOpt.en} →`}
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="zf-copy-brief-btn"
+              style={{ minHeight: 38, padding: '0 14px' }}
+              onClick={() => {
+                triggerHaptic('select');
+                setWatchlist('all');
+              }}
+            >
+              {ui === 'am' ? 'ሁሉንም አሳይ' : 'Show all'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Loading Skeleton */}
       {loading && (

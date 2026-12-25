@@ -565,6 +565,7 @@ export default function Home() {
               onGoHeadlines={handleGoHeadlines}
               onRetry={() => void loadFeed(false)}
               proPreview={prefs.proPreview}
+              onAskAbout={handleAskSeed}
               onOpenPlans={() => {
                 setPlansOpen(true);
                 window.scrollTo({ top: 0, behavior: 'auto' });
@@ -608,6 +609,7 @@ export default function Home() {
               onAskSucceeded={handleAskSucceeded}
               onOpenPro={() => setPlansOpen(true)}
               onFeedback={(rating, id) => recordFeedback(`ask:${rating}`, id)}
+              onToast={showToast}
             />
           </div>
         ) : (
@@ -740,6 +742,13 @@ export default function Home() {
           }
         }}
         onClose={() => setCheckoutProvider(null)}
+        onRequestTeamAccess={() =>
+          showToast(
+            prefs.ui === 'am'
+              ? 'የቡድን መዳረሻ ጥያቄ በቴሌግራም ተከፍቷል'
+              : 'Opening team access request in @ZenaBriefBot…',
+          )
+        }
       />
 
       {toast && (

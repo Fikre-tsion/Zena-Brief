@@ -4,7 +4,7 @@ import type { Article, AskCitation, AskResponse, Lang } from './sources';
 
 export const MAX_CONTEXT_ARTICLES = 85;
 export const MAX_CITATIONS = 5;
-export const MAX_ANSWER_LEN = 900;
+export const MAX_ANSWER_LEN = 1100;
 
 export const NOT_COVERED: Record<Lang, string> = {
   en: 'Not covered in recent collected stories.',
@@ -61,8 +61,10 @@ export function stripRawUrls(text: string): string {
   return text
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/\bwww\.\S+/gi, '')
-    .replace(/\s+([.,;:!?])/g, '$1')
-    .replace(/\s+/g, ' ')
+    .replace(/[^\S\n]+([.,;:!?])/g, '$1')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
