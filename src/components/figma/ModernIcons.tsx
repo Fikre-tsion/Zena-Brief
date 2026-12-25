@@ -416,3 +416,63 @@ export function IconGradCap({ size = 15, ...rest }: IconProps) {
     </svg>
   );
 }
+
+export function IconPlay({ size = 18, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path
+        d="M7.5 5.4c0-.95 1.04-1.53 1.85-1.03l10.3 6.32a1.2 1.2 0 0 1 0 2.04l-10.3 6.32c-.81.5-1.85-.08-1.85-1.03V5.4Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+export function IconPause({ size = 18, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <rect x="6.5" y="5" width="4" height="14" rx="1.4" fill="currentColor" />
+      <rect x="13.5" y="5" width="4" height="14" rx="1.4" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function IconSkipNext({ size = 18, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M6.2 5.6a1.1 1.1 0 0 1 1.7-.92l8.1 5.4v-4.5a1 1 0 1 1 2 0v12.84a1 1 0 1 1-2 0v-4.5l-8.1 5.4a1.1 1.1 0 0 1-1.7-.92V5.6Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function IconSkipPrev({ size = 18, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M17.8 5.6a1.1 1.1 0 0 0-1.7-.92l-8.1 5.4v-4.5a1 1 0 1 0-2 0v12.84a1 1 0 1 0 2 0v-4.5l8.1 5.4a1.1 1.1 0 0 0 1.7-.92V5.6Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function IconVolume({ size = 18, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path
+        d="M4.5 9.5h3.2l4.1-3.5a.8.8 0 0 1 1.3.6v10.8a.8.8 0 0 1-1.3.6l-4.1-3.5H4.5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z"
+        stroke="currentColor"
+        strokeWidth={1.85}
+        strokeLinejoin="round"
+      />
+      <path d="M16.2 9.1a4 4 0 0 1 0 5.8M18.9 6.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconHeadphones({ size = 16, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M4.5 13.5v-1.5a7.5 7.5 0 0 1 15 0v1.5" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" />
+      <rect x="3.5" y="12.5" width="4" height="6.8" rx="2" stroke="currentColor" strokeWidth={1.8} />
+      <rect x="16.5" y="12.5" width="4" height="6.8" rx="2" stroke="currentColor" strokeWidth={1.8} />
+    </svg>
+  );
+}

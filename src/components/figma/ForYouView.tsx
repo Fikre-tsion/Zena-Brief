@@ -18,6 +18,8 @@ import {
 import { relativeTime } from '@/lib/format';
 import type { FeedResponse, Lang, Story } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
+import { extractStoryBody } from '@/lib/tts';
+import { useAudioBriefing, type AudioTrack } from './AudioBriefingProvider';
 import {
   IconArrowRight,
   IconBookmark,
@@ -29,6 +31,7 @@ import {
   IconSearch,
   IconShare,
   IconSparkle,
+  IconVolume,
 } from './ModernIcons';
 import { GreetingBar } from './GreetingBar';
 import { OutletMark, OutletStack } from './OutletMark';
@@ -102,9 +105,52 @@ export function ForYouView({
   onOpenPlans,
 }: ForYouViewProps) {
   const [aiBriefOpen, setAiBriefOpen] = useState(false);
+  const audio = useAudioBriefing();
 
   const stories = feed?.stories ?? [];
   const topFive = useMemo(() => stories.slice(0, 5), [stories]);
+
+  const buildTrack = (story: Story): AudioTrack => {
+    const leadArt = story.articles[0];
+    const hl = resolveHeadline
+      ? resolveHeadline(story)
+      : { ...getStoryHeadline(story, ui), translated: false };
+    const sumRes = resolveSummary ? resolveSummary(story) : null;
+    const body = sumRes?.text || extractStoryBody(story, ui, false);
+    const otherLang: Lang = ui === 'am' ? 'en' : 'am';
+    const altArt = story.articles.find((a) => a.lang === otherLang);
+    const altSummary = otherLang === 'en' ? story.summary?.en : story.summary?.am;
+    const altHeadline = altArt?.title?.trim() || (otherLang === 'en' ? altSummary?.slice(0, 120) : '');
+    const altBody = altSummary?.trim() || altArt?.snippet?.trim() || '';
+    const hasAlt = Boolean(altHeadline && altHeadline !== hl.text);
+
+    return {
+      id: `story:${story.id}`,
+      sourceLabel: getDisplaySourceName(leadArt, ui),
+      headline: hl.text,
+      body,
+      lang: hl.lang,
+      ...(hasAlt
+        ? {
+            altLang: {
+              lang: otherLang,
+              headline: altHeadline || '',
+              body: altBody || altHeadline || '',
+            },
+          }
+        : {}),
+      story,
+    };
+  };
+
+  const handleListenTopFive = () => {
+    if (topFive.length === 0) return;
+    if (audio.status === 'playing' && audio.queue.length > 1) {
+      audio.setExpanded(true);
+      return;
+    }
+    audio.playQueue(topFive.map((s) => buildTrack(s)), 0, true);
+  };
   // Diverse top trending publishers & their latest/top story (never 4 identical "Policy" rings!).
   const trendingSourceRings = useMemo(() => {
     const picked: Story[] = [];
@@ -203,6 +249,8 @@ export function ForYouView({
         firstName={cleanName}
         ethDate={dualDate.eth}
         proPreview={proPreview}
+        onListenTopFive={topFive.length > 0 ? handleListenTopFive : undefined}
+        audioPlaying={audio.status === 'playing' && audio.queue.length > 1}
       />
 
       {/* Horizontal Top Trending News Sources Rings (1 top story per distinct publisher) */}
@@ -506,25 +554,27 @@ export function ForYouView({
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 7,
+                    gap: 5,
                     minHeight: 40,
-                    paddingRight: 6,
+                    paddingRight: 4,
                     color: 'var(--ink)',
-                    fontSize: 13,
+                    fontSize: 12.5,
                     fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
                   }}
                   onClick={() => {
                     triggerHaptic('light');
                     onOpenStory(lead);
                   }}
                 >
-                  <OutletStack articles={lead.articles} size={22} borderColor="var(--paper)" />
+                  <OutletStack articles={lead.articles} size={20} borderColor="var(--paper)" />
                   <span>
                     {ui === 'am'
                       ? `${outletCount} ${outletCount === 1 ? 'ምንጭ' : 'ምንጮች'}`
                       : `${outletCount} ${outletCount === 1 ? 'source' : 'sources'}`}
                   </span>
-                  <IconArrowRight size={13.5} style={{ color: 'var(--signal)' }} />
+                  <IconArrowRight size={13} style={{ color: 'var(--signal)' }} />
                 </button>
 
                 <button
@@ -534,28 +584,59 @@ export function ForYouView({
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 5,
+                    gap: 4,
                     minHeight: 40,
-                    padding: '0 8px',
+                    padding: '0 6px',
                     color: 'var(--link)',
-                    fontSize: 13,
+                    fontSize: 12.5,
                     fontWeight: 600,
                     marginRight: 'auto',
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
                   }}
                   onClick={() => {
                     triggerHaptic('select');
                     setAiBriefOpen((v) => !v);
                   }}
                 >
-                  <IconSparkle size={13.5} />
+                  <IconSparkle size={13} />
                   <span>{ui === 'am' ? 'ማጠቃለያ' : 'AI brief'}</span>
                   <IconChevronDown
-                    size={13}
+                    size={12.5}
                     style={{
                       transform: aiBriefOpen ? 'rotate(180deg)' : 'none',
                       transition: 'transform 0.2s ease',
                     }}
                   />
+                </button>
+
+                <button
+                  type="button"
+                  className={`zf-tap-44${audio.isPlayingTrack(`story:${lead.id}`) ? ' is-audio-active' : ''}`}
+                  aria-label={
+                    audio.isPlayingTrack(`story:${lead.id}`)
+                      ? ui === 'am'
+                        ? 'ንባቡን አቁም'
+                        : 'Pause story audio'
+                      : ui === 'am'
+                        ? 'ማጠቃለያውን ያዳምጡ'
+                        : 'Listen to story summary'
+                  }
+                  aria-pressed={audio.isPlayingTrack(`story:${lead.id}`)}
+                  style={{
+                    color: audio.isPlayingTrack(`story:${lead.id}`) ? 'var(--signal)' : 'var(--ink)',
+                  }}
+                  onClick={() => audio.playSingle(buildTrack(lead), false)}
+                >
+                  {audio.isPlayingTrack(`story:${lead.id}`) ? (
+                    <span className="zf-wave is-live is-compact" aria-hidden="true">
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                  ) : (
+                    <IconVolume size={17} />
+                  )}
                 </button>
 
                 <button
@@ -777,6 +858,35 @@ export function ForYouView({
                       ) : null}
 
                       <span style={{ flex: '1 1 auto' }} />
+
+                      <button
+                        type="button"
+                        className={`zf-tap-44${audio.isPlayingTrack(`story:${story.id}`) ? ' is-audio-active' : ''}`}
+                        aria-label={
+                          audio.isPlayingTrack(`story:${story.id}`)
+                            ? ui === 'am'
+                              ? 'ንባቡን አቁም'
+                              : 'Pause story audio'
+                            : ui === 'am'
+                              ? 'ማጠቃለያውን ያዳምጡ'
+                              : 'Listen to story summary'
+                        }
+                        aria-pressed={audio.isPlayingTrack(`story:${story.id}`)}
+                        style={{
+                          color: audio.isPlayingTrack(`story:${story.id}`) ? 'var(--signal)' : 'var(--ink)',
+                        }}
+                        onClick={() => audio.playSingle(buildTrack(story), false)}
+                      >
+                        {audio.isPlayingTrack(`story:${story.id}`) ? (
+                          <span className="zf-wave is-live is-compact" aria-hidden="true">
+                            <i />
+                            <i />
+                            <i />
+                          </span>
+                        ) : (
+                          <IconVolume size={16.5} />
+                        )}
+                      </button>
 
                       <button
                         type="button"

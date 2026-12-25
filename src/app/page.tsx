@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SimulatedCheckoutSheet } from '@/components/SimulatedCheckoutSheet';
 import { AskNewsFigmaView, FREE_ASK_LIMIT } from '@/components/figma/AskNewsFigmaView';
+import { AudioBriefingPlayer } from '@/components/figma/AudioBriefingPlayer';
+import { AudioBriefingProvider } from '@/components/figma/AudioBriefingProvider';
 import { BottomDock, type FigmaTab } from '@/components/figma/BottomDock';
 import { FollowingView } from '@/components/figma/FollowingView';
 import { ForYouView } from '@/components/figma/ForYouView';
@@ -397,6 +399,7 @@ export default function Home() {
   const showDock = hydrated && !showOnboarding && !selectedStory && !plansOpen;
 
   return (
+    <AudioBriefingProvider ui={prefs.ui}>
     <div className="zf-shell" lang={prefs.ui}>
       <main
         className={`zf-main${selectedStory || plansOpen ? ' is-detail' : ''}${
@@ -600,6 +603,13 @@ export default function Home() {
         />
       )}
 
+      <AudioBriefingPlayer
+        ui={prefs.ui}
+        dockVisible={showDock}
+        aboveAskBar={Boolean(!showOnboarding && !plansOpen && selectedStory)}
+        onOpenStory={openStory}
+      />
+
       {/* Sheets & Overlays */}
       <SearchSheet
         open={searchOpen}
@@ -672,5 +682,6 @@ export default function Home() {
         </div>
       )}
     </div>
+    </AudioBriefingProvider>
   );
 }

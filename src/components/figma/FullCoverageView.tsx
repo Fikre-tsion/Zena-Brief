@@ -16,6 +16,8 @@ import {
 import { relativeTime } from '@/lib/format';
 import type { Lang, Story } from '@/lib/sources';
 import { openExternal, triggerHaptic } from '@/lib/telegram';
+import { extractStoryBody } from '@/lib/tts';
+import { useAudioBriefing } from './AudioBriefingProvider';
 import {
   IconArrowLeft,
   IconArrowRight,
@@ -27,6 +29,7 @@ import {
   IconLayers,
   IconShare,
   IconSparkle,
+  IconVolume,
 } from './ModernIcons';
 import { OutletMark, OutletStack } from './OutletMark';
 import { StoryImage } from './StoryImage';
@@ -97,6 +100,7 @@ export function FullCoverageView({
   const [chapter, setChapter] = useState<Chapter>('brief');
   const [rankOpen, setRankOpen] = useState(false);
   const [briefVote, setBriefVote] = useState<'helpful' | 'needs_work' | null>(null);
+  const audio = useAudioBriefing();
 
   const lead = story.articles[0];
   const hl = resolveHeadline
@@ -221,6 +225,69 @@ export function FullCoverageView({
             </button>
           </div>
         )}
+
+        <button
+          type="button"
+          className={`zf-tap-44${audio.isPlayingTrack(`story:${story.id}`) ? ' is-audio-active' : ''}`}
+          aria-label={
+            audio.isPlayingTrack(`story:${story.id}`)
+              ? ui === 'am'
+                ? 'ንባቡን አቁም'
+                : 'Pause full story audio'
+              : ui === 'am'
+                ? 'ሙሉውን ዘገባ ያዳምጡ'
+                : 'Listen to full story'
+          }
+          aria-pressed={audio.isPlayingTrack(`story:${story.id}`)}
+          style={{
+            minWidth: 38,
+            color: audio.isPlayingTrack(`story:${story.id}`) ? 'var(--signal)' : 'var(--ink)',
+          }}
+          onClick={() => {
+            const otherLang: Lang = ui === 'am' ? 'en' : 'am';
+            const altArt = story.articles.find((a) => a.lang === otherLang);
+            const altSummary = otherLang === 'en' ? story.summary?.en : story.summary?.am;
+            const altHeadline = altArt?.title?.trim() || (otherLang === 'en' ? altSummary?.slice(0, 120) : '');
+            const altBody =
+              altArt?.fullText?.trim() || altSummary?.trim() || altArt?.snippet?.trim() || '';
+            const fullSpeechBody = [
+              resolvedSum?.text || '',
+              resolvedFull?.text || extractStoryBody(story, ui, true),
+            ]
+              .filter(Boolean)
+              .join(' ');
+            audio.playSingle(
+              {
+                id: `story:${story.id}`,
+                sourceLabel: getDisplaySourceName(lead, ui),
+                headline: hl.text,
+                body: fullSpeechBody,
+                lang: hl.lang,
+                ...(altHeadline && altHeadline !== hl.text
+                  ? {
+                      altLang: {
+                        lang: otherLang,
+                        headline: altHeadline,
+                        body: altBody || altHeadline,
+                      },
+                    }
+                  : {}),
+                story,
+              },
+              false,
+            );
+          }}
+        >
+          {audio.isPlayingTrack(`story:${story.id}`) ? (
+            <span className="zf-wave is-live is-compact" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          ) : (
+            <IconVolume size={17.5} />
+          )}
+        </button>
 
         <button
           type="button"
