@@ -1,7 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SimulatedCheckoutSheet } from '@/components/SimulatedCheckoutSheet';
+import {
+  PENDING_CHAPA_KEY,
+  SimulatedCheckoutSheet,
+  type PendingChapaTx,
+} from '@/components/SimulatedCheckoutSheet';
 import { AskNewsFigmaView, FREE_ASK_LIMIT } from '@/components/figma/AskNewsFigmaView';
 import { AudioBriefingPlayer } from '@/components/figma/AudioBriefingPlayer';
 import { AudioBriefingProvider } from '@/components/figma/AudioBriefingProvider';
@@ -187,6 +191,58 @@ export default function Home() {
         }
       }
     });
+
+    // Auto-verify returning Chapa v2 hosted checkout transactions strictly server-side.
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('chapa_return') === '1') {
+        const rawPending = window.localStorage.getItem(PENDING_CHAPA_KEY);
+        const pending = rawPending ? (JSON.parse(rawPending) as PendingChapaTx) : null;
+        window.history.replaceState({}, '', window.location.pathname);
+        if (pending?.paymentReference) {
+          void fetch(`/api/chapa/verify?ref=${encodeURIComponent(pending.paymentReference)}`, {
+            cache: 'no-store',
+          })
+            .then((r) => r.json())
+            .then((data: { ok?: boolean; paid?: boolean; status?: string }) => {
+              if (!active) return;
+              if (data?.ok && data.paid) {
+                try {
+                  window.localStorage.removeItem(PENDING_CHAPA_KEY);
+                } catch {
+                  // Non-fatal.
+                }
+                setPrefs((prev) => {
+                  const next: StoredPrefs = { ...prev, proPreview: true, proProvider: 'chapa' };
+                  savePrefs(info.userId, next);
+                  return next;
+                });
+                setPlansOpen(false);
+                showToast(
+                  loaded.ui === 'am'
+                    ? 'የቻፓ ክፍያ ተረጋግጧል — ፕሮ ነቅቷል!'
+                    : 'Chapa payment verified — Pro activated!',
+                );
+              } else {
+                setPlansOpen(true);
+                setCheckoutTier(pending.planTier);
+                setCheckoutProvider('chapa');
+                showToast(
+                  loaded.ui === 'am'
+                    ? 'የቻፓ ክፍያ ገና አልተጠናቀቀም።'
+                    : `Chapa payment ${data?.status ?? 'pending'} — finish checkout to activate.`,
+                );
+              }
+            })
+            .catch(() => {
+              if (!active) return;
+              showToast('Could not verify Chapa payment right now.');
+            });
+        }
+      }
+    } catch {
+      // Non-fatal in restricted WebViews.
+    }
 
     void loadFeed(false);
     return () => {
@@ -452,7 +508,7 @@ export default function Home() {
             onBack={() => setPlansOpen(false)}
             onChoosePro={() => {
               setCheckoutTier('pro');
-              setCheckoutProvider('telebirr');
+              setCheckoutProvider('chapa');
             }}
             onChooseEnterprise={() => {
               setCheckoutTier('enterprise');
@@ -665,12 +721,23 @@ export default function Home() {
       <SimulatedCheckoutSheet
         open={checkoutProvider !== null}
         ui={prefs.ui}
-        initialProvider={checkoutProvider ?? 'telebirr'}
+        initialProvider={checkoutProvider ?? 'chapa'}
         planTier={checkoutTier}
+        userId={userId}
+        firstName={firstName}
         onConfirm={(provider) => {
           updatePrefs((prev) => ({ ...prev, proPreview: true, proProvider: provider }));
           setCheckoutProvider(null);
-          showToast(t.pro.activatedToast);
+          setPlansOpen(false);
+          if (provider === 'chapa') {
+            showToast(
+              prefs.ui === 'am'
+                ? 'የቻፓ ክፍያ ተረጋግጧል — ፕሮ ነቅቷል!'
+                : 'Chapa payment verified — Pro activated!',
+            );
+          } else {
+            showToast(t.pro.activatedToast);
+          }
         }}
         onClose={() => setCheckoutProvider(null)}
       />

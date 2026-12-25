@@ -15,6 +15,7 @@
   "include": [
     "tests/**/*.ts",
     "src/lib/ask-guard.ts",
+    "src/lib/chapa.ts",
     "src/lib/cluster.ts",
     "src/lib/fetcher.ts",
     "src/lib/figma-helpers.ts",

@@ -476,12 +476,12 @@ export function PlansView({
                   ? 'ፕሮ ንቁ ነው · በማንኛውም ጊዜ ይሰርዙ · ዛሬ 0 ብር'
                   : 'Pro active · Cancel anytime · 0 ETB charged today'
                 : isAm
-                  ? 'በማንኛውም ጊዜ ይሰርዙ · የሙከራ ማስተዋወቂያ (0 ብር)'
-                  : 'Cancel anytime · Preview billing (0 ETB charged)'
+                  ? 'በማንኛውም ጊዜ ይሰርዙ · Chapa v2 የሙከራ ክፍያ'
+                  : 'Cancel anytime · Chapa v2 test checkout'
               : tier === 'enterprise'
                 ? isAm
-                  ? 'ለድርጅቶች እና ሙያዊ ቡድኖች · የሙከራ ማስተዋወቂያ'
-                  : 'Built for organizations and teams · Preview mode'
+                  ? 'ለድርጅቶች እና ሙያዊ ቡድኖች · Chapa v2 የሙከራ ክፍያ'
+                  : 'Built for organizations and teams · Chapa v2 test checkout'
                 : isAm
                   ? 'ምንም ክፍያ አያስፈልግም'
                   : 'No payment required'}
