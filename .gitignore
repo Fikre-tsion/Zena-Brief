@@ -6,6 +6,7 @@
 # next.js
 /.next/
 /out/
+/.test-dist/
 
 # misc
 .DS_Store
