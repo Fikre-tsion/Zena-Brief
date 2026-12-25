@@ -72,6 +72,9 @@ export function FollowingView({
   onReplayOnboarding,
 }: FollowingViewProps) {
   const [showAllPublishers, setShowAllPublishers] = useState(false);
+  // Freeze the followed-priority sort snapshot for this visit so tapping Follow/Unfollow
+  // never jumps rows out from under the user's thumb; re-sorts next time they revisit the tab.
+  const [initialFollowedOrder] = useState(() => new Set(followedOutlets));
 
   const stories = feed?.stories ?? [];
   const savedSet = new Set(savedIds);
@@ -120,14 +123,15 @@ export function FollowingView({
         reads: outletReads[src.id] ?? 0,
         liveStories: liveCounts.get(src.id) ?? 0,
         isFollowed: followedSet.has(src.id),
+        sortFollowed: initialFollowedOrder.has(src.id),
       }))
       .sort((a, b) => {
         if (b.reads !== a.reads) return b.reads - a.reads;
-        if (a.isFollowed !== b.isFollowed) return a.isFollowed ? -1 : 1;
+        if (a.sortFollowed !== b.sortFollowed) return a.sortFollowed ? -1 : 1;
         if (a.isOfficial !== b.isOfficial) return a.isOfficial ? -1 : 1;
         return b.liveStories - a.liveStories;
       });
-  }, [followedOutlets, outletReads, stories]);
+  }, [followedOutlets, initialFollowedOrder, outletReads, stories]);
 
   const visiblePublishers = showAllPublishers ? rankedPublishers : rankedPublishers.slice(0, 6);
   const hasAnyReads = Object.values(outletReads).some((v) => v > 0);
