@@ -50,6 +50,7 @@ export default function Home() {
   const [isTelegram, setIsTelegram] = useState(false);
   const [userId, setUserId] = useState('anon');
   const [firstName, setFirstName] = useState<string | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<StoredPrefs>(() => defaultPrefs());
   const [darkTheme, setDarkTheme] = useState(false);
 
@@ -123,6 +124,7 @@ export default function Home() {
     setIsTelegram(info.isTelegram);
     setUserId(info.userId);
     setFirstName(info.firstName);
+    setPhotoUrl(info.photoUrl);
     const loaded = loadPrefs(info.userId);
     setPrefs(loaded);
     setOnboardingStep(hasCompletedOnboarding(loaded) ? 'none' : 'welcome');
@@ -138,6 +140,7 @@ export default function Home() {
               setIsTelegram(true);
               setUserId(retried.userId);
               setFirstName(retried.firstName);
+              setPhotoUrl(retried.photoUrl);
               const tgPrefs = loadPrefs(retried.userId);
               setPrefs(tgPrefs);
               setOnboardingStep(hasCompletedOnboarding(tgPrefs) ? 'none' : 'welcome');
@@ -482,6 +485,8 @@ export default function Home() {
           <div key="tab-for-you" className="zf-view-enter">
             <ForYouView
               ui={prefs.ui}
+              firstName={firstName}
+              photoUrl={photoUrl}
               feed={feed}
               loading={loading}
               hardError={hardError}

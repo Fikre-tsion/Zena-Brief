@@ -10,6 +10,7 @@ import {
   getStoryHeadline,
   getStoryImageUrl,
   getStoryOutletCount,
+  getTimeGreeting,
   getTopicLabel,
   getTopicTone,
   splitHeadlineHighlight,
@@ -30,11 +31,13 @@ import {
   IconSparkle,
 } from './ModernIcons';
 import { OutletMark, OutletStack } from './OutletMark';
+import { ProfileBadgeButton } from './ProfileBadgeButton';
 import { StoryImage } from './StoryImage';
-import { UpgradePill } from './UpgradePill';
 
 interface ForYouViewProps {
   ui: Lang;
+  firstName?: string | null;
+  photoUrl?: string | null;
   feed: FeedResponse | null;
   loading: boolean;
   hardError: boolean;
@@ -75,6 +78,8 @@ function getRingShortLabel(story: Story, ui: Lang): string {
 
 export function ForYouView({
   ui,
+  firstName = null,
+  photoUrl = null,
   feed,
   loading,
   hardError,
@@ -123,11 +128,13 @@ export function ForYouView({
     [readIds, topFive],
   );
   const dualDate = useMemo(() => formatDualBriefingHeader(ui), [ui]);
+  const greeting = useMemo(() => getTimeGreeting(ui), [ui]);
+  const cleanName = firstName?.trim() || null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       {/* Sticky Top App Bar */}
-      <header className="zf-appbar zf-appbar--dense">
+      <header className="zf-appbar zf-appbar--profile">
         <img
           src="/figma/solar-disc-v2.svg"
           alt="Zena Brief"
@@ -138,15 +145,6 @@ export function ForYouView({
         <h1 className="zf-appbar-title" lang={ui}>
           {ui === 'am' ? 'ዜና ብሪፍ' : 'Zena Brief'}
         </h1>
-
-        {onOpenPlans && (
-          <UpgradePill
-            ui={ui}
-            proPreview={proPreview}
-            variant="compact"
-            onClick={onOpenPlans}
-          />
-        )}
 
         <div className="zf-lang-pill" role="group" aria-label="Language">
           <button
@@ -185,6 +183,16 @@ export function ForYouView({
         >
           <IconSearch size={19} />
         </button>
+
+        {onOpenPlans && (
+          <ProfileBadgeButton
+            ui={ui}
+            firstName={cleanName}
+            photoUrl={photoUrl}
+            proPreview={proPreview}
+            onClick={onOpenPlans}
+          />
+        )}
       </header>
 
       {/* Horizontal Top Trending News Sources Rings (1 top story per distinct publisher) */}
@@ -262,12 +270,29 @@ export function ForYouView({
         </div>
       )}
 
-      {/* Briefing Date & 5-Segment Progress */}
+      {/* Briefing Greeting, Date & 5-Segment Progress */}
       <div className="zf-briefing-header">
         <div style={{ flex: '1 1 auto', minWidth: 0 }}>
-          <h2 className="zf-briefing-title" lang={ui}>
-            {ui === 'am' ? 'የዛሬ ዜና' : 'Your briefing'}
-          </h2>
+          {cleanName ? (
+            <>
+              <p className="zf-greeting-eyebrow" lang={ui} suppressHydrationWarning>
+                {ui === 'am' ? `${greeting}፣` : `${greeting},`}
+              </p>
+              <h2 className="zf-briefing-title" lang={ui}>
+                {cleanName}
+                <span className={proPreview ? 'zf-pro-dot' : 'zf-page-dot'} aria-hidden="true">
+                  .
+                </span>
+              </h2>
+            </>
+          ) : (
+            <h2 className="zf-briefing-title" lang={ui} suppressHydrationWarning>
+              {greeting}
+              <span className={proPreview ? 'zf-pro-dot' : 'zf-page-dot'} aria-hidden="true">
+                .
+              </span>
+            </h2>
+          )}
           <div className="zf-briefing-sub">
             <span suppressHydrationWarning>{dualDate.greg}</span>
             <span aria-hidden="true">·</span>
