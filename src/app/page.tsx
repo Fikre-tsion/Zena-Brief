@@ -47,12 +47,13 @@ type OnboardingStep = 'none' | 'welcome' | 'topics';
 
 export default function Home() {
   const [hydrated, setHydrated] = useState(false);
+  const [isTelegram, setIsTelegram] = useState(false);
   const [userId, setUserId] = useState('anon');
   const [firstName, setFirstName] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<StoredPrefs>(() => defaultPrefs());
   const [darkTheme, setDarkTheme] = useState(false);
 
-  const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>('none');
+  const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>('welcome');
   const [tab, setTab] = useState<FigmaTab>('for-you');
   const [selectedStory, setSelectedStory] = useState<Story | null>(null);
   const [plansOpen, setPlansOpen] = useState(false);
@@ -119,12 +120,30 @@ export default function Home() {
 
   useEffect(() => {
     const info = initTelegram();
+    setIsTelegram(info.isTelegram);
     setUserId(info.userId);
     setFirstName(info.firstName);
     const loaded = loadPrefs(info.userId);
     setPrefs(loaded);
     setOnboardingStep(hasCompletedOnboarding(loaded) ? 'none' : 'welcome');
     setHydrated(true);
+
+    // telegram-web-app.js now loads afterInteractive so ordinary browsers never block.
+    // Re-check once shortly after mount in case Telegram injected its SDK asynchronously.
+    const sdkRetryTimer =
+      !info.isTelegram
+        ? window.setTimeout(() => {
+            const retried = initTelegram();
+            if (retried.isTelegram) {
+              setIsTelegram(true);
+              setUserId(retried.userId);
+              setFirstName(retried.firstName);
+              const tgPrefs = loadPrefs(retried.userId);
+              setPrefs(tgPrefs);
+              setOnboardingStep(hasCompletedOnboarding(tgPrefs) ? 'none' : 'welcome');
+            }
+          }, 450)
+        : null;
 
     try {
       const savedReads = JSON.parse(
@@ -164,6 +183,7 @@ export default function Home() {
     void loadFeed(false);
     return () => {
       active = false;
+      if (sdkRetryTimer) window.clearTimeout(sdkRetryTimer);
       unsubscribeTheme();
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
@@ -361,7 +381,7 @@ export default function Home() {
   }, [updatePrefs]);
 
   const onboardingDone = hasCompletedOnboarding(prefs);
-  const showOnboarding = hydrated && onboardingStep !== 'none';
+  const showOnboarding = onboardingStep !== 'none';
   const showDock = hydrated && !showOnboarding && !selectedStory && !plansOpen;
 
   return (
@@ -371,31 +391,14 @@ export default function Home() {
           showOnboarding ? ' is-onboarding' : ''
         }`}
       >
-        {!hydrated ? (
-          <div
-            style={{
-              flex: '1 1 auto',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              minHeight: '80dvh',
-            }}
-          >
-            <img
-              src="/figma/solar-disc-v2.svg"
-              alt="Zena Brief"
-              width={44}
-              height={44}
-              style={{ display: 'block', opacity: 0.9 }}
-            />
-          </div>
-        ) : onboardingStep === 'welcome' ? (
+        {onboardingStep === 'welcome' ? (
           <WelcomeView
             key="onboard-welcome"
             ui={prefs.ui}
             feed={feed}
             loading={loading}
             mandatory={!onboardingDone}
+            showTelegramLink={!isTelegram}
             resolveHeadline={getHeadline}
             onChangeUi={(next: Lang) => updatePrefs((prev) => ({ ...prev, ui: next }))}
             onGetStarted={() => {

@@ -1,7 +1,7 @@
 'use client';
 
 import type { FeedResponse, Lang, Story } from '@/lib/sources';
-import { triggerHaptic } from '@/lib/telegram';
+import { BOT_APP_URL, triggerHaptic } from '@/lib/telegram';
 import { IconArrowRight, IconLayers, IconShield, IconSparkle } from './ModernIcons';
 
 interface WelcomeViewProps {
@@ -9,6 +9,7 @@ interface WelcomeViewProps {
   feed: FeedResponse | null;
   loading: boolean;
   mandatory?: boolean;
+  showTelegramLink?: boolean;
   resolveHeadline?: (story: Story) => { text: string; lang: Lang; translated: boolean };
   onChangeUi: (next: Lang) => void;
   onGetStarted: () => void;
@@ -24,6 +25,7 @@ export function WelcomeView({
   ui,
   feed,
   mandatory = false,
+  showTelegramLink = false,
   onChangeUi,
   onGetStarted,
   onSkip,
@@ -253,6 +255,33 @@ export function WelcomeView({
           <span>{ui === 'am' ? 'ይጀምሩ' : 'Get Started'}</span>
           <IconArrowRight size={17} />
         </button>
+
+        {showTelegramLink && (
+          <a
+            href={BOT_APP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              minHeight: 40,
+              padding: '0 16px',
+              borderRadius: 99,
+              border: '1px solid var(--stroke)',
+              backgroundColor: 'var(--card)',
+              color: 'var(--ink)',
+              fontSize: 13.5,
+              fontWeight: 600,
+              textDecoration: 'none',
+            }}
+          >
+            <span>
+              {ui === 'am' ? 'በቴሌግራም ይክፈቱ · @ZenaBriefBot' : 'Open in Telegram · @ZenaBriefBot'}
+            </span>
+          </a>
+        )}
 
         {!mandatory && (
           <button

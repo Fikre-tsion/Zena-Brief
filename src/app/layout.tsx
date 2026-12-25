@@ -71,8 +71,20 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       <body className="zf-body">
         <Script
           src="https://telegram.org/js/telegram-web-app.js"
-          strategy="beforeInteractive"
+          strategy="afterInteractive"
         />
+        <noscript>
+          <div style={{ maxWidth: 420, margin: '48px auto', padding: '24px', textAlign: 'center', fontFamily: 'system-ui, sans-serif' }}>
+            <h1>Zena Brief • ዜና ብሪፍ</h1>
+            <p>Bilingual Ethiopian news &amp; market briefing with cross-language story grouping and source-cited Q&amp;A.</p>
+            <a
+              href="https://t.me/ZenaBriefBot/app"
+              style={{ display: 'inline-block', marginTop: 12, padding: '12px 22px', borderRadius: 99, backgroundColor: '#171717', color: '#f8f7f4', textDecoration: 'none', fontWeight: 700 }}
+            >
+              Open in Telegram (@ZenaBriefBot)
+            </a>
+          </div>
+        </noscript>
         {children}
       </body>
     </html>
