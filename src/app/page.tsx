@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IconCheckCircle } from '@/components/Icons';
 import { SimulatedCheckoutSheet } from '@/components/SimulatedCheckoutSheet';
 import { AskNewsFigmaView, FREE_ASK_LIMIT } from '@/components/figma/AskNewsFigmaView';
 import { BottomDock, type FigmaTab } from '@/components/figma/BottomDock';
@@ -9,18 +8,26 @@ import { FollowingView } from '@/components/figma/FollowingView';
 import { ForYouView } from '@/components/figma/ForYouView';
 import { FullCoverageView } from '@/components/figma/FullCoverageView';
 import { HeadlinesView } from '@/components/figma/HeadlinesView';
+import { IconCheckCircle } from '@/components/figma/ModernIcons';
+import { PlansView } from '@/components/figma/PlansView';
+import { SelectTopicsView } from '@/components/figma/SelectTopicsView';
 import {
   DailyFiveSheet,
+  FeedbackSheet,
   HowZenaWorksSheet,
   SavedStoriesSheet,
   SearchSheet,
   SharePreviewSheet,
   SourceHealthSheet,
 } from '@/components/figma/Sheets';
+import { WelcomeView } from '@/components/figma/WelcomeView';
+import { useStoryTranslations } from '@/lib/useStoryTranslations';
 import { todayKey } from '@/lib/format';
 import { getCopy } from '@/lib/i18n';
 import {
+  CURRENT_ONBOARDING_VERSION,
   defaultPrefs,
+  hasCompletedOnboarding,
   hydratePrefsFromCloud,
   loadPrefs,
   savePrefs,
@@ -36,14 +43,19 @@ import {
   subscribeThemeChange,
 } from '@/lib/telegram';
 
+type OnboardingStep = 'none' | 'welcome' | 'topics';
+
 export default function Home() {
+  const [hydrated, setHydrated] = useState(false);
   const [userId, setUserId] = useState('anon');
   const [firstName, setFirstName] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<StoredPrefs>(() => defaultPrefs());
   const [darkTheme, setDarkTheme] = useState(false);
 
+  const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>('none');
   const [tab, setTab] = useState<FigmaTab>('for-you');
   const [selectedStory, setSelectedStory] = useState<Story | null>(null);
+  const [plansOpen, setPlansOpen] = useState(false);
   const [feed, setFeed] = useState<FeedResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -54,10 +66,13 @@ export default function Home() {
   const [dailyFiveOpen, setDailyFiveOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [shareTarget, setShareTarget] = useState<Story | null>(null);
   const [checkoutProvider, setCheckoutProvider] = useState<ProProvider | null>(null);
+  const [checkoutTier, setCheckoutTier] = useState<'pro' | 'enterprise'>('pro');
   const [seededQuestion, setSeededQuestion] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [outletReads, setOutletReads] = useState<Record<string, number>>({});
 
   const feedRef = useRef<FeedResponse | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -80,22 +95,27 @@ export default function Home() {
     [userId],
   );
 
-  const loadFeed = useCallback(async (isRefresh = false) => {
-    if (isRefresh && feedRef.current) setRefreshing(true);
-    else setLoading(true);
-    setHardError(false);
-    try {
-      const res = await fetch(isRefresh ? '/api/feed?refresh=1' : '/api/feed', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setFeed((await res.json()) as FeedResponse);
-    } catch {
-      if (!isRefresh || !feedRef.current) setHardError(true);
-      else showToast('Could not refresh — showing cached brief');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [showToast]);
+  const loadFeed = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh && feedRef.current) setRefreshing(true);
+      else setLoading(true);
+      setHardError(false);
+      try {
+        const res = await fetch(isRefresh ? '/api/feed?refresh=1' : '/api/feed', {
+          cache: 'no-store',
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setFeed((await res.json()) as FeedResponse);
+      } catch {
+        if (!isRefresh || !feedRef.current) setHardError(true);
+        else showToast('Could not refresh — showing cached brief');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [showToast],
+  );
 
   useEffect(() => {
     const info = initTelegram();
@@ -103,6 +123,19 @@ export default function Home() {
     setFirstName(info.firstName);
     const loaded = loadPrefs(info.userId);
     setPrefs(loaded);
+    setOnboardingStep(hasCompletedOnboarding(loaded) ? 'none' : 'welcome');
+    setHydrated(true);
+
+    try {
+      const savedReads = JSON.parse(
+        window.localStorage.getItem(`zb:${info.userId}:outletReads`) || '{}',
+      ) as unknown;
+      if (savedReads && typeof savedReads === 'object') {
+        setOutletReads(savedReads as Record<string, number>);
+      }
+    } catch {
+      // Non-fatal.
+    }
 
     const initialScheme = loaded.themeOverride ?? resolveColorScheme();
     applyTelegramChrome(initialScheme);
@@ -120,6 +153,7 @@ export default function Home() {
     void hydratePrefsFromCloud(info.userId).then((merged) => {
       if (active && merged) {
         setPrefs(merged);
+        if (hasCompletedOnboarding(merged)) setOnboardingStep('none');
         if (merged.themeOverride) {
           applyTelegramChrome(merged.themeOverride);
           setDarkTheme(merged.themeOverride === 'dark');
@@ -144,18 +178,31 @@ export default function Home() {
     if (checkoutProvider !== null) return setBackButton(true, () => setCheckoutProvider(null));
     if (shareTarget !== null) return setBackButton(true, () => setShareTarget(null));
     if (guideOpen) return setBackButton(true, () => setGuideOpen(false));
+    if (feedbackOpen) return setBackButton(true, () => setFeedbackOpen(false));
     if (dailyFiveOpen) return setBackButton(true, () => setDailyFiveOpen(false));
     if (savedOpen) return setBackButton(true, () => setSavedOpen(false));
     if (healthOpen) return setBackButton(true, () => setHealthOpen(false));
     if (searchOpen) return setBackButton(true, () => setSearchOpen(false));
+    if (plansOpen) return setBackButton(true, () => setPlansOpen(false));
     if (selectedStory) return setBackButton(true, () => setSelectedStory(null));
-    if (tab !== 'for-you') return setBackButton(true, () => setTab('for-you'));
+    if (onboardingStep === 'topics') {
+      return setBackButton(true, () =>
+        setOnboardingStep(hasCompletedOnboarding(prefs) ? 'none' : 'welcome'),
+      );
+    }
+    if (onboardingStep === 'none' && tab !== 'for-you') {
+      return setBackButton(true, () => setTab('for-you'));
+    }
     return setBackButton(false, () => {});
   }, [
     checkoutProvider,
     dailyFiveOpen,
+    feedbackOpen,
     guideOpen,
     healthOpen,
+    onboardingStep,
+    plansOpen,
+    prefs,
     savedOpen,
     searchOpen,
     selectedStory,
@@ -173,10 +220,64 @@ export default function Home() {
   const today = todayKey();
   const remainingAsks = Math.max(0, FREE_ASK_LIMIT - (prefs.askDate === today ? prefs.askCount : 0));
   const t = getCopy(prefs.ui);
+  const { translating, translatingFull, getHeadline, getSummary, getFullText } = useStoryTranslations(
+    feed?.stories ?? [],
+    prefs.ui,
+    selectedStory,
+  );
+
+  const recordFeedback = useCallback(
+    (category: string, note: string, silent = false) => {
+      try {
+        const key = `zb:${userId}:feedback`;
+        const prev = JSON.parse(window.localStorage.getItem(key) || '[]') as Array<unknown>;
+        const next = [{ category, note, at: new Date().toISOString() }, ...prev].slice(0, 40);
+        window.localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        // Non-fatal storage denial.
+      }
+      if (!silent) {
+        const isPositive = category.endsWith(':helpful');
+        showToast(
+          isPositive
+            ? prefs.ui === 'am'
+              ? 'ተመዝግቧል — እናመሰግናለን!'
+              : 'Noted — glad that helped!'
+            : prefs.ui === 'am'
+              ? 'አመሰግናለሁ — ለማሻሻል ይረዳናል!'
+              : 'Appreciate it — noted for improvement!',
+        );
+      }
+    },
+    [prefs.ui, showToast, userId],
+  );
+
+  const completeOnboarding = useCallback(() => {
+    setOnboardingStep('none');
+    updatePrefs((prev) => ({
+      ...prev,
+      onboarded: true,
+      onboardedVersion: CURRENT_ONBOARDING_VERSION,
+    }));
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [updatePrefs]);
 
   const openStory = useCallback(
     (story: Story) => {
+      setPlansOpen(false);
       setSelectedStory(story);
+      const leadSourceId = story.articles[0]?.sourceId;
+      if (leadSourceId) {
+        setOutletReads((prev) => {
+          const next = { ...prev, [leadSourceId]: (prev[leadSourceId] ?? 0) + 1 };
+          try {
+            window.localStorage.setItem(`zb:${userId}:outletReads`, JSON.stringify(next));
+          } catch {
+            // Non-fatal.
+          }
+          return next;
+        });
+      }
       updatePrefs((prev) => {
         const curr = prev.readIds ?? [];
         if (curr.includes(story.id)) return prev;
@@ -184,7 +285,7 @@ export default function Home() {
       });
       window.scrollTo({ top: 0, behavior: 'auto' });
     },
-    [updatePrefs],
+    [updatePrefs, userId],
   );
 
   const toggleSave = useCallback(
@@ -233,6 +334,7 @@ export default function Home() {
 
   const handleGoHeadlines = useCallback(
     (filterOfficial?: boolean) => {
+      setPlansOpen(false);
       setSelectedStory(null);
       setTab('headlines');
       if (filterOfficial) {
@@ -244,6 +346,7 @@ export default function Home() {
   );
 
   const handleAskSeed = useCallback((prompt: string) => {
+    setPlansOpen(false);
     setSelectedStory(null);
     setSeededQuestion(prompt);
     setTab('ask');
@@ -257,95 +360,215 @@ export default function Home() {
     });
   }, [updatePrefs]);
 
+  const onboardingDone = hasCompletedOnboarding(prefs);
+  const showOnboarding = hydrated && onboardingStep !== 'none';
+  const showDock = hydrated && !showOnboarding && !selectedStory && !plansOpen;
+
   return (
     <div className="zf-shell" lang={prefs.ui}>
-      <main className={`zf-main${selectedStory ? ' is-detail' : ''}`}>
-        {selectedStory ? (
-          <FullCoverageView
-            ui={prefs.ui}
-            story={selectedStory}
-            topFive={topFive}
-            saved={savedSet.has(selectedStory.id)}
-            onBack={() => setSelectedStory(null)}
-            onToggleSave={() => toggleSave(selectedStory.id)}
-            onOpenShare={() => setShareTarget(selectedStory)}
-            onSelectStory={openStory}
-            onGoHeadlines={() => handleGoHeadlines(false)}
-            onAskAbout={handleAskSeed}
-          />
-        ) : tab === 'for-you' ? (
-          <ForYouView
+      <main
+        className={`zf-main${selectedStory || plansOpen ? ' is-detail' : ''}${
+          showOnboarding ? ' is-onboarding' : ''
+        }`}
+      >
+        {!hydrated ? (
+          <div
+            style={{
+              flex: '1 1 auto',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: '80dvh',
+            }}
+          >
+            <img
+              src="/figma/solar-disc-v2.svg"
+              alt="Zena Brief"
+              width={44}
+              height={44}
+              style={{ display: 'block', opacity: 0.9 }}
+            />
+          </div>
+        ) : onboardingStep === 'welcome' ? (
+          <WelcomeView
+            key="onboard-welcome"
             ui={prefs.ui}
             feed={feed}
             loading={loading}
-            hardError={hardError}
-            savedIds={savedSet}
-            readIds={readSet}
+            mandatory={!onboardingDone}
+            resolveHeadline={getHeadline}
             onChangeUi={(next: Lang) => updatePrefs((prev) => ({ ...prev, ui: next }))}
-            onOpenSearch={() => setSearchOpen(true)}
-            onOpenHealth={() => setHealthOpen(true)}
-            onOpenDailyFive={() => setDailyFiveOpen(true)}
-            onOpenStory={openStory}
-            onToggleSave={toggleSave}
-            onOpenShare={setShareTarget}
-            onGoHeadlines={handleGoHeadlines}
-            onRetry={() => void loadFeed(false)}
+            onGetStarted={() => {
+              setOnboardingStep('topics');
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
+            onSkip={() => {
+              if (!onboardingDone) return;
+              setOnboardingStep('none');
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
+            onPreviewStory={(story) => {
+              completeOnboarding();
+              openStory(story);
+            }}
           />
-        ) : tab === 'headlines' ? (
-          <HeadlinesView
+        ) : onboardingStep === 'topics' ? (
+          <SelectTopicsView
+            key="onboard-topics"
             ui={prefs.ui}
-            feed={feed}
-            topicFilter={prefs.topic}
-            langFilter={prefs.langFilter}
-            savedIds={savedSet}
-            onChangeTopic={(topic) => updatePrefs((prev) => ({ ...prev, topic }))}
-            onChangeLangFilter={(langFilter) => updatePrefs((prev) => ({ ...prev, langFilter }))}
-            onOpenSearch={() => setSearchOpen(true)}
-            onOpenStory={openStory}
-            onToggleSave={toggleSave}
-            onOpenShare={setShareTarget}
-          />
-        ) : tab === 'ask' ? (
-          <AskNewsFigmaView
-            ui={prefs.ui}
-            proPreview={prefs.proPreview}
-            remainingAsks={remainingAsks}
-            seededQuestion={seededQuestion}
-            onConsumeSeed={() => setSeededQuestion(null)}
-            onAskSucceeded={handleAskSucceeded}
-            onOpenPro={() => setTab('following')}
-          />
-        ) : (
-          <FollowingView
-            ui={prefs.ui}
-            firstName={firstName}
             darkTheme={darkTheme}
             feed={feed}
-            savedIds={prefs.savedIds}
-            followedTopics={prefs.followedTopics ?? ['markets', 'business']}
-            followedOutlets={prefs.followedOutlets ?? ['nbe', 'shega']}
+            mandatory={!onboardingDone}
+            followedTopics={prefs.followedTopics ?? []}
+            onToggleTopic={(id) => toggleListPref('followedTopics', id)}
+            onContinue={completeOnboarding}
+            onSkip={() => {
+              if (!onboardingDone) return;
+              setOnboardingStep('none');
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
+          />
+        ) : plansOpen ? (
+          <PlansView
+            key="plans-view"
+            ui={prefs.ui}
             proPreview={prefs.proPreview}
             proProvider={prefs.proProvider}
-            onToggleTheme={toggleTheme}
-            onOpenSaved={() => setSavedOpen(true)}
-            onToggleTopic={(id) => toggleListPref('followedTopics', id)}
-            onToggleOutlet={(id) => toggleListPref('followedOutlets', id)}
-            onOpenCheckout={setCheckoutProvider}
+            onBack={() => setPlansOpen(false)}
+            onChoosePro={() => {
+              setCheckoutTier('pro');
+              setCheckoutProvider('telebirr');
+            }}
+            onChooseEnterprise={() => {
+              setCheckoutTier('enterprise');
+              setCheckoutProvider('chapa');
+            }}
             onDeactivatePro={() => {
               updatePrefs((prev) => ({ ...prev, proPreview: false, proProvider: undefined }));
-              showToast(prefs.ui === 'am' ? 'ወደ ነጻ እቅድ ተመልሰዋል' : 'Switched back to Free plan');
+              showToast(prefs.ui === 'am' ? 'ወደ ነጻ እቅድ ተመልሰዋል' : 'Switched back to Basic plan');
             }}
-            onOpenStory={openStory}
-            onOpenGuide={() => setGuideOpen(true)}
           />
+        ) : selectedStory ? (
+          <div key={`detail-${selectedStory.id}`} className="zf-detail-enter">
+            <FullCoverageView
+              ui={prefs.ui}
+              story={selectedStory}
+              topFive={topFive}
+              saved={savedSet.has(selectedStory.id)}
+              translating={translating}
+              translatingFull={translatingFull}
+              resolveHeadline={getHeadline}
+              resolveSummary={getSummary}
+              resolveFullText={getFullText}
+              onChangeUi={(next: Lang) => updatePrefs((prev) => ({ ...prev, ui: next }))}
+              onFeedback={(rating, id) => recordFeedback(`brief:${rating}`, id)}
+              onBack={() => setSelectedStory(null)}
+              onToggleSave={() => toggleSave(selectedStory.id)}
+              onOpenShare={() => setShareTarget(selectedStory)}
+              onSelectStory={openStory}
+              onGoHeadlines={() => handleGoHeadlines(false)}
+              onAskAbout={handleAskSeed}
+            />
+          </div>
+        ) : tab === 'for-you' ? (
+          <div key="tab-for-you" className="zf-view-enter">
+            <ForYouView
+              ui={prefs.ui}
+              feed={feed}
+              loading={loading}
+              hardError={hardError}
+              savedIds={savedSet}
+              readIds={readSet}
+              translating={translating}
+              resolveHeadline={getHeadline}
+              resolveSummary={getSummary}
+              onChangeUi={(next: Lang) => updatePrefs((prev) => ({ ...prev, ui: next }))}
+              onOpenSearch={() => setSearchOpen(true)}
+              onOpenHealth={() => setHealthOpen(true)}
+              onOpenDailyFive={() => setDailyFiveOpen(true)}
+              onOpenStory={openStory}
+              onToggleSave={toggleSave}
+              onOpenShare={setShareTarget}
+              onGoHeadlines={handleGoHeadlines}
+              onRetry={() => void loadFeed(false)}
+            />
+          </div>
+        ) : tab === 'headlines' ? (
+          <div key="tab-headlines" className="zf-view-enter">
+            <HeadlinesView
+              ui={prefs.ui}
+              feed={feed}
+              topicFilter={prefs.topic}
+              langFilter={prefs.langFilter}
+              savedIds={savedSet}
+              translating={translating}
+              resolveHeadline={getHeadline}
+              onChangeUi={(next: Lang) => updatePrefs((prev) => ({ ...prev, ui: next }))}
+              onChangeTopic={(topic) => updatePrefs((prev) => ({ ...prev, topic }))}
+              onChangeLangFilter={(langFilter) => updatePrefs((prev) => ({ ...prev, langFilter }))}
+              onOpenSearch={() => setSearchOpen(true)}
+              onOpenStory={openStory}
+              onToggleSave={toggleSave}
+              onOpenShare={setShareTarget}
+            />
+          </div>
+        ) : tab === 'ask' ? (
+          <div key="tab-ask" className="zf-view-enter" style={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto' }}>
+            <AskNewsFigmaView
+              ui={prefs.ui}
+              firstName={firstName}
+              feed={feed}
+              proPreview={prefs.proPreview}
+              remainingAsks={remainingAsks}
+              seededQuestion={seededQuestion}
+              onConsumeSeed={() => setSeededQuestion(null)}
+              onAskSucceeded={handleAskSucceeded}
+              onOpenPro={() => setPlansOpen(true)}
+              onFeedback={(rating, id) => recordFeedback(`ask:${rating}`, id)}
+            />
+          </div>
+        ) : (
+          <div key="tab-following" className="zf-view-enter">
+            <FollowingView
+              ui={prefs.ui}
+              firstName={firstName}
+              darkTheme={darkTheme}
+              feed={feed}
+              savedIds={prefs.savedIds}
+              readCount={(prefs.readIds ?? []).length}
+              outletReads={outletReads}
+              followedTopics={prefs.followedTopics ?? []}
+              followedOutlets={prefs.followedOutlets ?? []}
+              proPreview={prefs.proPreview}
+              onToggleTheme={toggleTheme}
+              onOpenSaved={() => setSavedOpen(true)}
+              onToggleTopic={(id) => toggleListPref('followedTopics', id)}
+              onToggleOutlet={(id) => toggleListPref('followedOutlets', id)}
+              onOpenPlans={() => {
+                setPlansOpen(true);
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
+              onOpenFeedback={() => setFeedbackOpen(true)}
+              onEditTopics={() => {
+                setOnboardingStep('topics');
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
+              onOpenGuide={() => setGuideOpen(true)}
+              onReplayOnboarding={() => {
+                setOnboardingStep('welcome');
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
+            />
+          </div>
         )}
       </main>
 
-      {!selectedStory && (
+      {showDock && (
         <BottomDock
           ui={prefs.ui}
           activeTab={tab}
           onSelect={(next) => {
+            setPlansOpen(false);
             setSelectedStory(null);
             setTab(next);
             window.scrollTo({ top: 0, behavior: 'auto' });
@@ -353,7 +576,7 @@ export default function Home() {
         />
       )}
 
-      {/* Figma Overlays & Sheets */}
+      {/* Sheets & Overlays */}
       <SearchSheet
         open={searchOpen}
         ui={prefs.ui}
@@ -383,6 +606,13 @@ export default function Home() {
 
       <HowZenaWorksSheet open={guideOpen} ui={prefs.ui} onClose={() => setGuideOpen(false)} />
 
+      <FeedbackSheet
+        open={feedbackOpen}
+        ui={prefs.ui}
+        onClose={() => setFeedbackOpen(false)}
+        onSubmit={(cat, note) => recordFeedback(cat, note, true)}
+      />
+
       <SavedStoriesSheet
         open={savedOpen}
         ui={prefs.ui}
@@ -402,6 +632,7 @@ export default function Home() {
         open={checkoutProvider !== null}
         ui={prefs.ui}
         initialProvider={checkoutProvider ?? 'telebirr'}
+        planTier={checkoutTier}
         onConfirm={(provider) => {
           updatePrefs((prev) => ({ ...prev, proPreview: true, proProvider: provider }));
           setCheckoutProvider(null);
