@@ -380,3 +380,39 @@ export function IconPalette({ size = 15, ...rest }: IconProps) {
     </svg>
   );
 }
+
+export function IconLeaf({ size = 15, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M5 19c0-7.5 4.8-13.5 14.5-14C19 14.7 13 19.5 5 19Z" stroke="currentColor" strokeWidth={1.85} strokeLinejoin="round" />
+      <path d="M5 19c3.5-3.5 7.2-6.8 11-9.2" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconGem({ size = 15, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M7.2 4.5h9.6l4 5.2L12 19.8 3.2 9.7l4-5.2Z" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" />
+      <path d="M3.2 9.7h17.6M8.8 4.5 12 19.8l3.2-15.3" stroke="currentColor" strokeWidth={1.55} strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconFilm({ size = 15, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <rect x="3.5" y="5" width="17" height="14" rx="2.5" stroke="currentColor" strokeWidth={1.85} />
+      <path d="M8 5v14M16 5v14M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5" stroke="currentColor" strokeWidth={1.6} />
+    </svg>
+  );
+}
+
+export function IconGradCap({ size = 15, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="m2.8 9.8 9.2-4.6 9.2 4.6-9.2 4.6-9.2-4.6Z" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" />
+      <path d="M6.5 11.7V16c0 1.4 2.5 2.7 5.5 2.7s5.5-1.3 5.5-2.7v-4.3M21.2 9.8v4.8" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
