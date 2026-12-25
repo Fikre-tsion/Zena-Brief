@@ -1,38 +1,228 @@
-import { SOURCES, type Article, type Lang, type NewsSource, type SourceStatus } from './sources';
+import { isAllowedImageUrl } from './image-policy';
+import {
+  SOURCES,
+  type Article,
+  type Lang,
+  type NewsSource,
+  type Regulator,
+  type SourceStatus,
+} from './sources';
 
-const TIMEOUT_MS = 6000;
+const PRIMARY_TIMEOUT_MS = 6000;
+const FALLBACK_TIMEOUT_MS = 5000;
 const PER_SOURCE = 20;
 const SNIPPET_MAX = 180;
-const TITLE_MAX = 140;
-const OFFICIAL_BONUS = 20;
+const FULLTEXT_MAX = 4500;
+const TITLE_MAX = 112;
+const HEADLINE_MIN_SPLIT = 38;
 
-const NAMED: Record<string, string> = {
-  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
-  hellip: '…', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”',
+const OFFICIAL_BONUS_48H = 20;
+const OFFICIAL_BONUS_7D = 10;
+const USER_AGENT = 'ZenaBrief/1.0 (Ethiopian bilingual news aggregator)';
+
+const RSS_HEADERS: HeadersInit = {
+  'User-Agent': USER_AGENT,
+  Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5',
 };
 
+const TELEGRAM_HEADERS: HeadersInit = {
+  'User-Agent': USER_AGENT,
+};
+
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ensp: ' ',
+  emsp: ' ',
+  thinsp: ' ',
+  hellip: '…',
+  ndash: '–',
+  mdash: '—',
+  lsquo: '‘',
+  rsquo: '’',
+  sbquo: '‚',
+  ldquo: '“',
+  rdquo: '”',
+  bdquo: '„',
+  laquo: '«',
+  raquo: '»',
+  bull: '•',
+  middot: '·',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+  deg: '°',
+  plusmn: '±',
+  times: '×',
+  divide: '÷',
+  frac12: '½',
+  frac14: '¼',
+  frac34: '¾',
+  euro: '€',
+  pound: '£',
+  yen: '¥',
+  cent: '¢',
+  sect: '§',
+  para: '¶',
+  larr: '←',
+  rarr: '→',
+  uarr: '↑',
+  darr: '↓',
+  lrm: '',
+  rlm: '',
+  zwnj: '',
+  zwj: '',
+  shy: '',
+};
+
+const TRACKING_PARAM_EXACT = new Set([
+  'fbclid',
+  'gclid',
+  'gclsrc',
+  'dclid',
+  'msclkid',
+  'mc_cid',
+  'mc_eid',
+  'yclid',
+  'igshid',
+  'twclid',
+  'wbraid',
+  'gbraid',
+  '_hsenc',
+  '_hsmi',
+  'mkt_tok',
+  'oly_enc_id',
+  'oly_anon_id',
+  'rb_clickid',
+  's_kwcid',
+  'vero_id',
+  'zanpid',
+  'ref_src',
+  'ref_url',
+  'guccounter',
+  'guce_referrer',
+  'guce_referrer_sig',
+  'fb_action_ids',
+  'fb_action_types',
+  'fb_source',
+  'spm',
+]);
+
+const TENDER_FILTER_SOURCES = new Set(['capital', 'esx', 'ecma']);
+const TENDER_NOISE_RE = /\b(invitation to bid|procurement of|terms of reference|request for proposal|rfp|tor)\b/i;
+
+// Unicode lookahead instead of \b so Ethiopic word boundaries (e.g. ማስታወቂያ:) match properly.
+const AD_PREFIX_RE = /^(?:#?\s*(?:advertisement|sponsored|advertorial)|#?\s*ማስታወቂያ)(?![\p{L}\p{N}])/iu;
+const SEPARATOR_LINE_RE = /^[*=\-_.~─━═—–•·]{4,}$/;
+const HANDLE_ONLY_RE = /^(@\w+[\s,|•·]*)+(\(.*\))?$/;
+const BARE_URL_LINE_RE = /^[^\p{L}\p{N}]*(?:https?:\/\/|www\.)\S+$/iu;
+
+const REGULATOR_PATTERNS: readonly { regulator: Regulator; pattern: RegExp }[] = [
+  {
+    regulator: 'NBE',
+    pattern: /\b(?:nbe|national bank of ethiopia|central bank)\b|ብ[ሔሄ]ራዊ\s*ባንክ/i,
+  },
+  {
+    regulator: 'ECMA',
+    pattern: /\b(?:ecma|capital market authority|ethiopian capital market authority)\b|ካፒታል\s*ገበያ\s*ባለስልጣን|ካፒታል\s*ማርኬት/i,
+  },
+  {
+    regulator: 'ESX',
+    pattern: /\b(?:esx|ethiopian securities exchange|securities exchange)\b|ሰነደ\s*ሙ[ዓአ]ለ\s*ንዋይ/i,
+  },
+];
+
+const ENTITY_PATTERNS: readonly { label: string; pattern: RegExp; regulator?: Regulator }[] = [
+  { label: 'NBE', pattern: REGULATOR_PATTERNS[0].pattern, regulator: 'NBE' },
+  { label: 'ECMA', pattern: REGULATOR_PATTERNS[1].pattern, regulator: 'ECMA' },
+  { label: 'ESX', pattern: REGULATOR_PATTERNS[2].pattern, regulator: 'ESX' },
+  {
+    label: 'FX',
+    pattern:
+      /\b(?:fx|forex|foreign exchange|exchange rate|birr|etb|devaluation|parallel market|hard currency|fx auction|foreign currency|us dollar)\b|የውጭ\s*ምንዛሬ|ምንዛሬ|ዶላር|ብር\s*ዋጋ/i,
+  },
+  {
+    label: 'Banking',
+    pattern:
+      /\b(?:bank|banks|banking|cbe|commercial bank|awash bank|dashen|abyssinia|wegagen|hibret|nib bank|zemen|coopbank|cooperative bank|interest rate|loan|loans|deposit|deposits|lending|treasury bill|t-bill|microfinance|fintech)\b|ባንክ|ባንኮች|ብድር|ተቀማጭ|ወለድ\s*ምጣኔ/i,
+  },
+  { label: 'Telebirr', pattern: /\btelebirr\b|ቴሌብር/i },
+  { label: 'Ethio Telecom', pattern: /\bethio\s*telecom\b|ኢትዮ\s*ቴሌኮም/i },
+  { label: 'Safaricom', pattern: /\bsafaricom\b|\bm-?pesa\b|ሳፋሪኮም|ኤም-?ፔሳ/i },
+  {
+    label: 'IMF',
+    pattern: /\b(?:imf|international monetary fund)\b|አይኤምኤፍ|[ዓአ]ለም\s*አቀፍ\s*የገንዘብ\s*ድርጅት/i,
+  },
+  {
+    label: 'Eurobond',
+    pattern: /\b(?:eurobond|eurobonds|sovereign bond|debt restructuring|defaulted bond)\b|ዩሮ\s*ቦንድ/i,
+  },
+  {
+    label: 'Inflation',
+    pattern: /\b(?:inflation|cpi|consumer price index|cost of living|deflation)\b|የዋጋ\s*ንረት|ዋጋ\s*ንረት|ግሽበት/i,
+  },
+];
+
+interface HttpCacheEntry {
+  etag?: string;
+  lastModified?: string;
+  articles: Article[];
+}
+
+const globalFetcher = globalThis as typeof globalThis & {
+  zenaHttpCache?: Map<string, HttpCacheEntry>;
+};
+const httpCache = (globalFetcher.zenaHttpCache ??= new Map<string, HttpCacheEntry>());
+
+function unwrapCdata(s: string): string {
+  return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+}
+
 function decodeEntities(s: string): string {
-  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match: string, e: string) => {
-    if (e[0] !== '#') return NAMED[e.toLowerCase()] ?? match;
-    const code = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-    return code <= 0x10ffff ? String.fromCodePoint(code) : match;
+  return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match: string, entity: string) => {
+    if (entity[0] !== '#') {
+      return NAMED_ENTITIES[entity.toLowerCase()] ?? match;
+    }
+    const isHex = entity[1].toLowerCase() === 'x';
+    const code = parseInt(entity.slice(isHex ? 2 : 1), isHex ? 16 : 10);
+    if (
+      !Number.isFinite(code) ||
+      code < 0 ||
+      code > 0x10ffff ||
+      (code >= 0xd800 && code <= 0xdfff)
+    ) {
+      return match;
+    }
+    if (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) return '';
+    return String.fromCodePoint(code);
   });
 }
 
 function stripTags(s: string): string {
   return s
+    .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<br\s*\/?>|<\/(p|div|blockquote|li)>/gi, '\n')
+    .replace(/<br\s*\/?>|<\/(p|div|blockquote|li|tr|h[1-6])>/gi, '\n')
     .replace(/<\/?[a-z!][^>]*>/gi, '');
 }
 
-/** HTML or CDATA to plain text. Line breaks are kept. */
+function stripInvisible(s: string): string {
+  return s.replace(/[\u200B\u200C\u200E\u200F\u2060\uFEFF\u00AD\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+}
+
+/** HTML or CDATA to NFKC-normalized plain text while preserving line breaks. */
 function toText(raw: string): string {
-  const unwrapped = raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
-  // Second pass handles feeds that entity-encode their HTML.
-  return stripTags(decodeEntities(stripTags(unwrapped)))
+  const unwrapped = unwrapCdata(raw);
+  const decoded = decodeEntities(stripTags(unwrapped)).normalize('NFKC');
+  // Second pass handles feeds that entity-encode HTML tags (e.g. &lt;p&gt;...&lt;/p&gt;).
+  return stripInvisible(stripTags(decoded))
+    .replace(/\r\n?/g, '\n')
     .replace(/[^\S\n]+/g, ' ')
-    .replace(/ ?\n[\s]*/g, '\n')
+    .replace(/ *\n[\s]*/g, '\n')
     .trim();
 }
 
@@ -43,130 +233,692 @@ function truncate(s: string, max: number): string {
   return chars.length <= max ? s : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
 }
 
-function detectLang(text: string, fallback: Lang): Lang {
-  const ethiopic = text.match(/[\u1200-\u139F]/g)?.length ?? 0;
+/**
+ * Strips noisy Telegram channel prefixes (e.g. "ETSA", "Breaking:", leading emojis)
+ * and splits the opening paragraph into a crisp 1-sentence headline + full uncut body.
+ */
+function stripLeadingPostTag(text: string): string {
+  return text
+    .replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s•·|—–:]+/u, '')
+    .replace(
+      /^(?:#?\s*(?:VIDEO[_\s-]*NEWS|PHOTO[_\s-]*NEWS|NEWS[_\s-]*ALERT|AS[_\s-]*ALERT|LIVE[_\s-]*UPDATE|ETSA|BREAKING|URGENT|UPDATE|ALERT|NEWS|ሰበር(?:\s*ዜና)?|አዲስ\s*መረጃ)\s*[:\-|•·]*\s*)+/iu,
+      '',
+    )
+    .trim();
+}
+
+function splitHeadlineAndBody(rawLines: string[]): { title: string; snippet: string; fullText: string } {
+  const meaningful = rawLines
+    .filter(hasHeadlineContent)
+    .map((line) => line.replace(/\s*\b(?:link|read more):\s*$/i, '').trim())
+    .filter(Boolean);
+
+  if (meaningful.length === 0) return { title: '', snippet: '', fullText: '' };
+
+  const fullRaw = truncate(meaningful.join('\n\n'), FULLTEXT_MAX);
+  const firstCleaned = stripLeadingPostTag(meaningful[0]) || meaningful[0];
+  const mergedSingle = oneLine([firstCleaned, ...meaningful.slice(1)].join(' '));
+
+  // If the first line is already a crisp headline and there are more lines, keep line 1 as headline.
+  const firstChars = Array.from(firstCleaned);
+  if (meaningful.length >= 2 && firstChars.length <= TITLE_MAX) {
+    const restText = oneLine(meaningful.slice(1).join(' '));
+    return {
+      title: firstCleaned,
+      snippet: truncate(restText || firstCleaned, SNIPPET_MAX),
+      fullText: fullRaw,
+    };
+  }
+
+  // Otherwise split on the first natural sentence boundary (Amharic ።, !, ?, or English ". ")
+  // while skipping common abbreviations (ዶ/ር, ጠ/ሚ, Dr., Mr., U.S., decimals).
+  const candidateText = firstCleaned.length > TITLE_MAX ? firstCleaned : mergedSingle;
+  const sentRe = /(?:።|[!?]+|\.(?=\s+[\p{Lu}"'«“]|$))/gu;
+  let splitIdx = -1;
+
+  for (const m of candidateText.matchAll(sentRe)) {
+    const end = (m.index ?? 0) + m[0].length;
+    const prefix = candidateText.slice(Math.max(0, (m.index ?? 0) - 5), m.index ?? 0);
+    if (m[0] === '.' && /(?:Dr|Mr|Mrs|Ms|Prof|No|Sr|Jr|St|U\.S|e\.g|i\.e)$/i.test(prefix.trim())) continue;
+    const len = Array.from(candidateText.slice(0, end)).length;
+    if (len >= 22 && len <= TITLE_MAX + 12) {
+      splitIdx = end;
+      break;
+    }
+    if (len > TITLE_MAX + 12) break;
+  }
+
+  if (splitIdx > 0) {
+    const titlePart = candidateText.slice(0, splitIdx).trim();
+    const tailPart = candidateText.slice(splitIdx).trim();
+    const extraLines = meaningful.length >= 2 ? meaningful.slice(1).join(' ') : '';
+    const snippetSource = oneLine(`${tailPart} ${extraLines}`.trim()) || titlePart;
+    return {
+      title: truncate(titlePart, TITLE_MAX),
+      snippet: truncate(snippetSource, SNIPPET_MAX),
+      fullText: fullRaw,
+    };
+  }
+
+  // Long run-on sentence: break softly at clause punctuation (፣ ; , —) near TITLE_MAX.
+  const chars = Array.from(candidateText);
+  if (chars.length > TITLE_MAX) {
+    const windowStr = chars.slice(0, TITLE_MAX).join('');
+    let cutAt = -1;
+    for (const sep of ['፣', '፤', '—', '–', ',', ':']) {
+      const idx = windowStr.lastIndexOf(sep);
+      if (idx >= HEADLINE_MIN_SPLIT && idx > cutAt) cutAt = idx + sep.length;
+    }
+    if (cutAt < HEADLINE_MIN_SPLIT) {
+      const spaceIdx = windowStr.lastIndexOf(' ');
+      cutAt = spaceIdx >= HEADLINE_MIN_SPLIT ? spaceIdx : TITLE_MAX;
+    }
+    const titlePart = windowStr.slice(0, cutAt).replace(/[፣,;:—–\s]+$/, '').trim();
+    const tailPart = candidateText.slice(cutAt).trim();
+    const extraLines = meaningful.length >= 2 ? meaningful.slice(1).join(' ') : '';
+    const snippetSource = oneLine(`${tailPart} ${extraLines}`.trim()) || candidateText;
+    return {
+      title: titlePart,
+      snippet: truncate(snippetSource, SNIPPET_MAX),
+      fullText: fullRaw,
+    };
+  }
+
+  return {
+    title: firstCleaned,
+    snippet: truncate(oneLine(meaningful.slice(1).join(' ')) || firstCleaned, SNIPPET_MAX),
+    fullText: fullRaw,
+  };
+}
+
+/** Strips personal emails, Ethiopian phone numbers, hotline footers, and tip-line promos (Rule #4). */
+export function scrubPii(text: string): string {
+  if (!text) return '';
+  const cleaned = text
+    // Reporter Ethiopia tip-line footer
+    .replace(/(?:^|\n)\s*got a tip\?[^\n]*/gi, '')
+    .replace(/\s*(?:[|•·—–-]\s*)?got a tip\?[^\n]*/gi, '')
+    // Email addresses
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '')
+    // Phone/hotline numbers preceded by phone emoji or explicit contact label
+    .replace(
+      /(?:[☎📞📱✆]\uFE0F?\s*|\b(?:tel|telephone|phone|call|hotline|mobile|mob)\s*[:#\-]?\s*)(?:\+?251[\s\-().]*(?:0[\s\-().]*)?\d(?:[\s\-().]*\d){7,9}|0[\s\-().]*[1-9](?:[\s\-().]*\d){7,9}|\d{3,4})\b/giu,
+      '',
+    )
+    .replace(/ስልክ\s*[:\-]?\s*(?:\+?251|0)?[\s\-().]*\d(?:[\s\-().]*\d){2,9}(?!\d)/g, '')
+    // Ethiopian mobile numbers (+251/251/0 followed by 9 or 7 + 8 digits)
+    .replace(/(?<!\w)(?:\+?251[\s\-().]*(?:0[\s\-().]*)?|0[\s\-().]*)[79](?:[\s\-().]*\d){8}(?!\d)/g, '')
+    // Ethiopian landlines with explicit +251 country code or Addis 011 prefix
+    .replace(/(?<!\w)\+251[\s\-().]*(?:0[\s\-().]*)?[1-5](?:[\s\-().]*\d){8}(?!\d)/g, '')
+    .replace(/(?<!\w)0[\s\-().]*11(?:[\s\-().]*\d){7}(?!\d)/g, '')
+    // Clean dangling contact icons or explicit colon labels left behind after stripping
+    .replace(/[☎📞📱✆📧✉]\uFE0F?\s*(?=$|\n|[|,;/])/gu, '')
+    .replace(/\b(?:tel|telephone|phone|hotline|mobile|mob|e-mail|email|contact)\s*[:#\-]\s*(?=$|\n|[|,;/])/gi, '')
+    .replace(/ስልክ\s*[:\-]\s*(?=$|\n|[|,;/])/g, '');
+
+  return cleaned
+    .split('\n')
+    .map((line) => line.replace(/[^\S\n]{2,}/g, ' ').trim())
+    .filter((line) => line.length > 0 && !/^[|,;/]+$/.test(line))
+    .join('\n')
+    .trim();
+}
+
+export function sanitizeText(raw: string): string {
+  return oneLine(scrubPii(toText(raw)));
+}
+
+export function detectLang(text: string, fallback: Lang): Lang {
+  const ethiopic = text.match(/[\u1200-\u137F\u1380-\u139F]/g)?.length ?? 0;
   const latin = text.match(/[a-z]/gi)?.length ?? 0;
   if (ethiopic + latin === 0) return fallback;
   return ethiopic > latin * 0.5 ? 'am' : 'en';
 }
 
-function build(source: NewsSource, title: string, snippet: string, url: string, date: string): Article | null {
-  const time = Date.parse(date);
-  if (!title || !/^https?:\/\//i.test(url) || Number.isNaN(time)) return null;
+export function normalizeUrl(raw: string): string | null {
+  const trimmed = decodeEntities(unwrapCdata(raw)).trim();
+  if (!trimmed) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  if (parsed.username || parsed.password) return null;
+
+  parsed.hash = '';
+  for (const key of [...parsed.searchParams.keys()]) {
+    const lower = key.toLowerCase();
+    if (lower.startsWith('utm_') || TRACKING_PARAM_EXACT.has(lower)) {
+      parsed.searchParams.delete(key);
+    }
+  }
+  parsed.searchParams.sort();
+
+  if (parsed.pathname.length > 1) {
+    parsed.pathname = parsed.pathname.replace(/\/+$/, '') || '/';
+  }
+  return parsed.toString();
+}
+
+function dedupeKey(url: string): string {
+  try {
+    const parsed = new URL(url);
+    parsed.protocol = 'https:';
+    parsed.hostname = parsed.hostname.replace(/^www\./, '');
+    parsed.hash = '';
+    if (parsed.pathname.length > 1) {
+      parsed.pathname = parsed.pathname.replace(/\/+$/, '') || '/';
+    }
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+export function extractRegulators(text: string, source?: NewsSource): Regulator[] {
+  const normalized = text.normalize('NFKC');
+  const found = new Set<Regulator>();
+  if (source?.regulator) found.add(source.regulator);
+  for (const entry of REGULATOR_PATTERNS) {
+    if (entry.pattern.test(normalized)) {
+      found.add(entry.regulator);
+    }
+  }
+  return [...found];
+}
+
+export function extractEntities(text: string, source?: NewsSource): string[] {
+  const normalized = text.normalize('NFKC');
+  const found = new Set<string>();
+  for (const entry of ENTITY_PATTERNS) {
+    if ((entry.regulator && source?.regulator === entry.regulator) || entry.pattern.test(normalized)) {
+      found.add(entry.label);
+    }
+  }
+  return [...found];
+}
+
+function isTenderNoise(source: NewsSource, title: string): boolean {
+  return TENDER_FILTER_SOURCES.has(source.id) && TENDER_NOISE_RE.test(title);
+}
+
+function buildArticle(
+  source: NewsSource,
+  rawTitle: string,
+  rawSnippet: string,
+  rawUrl: string,
+  rawDate: string,
+  rawImageUrl?: string,
+  rawFullText?: string,
+): Article | null {
+  const url = normalizeUrl(rawUrl);
+  const time = Date.parse(rawDate);
+  const title = truncate(oneLine(scrubPii(rawTitle)), TITLE_MAX);
+  if (!title || !url || Number.isNaN(time)) return null;
+
+  const snippet = truncate(oneLine(scrubPii(rawSnippet)), SNIPPET_MAX);
+  const fullClean = rawFullText ? truncate(scrubPii(rawFullText).trim(), FULLTEXT_MAX) : '';
+  const combined = `${title} ${snippet}`.trim();
+  const entities = extractEntities(combined, source);
+  const imageUrl = rawImageUrl ? isAllowedImageUrl(decodeEntities(unwrapCdata(rawImageUrl))) : null;
+
   return {
     id: `${source.id}:${url}`,
     sourceId: source.id,
     sourceName: source.name,
     isOfficial: source.isOfficial,
-    lang: detectLang(`${title} ${snippet}`, source.lang),
+    ...(source.badge ? { badge: source.badge } : {}),
+    ...(source.regulator ? { regulator: source.regulator } : {}),
+    lang: detectLang(combined, source.lang),
     title,
-    snippet: truncate(snippet, SNIPPET_MAX),
+    snippet,
+    ...(fullClean && fullClean.length > snippet.length ? { fullText: fullClean } : {}),
     url,
+    ...(imageUrl ? { imageUrl } : {}),
     publishedAt: new Date(time).toISOString(),
     score: 0,
+    ...(entities.length > 0 ? { entities } : {}),
   };
 }
 
-export function parseRss(xml: string, source: NewsSource): Article[] {
-  // Drop full article bodies before reading anything.
-  const clean = xml.replace(/<content:encoded>[\s\S]*?<\/content:encoded>/gi, '');
-  const items = clean.match(/<item\b[\s\S]*?<\/item>/gi) ?? [];
-  const tag = (item: string, name: string): string =>
-    item.match(new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)</${name}>`, 'i'))?.[1] ?? '';
+function extractTag(block: string, name: string): string {
+  return block.match(new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)</${name}>`, 'i'))?.[1] ?? '';
+}
 
-  return items.slice(0, PER_SOURCE).flatMap((item) => {
-    const snippet = oneLine(toText(tag(item, 'description')))
-      .replace(/The post .* appeared first on .*$/i, '')
-      .replace(/\[(…|\.\.\.)\]/g, '…')
-      .trim();
-    const article = build(source, oneLine(toText(tag(item, 'title'))), snippet, oneLine(toText(tag(item, 'link'))), oneLine(tag(item, 'pubDate')));
-    return article ? [article] : [];
-  });
+function extractAtomLink(entry: string): string {
+  const linkTags = entry.match(/<link\b[^>]*\/?>/gi) ?? [];
+  let fallbackHref = '';
+  for (const tag of linkTags) {
+    const href = tag.match(/\bhref\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (!href) continue;
+    const rel = tag.match(/\brel\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() ?? 'alternate';
+    if (rel === 'alternate') return href;
+    if (!fallbackHref && !['self', 'enclosure', 'replies', 'edit', 'hub'].includes(rel)) {
+      fallbackHref = href;
+    }
+  }
+  return fallbackHref || extractTag(entry, 'link');
+}
+
+function cleanRssSnippet(raw: string): string {
+  return oneLine(
+    scrubPii(toText(raw))
+      .replace(/[*=~_─━═]{4,}/g, ' ')
+      .replace(/https?:\/\/\S+/gi, ' '),
+  )
+    .replace(/\s*The post\b[\s\S]*?\bappeared first on\b.*$/i, '')
+    .replace(/\s*\[(…|\.\.\.)\]\s*/g, '…')
+    .replace(/\s*(?:Continue reading|Read more)\s*…?\s*$/i, '')
+    .trim();
+}
+
+function extractRssImage(rawBlock: string): string | undefined {
+  // 1. <media:thumbnail url="...">
+  const mediaThumb = rawBlock.match(/<media:thumbnail\b[^>]*\burl\s*=\s*["']([^"']+)["']/i)?.[1];
+  if (mediaThumb) {
+    const safe = isAllowedImageUrl(decodeEntities(mediaThumb));
+    if (safe) return safe;
+  }
+
+  // 2. <media:content url="..." ...> (skip non-image media)
+  const mediaContents = rawBlock.match(/<media:content\b[^>]*>/gi) ?? [];
+  for (const tag of mediaContents) {
+    const type = tag.match(/\btype\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() ?? '';
+    const medium = tag.match(/\bmedium\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() ?? '';
+    if (medium && medium !== 'image') continue;
+    if (type && !type.startsWith('image/')) continue;
+    const url = tag.match(/\burl\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (url) {
+      const safe = isAllowedImageUrl(decodeEntities(url));
+      if (safe) return safe;
+    }
+  }
+
+  // 3. <enclosure url="..." type="image/...">
+  const enclosures = rawBlock.match(/<enclosure\b[^>]*>/gi) ?? [];
+  for (const tag of enclosures) {
+    const type = tag.match(/\btype\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase() ?? '';
+    if (type && !type.startsWith('image/')) continue;
+    const url = tag.match(/\burl\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (url) {
+      const safe = isAllowedImageUrl(decodeEntities(url));
+      if (safe) return safe;
+    }
+  }
+
+  // 4. First <img src="..."> (checked on raw block including encoded HTML before content:encoded is dropped)
+  const decoded = decodeEntities(unwrapCdata(rawBlock));
+  const imgs = decoded.match(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi) ?? [];
+  for (const tag of imgs) {
+    const widthMatch = tag.match(/\bwidth\s*=\s*["']?(\d+)/i);
+    if (widthMatch && Number.parseInt(widthMatch[1], 10) < 80) continue;
+    const src = tag.match(/\bsrc\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (!src) continue;
+    const safe = isAllowedImageUrl(decodeEntities(src));
+    if (safe) return safe;
+  }
+
+  return undefined;
+}
+
+function extractTelegramImage(block: string): string | undefined {
+  // Strip any embedded reply quote block so we only pick the post's own attached photo.
+  const withoutReply = block.replace(
+    /<a\b[^>]*class="[^"]*\btgme_widget_message_reply\b[^"]*"[^>]*>[\s\S]*?<\/a>/gi,
+    '',
+  );
+  const photoWrap = withoutReply.match(
+    /<a\b[^>]*class="[^"]*\btgme_widget_message_photo_wrap\b[^"]*"[^>]*style="[^"]*background-image\s*:\s*url\(\s*['"]?([^'")]+)['"]?\s*\)/i,
+  )?.[1];
+  if (!photoWrap) return undefined;
+  return isAllowedImageUrl(decodeEntities(photoWrap)) ?? undefined;
+}
+
+export function parseRss(xml: string, source: NewsSource): Article[] {
+  // Preserve raw item/entry blocks ONLY long enough to extract thumbnail URLs,
+  // while strictly dropping full article text bodies before parsing snippets.
+  const rawRssItems = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? [];
+  const isAtom = rawRssItems.length === 0;
+  const rawBlocks = isAtom ? xml.match(/<entry\b[\s\S]*?<\/entry>/gi) ?? [] : rawRssItems;
+
+  const seen = new Set<string>();
+  const articles: Article[] = [];
+
+  for (const rawBlock of rawBlocks) {
+    if (articles.length >= PER_SOURCE) break;
+
+    const imageUrl = extractRssImage(rawBlock);
+    const block = rawBlock
+      .replace(/<content:encoded\b[^>]*>[\s\S]*?<\/content:encoded>/gi, '')
+      .replace(/<content:encoded\b[^>]*\/>/gi, '');
+
+    const title = sanitizeText(extractTag(block, 'title'));
+    if (!title || isTenderNoise(source, title)) continue;
+
+    let rawSnippet = '';
+    let rawUrl = '';
+    let rawDate = '';
+
+    if (isAtom) {
+      const summary = extractTag(block, 'summary');
+      rawSnippet = summary ? cleanRssSnippet(summary) : truncate(cleanRssSnippet(extractTag(block, 'content')), SNIPPET_MAX);
+      rawUrl = extractAtomLink(block);
+      rawDate = oneLine(toText(extractTag(block, 'published') || extractTag(block, 'updated')));
+    } else {
+      rawSnippet = cleanRssSnippet(extractTag(block, 'description'));
+      rawUrl = toText(extractTag(block, 'link'));
+      if (!rawUrl) {
+        const guidTag = block.match(/<guid\b([^>]*)>([\s\S]*?)<\/guid>/i);
+        if (guidTag && !/\bisPermaLink\s*=\s*["']false["']/i.test(guidTag[1])) {
+          rawUrl = toText(guidTag[2]);
+        }
+      }
+      rawDate = oneLine(toText(extractTag(block, 'pubDate') || extractTag(block, 'dc:date')));
+    }
+
+    const article = buildArticle(source, title, rawSnippet, rawUrl, rawDate, imageUrl, rawSnippet);
+    if (!article) continue;
+
+    const key = dedupeKey(article.url);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    articles.push(article);
+  }
+
+  return articles;
 }
 
 /** Inner HTML of the post's own text block (not a quoted reply), allowing nested divs. */
 function messageText(block: string): string {
-  const open = /<div class="tgme_widget_message_text[^"]*js-message_text[^"]*"[^>]*>/.exec(block);
+  const open = /<div\b[^>]*class="[^"]*\btgme_widget_message_text\b[^"]*\bjs-message_text\b[^"]*"[^>]*>/i.exec(block);
   if (!open) return '';
   const start = open.index + open[0].length;
-  const divs = /<div\b|<\/div>/g;
+  const divs = /<div\b|<\/div>/gi;
   divs.lastIndex = start;
   let depth = 1;
   for (let m = divs.exec(block); m; m = divs.exec(block)) {
-    depth += m[0] === '</div>' ? -1 : 1;
+    depth += m[0].toLowerCase() === '</div>' ? -1 : 1;
     if (depth === 0) return block.slice(start, m.index);
   }
   return '';
 }
 
+function isAdPost(lines: string[]): boolean {
+  const firstMeaningful = lines.find((line) => /[\p{L}\p{N}]/u.test(line));
+  if (!firstMeaningful) return false;
+  const stripped = firstMeaningful.replace(/^[^\p{L}\p{N}#]+/u, '');
+  return AD_PREFIX_RE.test(stripped);
+}
+
+function isNoiseLine(line: string): boolean {
+  if (!line) return true;
+  if (SEPARATOR_LINE_RE.test(line.replace(/\s+/g, ''))) return true;
+  if (HANDLE_ONLY_RE.test(line)) return true;
+  if (BARE_URL_LINE_RE.test(line)) return true;
+  return false;
+}
+
+function hasHeadlineContent(line: string): boolean {
+  const stripped = line
+    .replace(/#\S+/g, '')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/@\w+/g, '');
+  return /[\p{L}\p{N}]/u.test(stripped);
+}
+
 export function parseTelegram(html: string, source: NewsSource): Article[] {
   const posts = html.split(/(?=data-post=")/).slice(1);
-  const articles = posts.flatMap((block) => {
-    const post = block.match(/^data-post="([\w]+\/\d+)"/)?.[1];
-    const date = block.match(/class="tgme_widget_message_date"[^>]*>\s*<time[^>]*datetime="([^"]+)"/)?.[1];
-    // Forwarded posts are often ads or another publisher's content.
-    if (!post || !date || block.includes('tgme_widget_message_forwarded_from')) return [];
-    const lines = toText(messageText(block))
+  const byUrl = new Map<string, Article>();
+
+  for (const block of posts) {
+    const post = block.match(/^data-post="([A-Za-z0-9_]+\/\d+)"/)?.[1];
+    const date = block.match(
+      /class="[^"]*\btgme_widget_message_date\b[^"]*"[^>]*>[\s\S]{0,200}?<time[^>]*datetime="([^"]+)"/i,
+    )?.[1];
+    // Skip forwarded posts (frequently ads or another publisher's content).
+    if (!post || !date || /class="[^"]*\btgme_widget_message_forwarded_from\b/i.test(block)) {
+      continue;
+    }
+
+    const rawLines = scrubPii(toText(messageText(block)))
       .split('\n')
-      .filter((line) => !/^(@\w+\s*)+(\(.*\))?$/.test(line));
-    // Skip lines that are only hashtags or emoji when choosing the headline.
-    const head = lines.findIndex((line) => /[\p{L}\p{N}]/u.test(line.replace(/#\S+/g, '')));
-    if (head === -1) return [];
-    const first = lines[head];
-    const rest = oneLine(lines.slice(head + 1).join(' '));
-    const title = truncate(first, TITLE_MAX);
-    const snippet = title === first ? rest : `…${Array.from(first).slice(TITLE_MAX - 1).join('')} ${rest}`.trim();
-    const article = build(source, title, snippet, `https://t.me/${post}`, date);
-    return article ? [article] : [];
-  });
-  return articles.slice(-PER_SOURCE); // the preview lists oldest first
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    if (rawLines.length === 0 || isAdPost(rawLines)) continue;
+
+    const lines = rawLines.filter((line) => !isNoiseLine(line));
+    const head = lines.findIndex(hasHeadlineContent);
+    if (head === -1) continue;
+
+    const { title, snippet, fullText } = splitHeadlineAndBody(lines.slice(head));
+    if (!title) continue;
+
+    const imageUrl = extractTelegramImage(block);
+    const article = buildArticle(source, title, snippet, `https://t.me/${post}`, date, imageUrl, fullText);
+    if (!article) continue;
+
+    const key = dedupeKey(article.url);
+    if (byUrl.has(key)) byUrl.delete(key);
+    byUrl.set(key, article);
+  }
+
+  return [...byUrl.values()].slice(-PER_SOURCE); // Telegram preview lists oldest first
+}
+
+export function computeRecencyScore(publishedAt: string, now: number = Date.now()): number {
+  const time = Date.parse(publishedAt);
+  if (Number.isNaN(time)) return 0;
+  const ageHours = Math.max(0, now - time) / 3_600_000;
+  const score = 100 * Math.exp(-ageHours / 12);
+  return Math.max(0, Math.round(score * 100) / 100);
+}
+
+export function computeOfficialBonus(
+  article: Pick<Article, 'isOfficial' | 'publishedAt'>,
+  now: number = Date.now(),
+): number {
+  if (!article.isOfficial) return 0;
+  const time = Date.parse(article.publishedAt);
+  if (Number.isNaN(time)) return 0;
+  const ageHours = Math.max(0, now - time) / 3_600_000;
+  if (ageHours < 48) return OFFICIAL_BONUS_48H;
+  if (ageHours < 168) return OFFICIAL_BONUS_7D;
+  return 0;
 }
 
 export function rank(articles: Article[], now: number = Date.now()): Article[] {
   return articles
-    .map((a) => {
-      const ageHours = Math.max(0, now - Date.parse(a.publishedAt)) / 3_600_000;
-      const recency = 100 * Math.exp(-ageHours / 12);
-      // The bonus fades with age so an old official post cannot stay on top.
-      const bonus = a.isOfficial && ageHours < 48 ? OFFICIAL_BONUS : 0;
-      return { ...a, score: Math.round((recency + bonus) * 100) / 100 };
+    .map((article) => {
+      const score =
+        Math.round((computeRecencyScore(article.publishedAt, now) + computeOfficialBonus(article, now)) * 100) / 100;
+      return { ...article, score };
     })
     .sort((a, b) => b.score - a.score || b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id));
 }
 
-async function fetchSource(source: NewsSource): Promise<Article[]> {
+function sanitizeError(error: unknown, aborted: boolean): string {
+  if (aborted) return 'Timed out';
+  if (error instanceof Error) {
+    if (error.name === 'AbortError' || error.name === 'TimeoutError') return 'Timed out';
+    if (/^HTTP \d{3}$/.test(error.message)) return error.message;
+    if (error.message === 'No items found' || error.message === 'Empty response' || error.message === 'Unexpected 304') {
+      return error.message;
+    }
+    const causeCode = (error as Error & { cause?: { code?: string } }).cause?.code;
+    if (causeCode === 'ENOTFOUND' || causeCode === 'EAI_AGAIN') return 'DNS lookup failed';
+    if (causeCode === 'ECONNRESET' || causeCode === 'ECONNREFUSED') return 'Connection failed';
+    if (causeCode && /CERT|TLS|SSL/i.test(causeCode)) return 'TLS error';
+    const cleaned = oneLine(error.message.replace(/https?:\/\/\S+/gi, ''));
+    return cleaned ? truncate(cleaned, 60) : 'Network error';
+  }
+  return 'Unknown error';
+}
+
+async function fetchEndpoint(
+  source: NewsSource,
+  url: string,
+  type: 'rss' | 'telegram',
+  timeoutMs: number,
+): Promise<Article[]> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const cached = httpCache.get(url);
+  const baseHeaders = type === 'rss' ? RSS_HEADERS : TELEGRAM_HEADERS;
+  const headers: Record<string, string> = { ...(baseHeaders as Record<string, string>) };
+
+  if (cached && cached.articles.length > 0) {
+    if (cached.etag) headers['If-None-Match'] = cached.etag;
+    if (cached.lastModified) headers['If-Modified-Since'] = cached.lastModified;
+  }
+
   try {
-    const res = await fetch(source.url, {
+    // Omit cache: 'no-store' so Node fetch does not inject Cache-Control/Pragma: no-cache headers.
+    const res = await fetch(url, {
       signal: controller.signal,
-      cache: 'no-store',
-      headers: { 'User-Agent': 'ZenaBrief/0.1 (news headline aggregator)' },
+      headers,
     });
+
+    if (res.status === 304) {
+      if (cached && cached.articles.length > 0) {
+        return cached.articles.map((article) => ({ ...article }));
+      }
+      throw new Error('Unexpected 304');
+    }
+
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const body = await res.text(); // still covered by the timeout
-    const articles = source.type === 'rss' ? parseRss(body, source) : parseTelegram(body, source);
+
+    const body = await res.text(); // Still bounded by the AbortController timeout
+    if (!body.trim()) throw new Error('Empty response');
+
+    const articles = type === 'rss' ? parseRss(body, source) : parseTelegram(body, source);
     if (articles.length === 0) throw new Error('No items found');
+
+    const etag = res.headers.get('etag') ?? undefined;
+    const lastModified = res.headers.get('last-modified') ?? undefined;
+    if (etag || lastModified) {
+      httpCache.set(url, {
+        etag,
+        lastModified,
+        articles: articles.map((article) => ({ ...article })),
+      });
+    }
+
     return articles;
   } catch (error) {
-    if (controller.signal.aborted) throw new Error('Timed out');
-    throw error;
+    throw new Error(sanitizeError(error, controller.signal.aborted));
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function fetchAll(): Promise<{ articles: Article[]; sourceStatuses: SourceStatus[] }> {
-  const results = await Promise.allSettled(SOURCES.map(fetchSource));
-  const articles = new Map<string, Article>();
-  const sourceStatuses = results.map((result, i): SourceStatus => {
-    const { id, name } = SOURCES[i];
-    if (result.status === 'rejected') {
-      const error = result.reason instanceof Error ? result.reason.message : 'Unknown error';
-      return { id, name, ok: false, count: 0, error };
+interface SourceFetchOutcome {
+  articles: Article[];
+  status: SourceStatus;
+}
+
+async function fetchSource(source: NewsSource): Promise<SourceFetchOutcome> {
+  const startedAt = Date.now();
+  try {
+    const articles = await fetchEndpoint(source, source.url, source.type, PRIMARY_TIMEOUT_MS);
+    return {
+      articles,
+      status: {
+        id: source.id,
+        name: source.name,
+        ok: true,
+        count: articles.length,
+        latencyMs: Date.now() - startedAt,
+        usedFallback: false,
+        isOfficial: source.isOfficial,
+        ...(source.badge ? { badge: source.badge } : {}),
+      },
+    };
+  } catch (primaryError) {
+    const primaryMsg = primaryError instanceof Error ? primaryError.message : 'Unknown error';
+    if (source.fallbackUrl && source.fallbackType) {
+      try {
+        const articles = await fetchEndpoint(
+          source,
+          source.fallbackUrl,
+          source.fallbackType,
+          FALLBACK_TIMEOUT_MS,
+        );
+        return {
+          articles,
+          status: {
+            id: source.id,
+            name: source.name,
+            ok: true,
+            count: articles.length,
+            latencyMs: Date.now() - startedAt,
+            usedFallback: true,
+            isOfficial: source.isOfficial,
+            ...(source.badge ? { badge: source.badge } : {}),
+          },
+        };
+      } catch (fallbackError) {
+        const fallbackMsg = fallbackError instanceof Error ? fallbackError.message : 'Unknown error';
+        return {
+          articles: [],
+          status: {
+            id: source.id,
+            name: source.name,
+            ok: false,
+            count: 0,
+            latencyMs: Date.now() - startedAt,
+            usedFallback: true,
+            isOfficial: source.isOfficial,
+            ...(source.badge ? { badge: source.badge } : {}),
+            error: `${primaryMsg}; fallback: ${fallbackMsg}`,
+          },
+        };
+      }
     }
-    for (const a of result.value) articles.set(a.id, a);
-    return { id, name, ok: true, count: result.value.length };
-  });
-  return { articles: rank([...articles.values()]), sourceStatuses };
+
+    return {
+      articles: [],
+      status: {
+        id: source.id,
+        name: source.name,
+        ok: false,
+        count: 0,
+        latencyMs: Date.now() - startedAt,
+        usedFallback: false,
+        isOfficial: source.isOfficial,
+        ...(source.badge ? { badge: source.badge } : {}),
+        error: primaryMsg,
+      },
+    };
+  }
+}
+
+export async function fetchAll(): Promise<{ articles: Article[]; sourceStatuses: SourceStatus[] }> {
+  const outcomes = await Promise.all(SOURCES.map(fetchSource));
+  const byCanonicalUrl = new Map<string, Article>();
+  const sourceStatuses: SourceStatus[] = [];
+
+  for (const outcome of outcomes) {
+    sourceStatuses.push(outcome.status);
+    for (const article of outcome.articles) {
+      const key = dedupeKey(article.url);
+      const existing = byCanonicalUrl.get(key);
+      if (!existing) {
+        byCanonicalUrl.set(key, article);
+      } else if (article.isOfficial && !existing.isOfficial) {
+        byCanonicalUrl.set(key, article.imageUrl ? article : { ...article, ...(existing.imageUrl ? { imageUrl: existing.imageUrl } : {}) });
+      } else if (
+        article.isOfficial === existing.isOfficial &&
+        article.snippet.length > existing.snippet.length
+      ) {
+        byCanonicalUrl.set(key, article.imageUrl ? article : { ...article, ...(existing.imageUrl ? { imageUrl: existing.imageUrl } : {}) });
+      } else if (!existing.imageUrl && article.imageUrl) {
+        byCanonicalUrl.set(key, { ...existing, imageUrl: article.imageUrl });
+      }
+    }
+  }
+
+  return { articles: rank([...byCanonicalUrl.values()]), sourceStatuses };
 }

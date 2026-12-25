@@ -1,84 +1,327 @@
+import { randomUUID } from 'node:crypto';
+import { normalizeUrl } from './fetcher';
+import { isAllowedImageUrl } from './image-policy';
 import type { Article, FeedSnapshot } from './sources';
 
 export const FRESH_TTL_MS = 10 * 60 * 1000;
-const LATEST_KEY = 'zena:v2:latest';
+export const HISTORY_DAYS = 7;
+export const HISTORY_WINDOW_MS = HISTORY_DAYS * 24 * 60 * 60 * 1000;
+
+const LATEST_KEY = 'zena:latest';
 const HISTORY_KEY = 'zena:history';
-const HISTORY_DAYS = 7;
+const INGEST_LOCK_KEY = 'zena:ingest:lock';
+const RATE_LIMIT_PREFIX = 'zena:rl:';
 const HISTORY_MAX = 600;
 const KEEP_SECONDS = HISTORY_DAYS * 24 * 60 * 60;
+const MEMORY_RATE_LIMIT_MAX_KEYS = 2000;
 
-interface Memory {
+const RATE_LIMIT_LUA = `
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then
+  redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+local ttl = redis.call('TTL', KEYS[1])
+if ttl < 0 then
+  redis.call('EXPIRE', KEYS[1], ARGV[1])
+  ttl = tonumber(ARGV[1])
+end
+return {count, ttl}
+`;
+
+const RELEASE_LOCK_LUA = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+`;
+
+interface MemoryRateBucket {
+  count: number;
+  resetAt: number;
+}
+
+interface MemoryLock {
+  token: string;
+  expiresAt: number;
+}
+
+interface MemoryStore {
   latest: FeedSnapshot | null;
   history: Article[];
+  rateLimits?: Map<string, MemoryRateBucket>;
+  lock?: MemoryLock | null;
 }
 
 // globalThis survives hot reloads and warm serverless invocations.
-const globalStore = globalThis as typeof globalThis & { zenaMemory?: Memory };
-const memory: Memory = (globalStore.zenaMemory ??= { latest: null, history: [] });
+const globalStore = globalThis as typeof globalThis & { zenaMemory?: MemoryStore };
+const memory: MemoryStore = (globalStore.zenaMemory ??= {
+  latest: null,
+  history: [],
+  rateLimits: new Map(),
+  lock: null,
+});
+memory.rateLimits ??= new Map();
+memory.lock ??= null;
 
-const url = process.env.UPSTASH_REDIS_REST_URL;
-const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-export const persistence: 'upstash' | 'memory' = url && token ? 'upstash' : 'memory';
+const redisUrl = process.env.UPSTASH_REDIS_REST_URL?.trim() || '';
+const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim() || '';
+export const persistence: 'upstash' | 'memory' = redisUrl && redisToken ? 'upstash' : 'memory';
 
-async function redis(command: (string | number)[]): Promise<string | null> {
-  if (!url || !token) return null;
+type RedisResult<T> = { ok: true; result: T } | { ok: false };
+
+async function redis<T = unknown>(command: (string | number)[]): Promise<RedisResult<T>> {
+  if (!redisUrl || !redisToken) return { ok: false };
   try {
-    const res = await fetch(url, {
+    const res = await fetch(redisUrl, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: {
+        Authorization: `Bearer ${redisToken}`,
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify(command),
       cache: 'no-store',
       signal: AbortSignal.timeout(3000),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as { result: string | null };
-    return data.result;
+    const data = (await res.json()) as { result?: T; error?: string };
+    if (data.error) throw new Error(data.error);
+    return { ok: true, result: data.result as T };
   } catch (error) {
-    console.warn('Upstash unavailable, using memory:', error);
+    console.warn('Upstash unavailable, falling back to memory:', error instanceof Error ? error.message : 'Unknown error');
+    return { ok: false };
+  }
+}
+
+async function readJson<T>(key: string, validate?: (value: unknown) => value is T): Promise<T | null> {
+  const res = await redis<string | null>(['GET', key]);
+  if (!res.ok || typeof res.result !== 'string') return null;
+  try {
+    const parsed: unknown = JSON.parse(res.result);
+    if (validate && !validate(parsed)) {
+      console.warn(`Invalid cached schema for key ${key}; ignoring.`);
+      return null;
+    }
+    return parsed as T;
+  } catch {
+    console.warn(`Corrupted JSON for key ${key}; ignoring.`);
     return null;
   }
 }
 
-async function readJson<T>(key: string): Promise<T | null> {
-  const raw = await redis(['GET', key]);
-  return raw ? (JSON.parse(raw) as T) : null;
+function isFeedSnapshot(value: unknown): value is FeedSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.fetchedAt === 'string' &&
+    Array.isArray(obj.articles) &&
+    Array.isArray(obj.stories) &&
+    Array.isArray(obj.sourceStatuses) &&
+    (obj.grouping === 'gemini' || obj.grouping === 'basic')
+  );
+}
+
+function isArticleArray(value: unknown): value is Article[] {
+  return Array.isArray(value);
+}
+
+function sanitizeArticle(raw: Article): Article | null {
+  if (!raw || typeof raw !== 'object') return null;
+  if (typeof raw.id !== 'string' || !raw.id || typeof raw.sourceId !== 'string' || !raw.sourceId) return null;
+  if (typeof raw.title !== 'string' || !raw.title.trim()) return null;
+  const url = normalizeUrl(raw.url);
+  const pubMs = Date.parse(raw.publishedAt);
+  if (!url || Number.isNaN(pubMs)) return null;
+  const safeImage = isAllowedImageUrl(raw.imageUrl);
+  const fullText =
+    typeof raw.fullText === 'string' && raw.fullText.trim()
+      ? raw.fullText.trim().slice(0, 4500)
+      : undefined;
+  const { imageUrl: _dropped, fullText: _droppedFull, ...rest } = raw;
+  void _dropped;
+  void _droppedFull;
+  return {
+    ...rest,
+    url,
+    ...(safeImage ? { imageUrl: safeImage } : {}),
+    ...(fullText ? { fullText } : {}),
+    publishedAt: new Date(pubMs).toISOString(),
+    score: Number.isFinite(raw.score) ? raw.score : 0,
+  };
 }
 
 /** Newest stored snapshot, however old. The caller decides whether it is fresh. */
 export async function getLatest(): Promise<FeedSnapshot | null> {
-  return (await readJson<FeedSnapshot>(LATEST_KEY)) ?? memory.latest;
+  const cached = await readJson<FeedSnapshot>(LATEST_KEY, isFeedSnapshot);
+  if (cached) {
+    memory.latest = cached;
+    return cached;
+  }
+  return memory.latest;
 }
 
 export async function getHistory(): Promise<Article[]> {
-  return (await readJson<Article[]>(HISTORY_KEY)) ?? memory.history;
+  const cached = await readJson<Article[]>(HISTORY_KEY, isArticleArray);
+  if (cached) {
+    const cleaned = cached.map(sanitizeArticle).filter((a): a is Article => a !== null);
+    memory.history = cleaned;
+    return cleaned;
+  }
+  return memory.history;
 }
 
 export async function save(snapshot: FeedSnapshot): Promise<void> {
-  const cutoff = Date.now() - KEEP_SECONDS * 1000;
-  const byId = new Map((await getHistory()).map((a) => [a.id, a]));
-  for (const a of snapshot.articles) byId.set(a.id, a);
-  memory.latest = snapshot;
-  memory.history = [...byId.values()]
+  const now = Date.now();
+  const cutoff = now - HISTORY_WINDOW_MS;
+
+  const cleanSnapshotArticles = snapshot.articles
+    .map(sanitizeArticle)
+    .filter((a): a is Article => a !== null);
+
+  const sanitizedSnapshot: FeedSnapshot = {
+    ...snapshot,
+    articles: cleanSnapshotArticles,
+  };
+
+  const existingHistory = await getHistory();
+  const byId = new Map<string, Article>();
+  for (const a of existingHistory) {
+    const clean = sanitizeArticle(a);
+    if (clean) byId.set(clean.id, clean);
+  }
+  for (const a of cleanSnapshotArticles) {
+    byId.set(a.id, a);
+  }
+
+  const prunedHistory = [...byId.values()]
     .filter((a) => Date.parse(a.publishedAt) >= cutoff)
-    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id))
     .slice(0, HISTORY_MAX);
-  await redis(['SET', LATEST_KEY, JSON.stringify(snapshot), 'EX', KEEP_SECONDS]);
-  await redis(['SET', HISTORY_KEY, JSON.stringify(memory.history), 'EX', KEEP_SECONDS]);
+
+  // Update in-memory state only after sanitizing and pruning.
+  memory.latest = sanitizedSnapshot;
+  memory.history = prunedHistory;
+
+  await Promise.all([
+    redis(['SET', LATEST_KEY, JSON.stringify(sanitizedSnapshot), 'EX', KEEP_SECONDS]),
+    redis(['SET', HISTORY_KEY, JSON.stringify(prunedHistory), 'EX', KEEP_SECONDS]),
+  ]);
 }
 
-// ---- Phase 4: followed sectors ----
-import type { Sector } from './sources';
-
-const prefsStore = globalThis as typeof globalThis & { zenaPrefs?: Map<string, Sector[]> };
-const prefsMemory = (prefsStore.zenaPrefs ??= new Map<string, Sector[]>());
-
-/** null means nothing is stored for this user. */
-export async function getPrefs(userId: string): Promise<Sector[] | null> {
-  return (await readJson<Sector[]>(`zena:prefs:${userId}`)) ?? prefsMemory.get(userId) ?? null;
+export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  retryAfterSeconds: number;
 }
 
-export async function savePrefs(userId: string, sectors: Sector[]): Promise<void> {
-  prefsMemory.set(userId, sectors);
-  await redis(['SET', `zena:prefs:${userId}`, JSON.stringify(sectors)]);
+function pruneMemoryRateLimits(now: number): void {
+  const map = memory.rateLimits;
+  if (!map) return;
+  for (const [key, bucket] of map) {
+    if (bucket.resetAt <= now) {
+      map.delete(key);
+    }
+  }
+  if (map.size > MEMORY_RATE_LIMIT_MAX_KEYS) {
+    const excess = map.size - MEMORY_RATE_LIMIT_MAX_KEYS;
+    let removed = 0;
+    for (const key of map.keys()) {
+      map.delete(key);
+      removed += 1;
+      if (removed >= excess) break;
+    }
+  }
 }
 
+function checkMemoryRateLimit(key: string, limit: number, windowSeconds: number): RateLimitResult {
+  const now = Date.now();
+  const map = (memory.rateLimits ??= new Map());
+  pruneMemoryRateLimits(now);
+
+  const windowMs = windowSeconds * 1000;
+  const existing = map.get(key);
+  if (!existing || existing.resetAt <= now) {
+    map.set(key, { count: 1, resetAt: now + windowMs });
+    return {
+      allowed: 1 <= limit,
+      remaining: Math.max(0, limit - 1),
+      retryAfterSeconds: windowSeconds,
+    };
+  }
+
+  existing.count += 1;
+  const retryAfterSeconds = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
+  return {
+    allowed: existing.count <= limit,
+    remaining: Math.max(0, limit - existing.count),
+    retryAfterSeconds,
+  };
+}
+
+/**
+ * Atomic fixed-window rate limiter (Redis EVAL Lua when Upstash is configured,
+ * bounded pruning in-memory Map fallback otherwise).
+ */
+export async function checkRateLimit(
+  key: string,
+  limit: number,
+  windowSeconds: number,
+): Promise<RateLimitResult> {
+  const safeLimit = Math.max(1, Math.floor(limit));
+  const safeWindow = Math.max(1, Math.floor(windowSeconds));
+  const redisKey = `${RATE_LIMIT_PREFIX}${key.slice(0, 128)}`;
+
+  if (persistence === 'upstash') {
+    const res = await redis<unknown>(['EVAL', RATE_LIMIT_LUA, 1, redisKey, safeWindow]);
+    if (res.ok && Array.isArray(res.result) && res.result.length >= 2) {
+      const count = Number(res.result[0]);
+      const ttl = Number(res.result[1]);
+      if (Number.isFinite(count) && Number.isFinite(ttl)) {
+        return {
+          allowed: count <= safeLimit,
+          remaining: Math.max(0, safeLimit - count),
+          retryAfterSeconds: Math.max(1, Math.ceil(ttl)),
+        };
+      }
+    }
+  }
+
+  return checkMemoryRateLimit(redisKey, safeLimit, safeWindow);
+}
+
+/**
+ * Acquires a distributed ingest lock (Redis SET NX EX + in-memory fallback).
+ * Returns the lock ownership token on success, or null if another worker holds it.
+ */
+export async function acquireIngestLock(ttlSec: number = 45): Promise<string | null> {
+  const safeTtl = Math.max(5, Math.floor(ttlSec));
+  const token = randomUUID();
+  const now = Date.now();
+
+  if (persistence === 'upstash') {
+    const res = await redis<string | null>(['SET', INGEST_LOCK_KEY, token, 'NX', 'EX', safeTtl]);
+    if (res.ok) {
+      if (res.result === 'OK') {
+        memory.lock = { token, expiresAt: now + safeTtl * 1000 };
+        return token;
+      }
+      // Redis responded cleanly with null => another worker actively holds the lock.
+      return null;
+    }
+  }
+
+  if (memory.lock && memory.lock.expiresAt > now) {
+    return null;
+  }
+  memory.lock = { token, expiresAt: now + safeTtl * 1000 };
+  return token;
+}
+
+/** Releases the ingest lock only if still owned by `token`. */
+export async function releaseIngestLock(token: string): Promise<void> {
+  if (memory.lock?.token === token) {
+    memory.lock = null;
+  }
+  if (persistence === 'upstash') {
+    await redis(['EVAL', RELEASE_LOCK_LUA, 1, INGEST_LOCK_KEY, token]);
+  }
+}

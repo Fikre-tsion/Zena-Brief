@@ -1,45 +1,156 @@
-import { fetchAll, rank } from './fetcher';
-import { clusterArticles } from './gemini';
-import type { FeedSnapshot } from './sources';
-import { getLatest, save } from './store';
+import { clusterStories, mergePreservedGeminiStories } from './cluster';
+import { fetchAll, normalizeUrl, rank } from './fetcher';
+import type { Article, FeedSnapshot } from './sources';
+import {
+  HISTORY_WINDOW_MS,
+  acquireIngestLock,
+  getLatest,
+  releaseIngestLock,
+  save,
+} from './store';
 
-export const COOLDOWN_MS = 60_000;
+const INGEST_LOCK_TTL_SECONDS = 45;
+const LOCK_WAIT_ATTEMPTS = 5;
+const LOCK_WAIT_INTERVAL_MS = 700;
 
-export interface IngestResult {
-  snapshot: FeedSnapshot;
-  geminiError?: string;
+const globalIngest = globalThis as typeof globalThis & {
+  zenaIngestPromise?: Promise<FeedSnapshot>;
+};
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-let inFlight: Promise<IngestResult> | null = null;
+function mergeWithRecentCarriedArticles(
+  fetchedArticles: Article[],
+  failedSourceIds: Set<string>,
+  previous: FeedSnapshot | null,
+  now: number,
+): Article[] {
+  const byId = new Map<string, Article>();
 
-async function run(): Promise<IngestResult> {
-  const previous = await getLatest();
-  const { articles, sourceStatuses } = await fetchAll();
-  // A source that fails this round keeps its last known items.
-  const failed = new Set(sourceStatuses.filter((s) => !s.ok).map((s) => s.id));
-  const carried = previous?.articles.filter((a) => failed.has(a.sourceId)) ?? [];
-  const ranked = rank([...articles, ...carried]);
-  const { clusters, grouping, error } = await clusterArticles(ranked, previous?.clusters);
-  const snapshot: FeedSnapshot = {
-    fetchedAt: new Date().toISOString(),
-    articles: ranked,
-    clusters,
-    grouping,
-    sourceStatuses,
-  };
-  await save(snapshot);
-  return { snapshot, geminiError: error };
+  for (const a of fetchedArticles) {
+    const cleanUrl = normalizeUrl(a.url);
+    if (!cleanUrl || !a.id) continue;
+    byId.set(a.id, cleanUrl === a.url ? a : { ...a, url: cleanUrl });
+  }
+
+  // Carry forward failed-source items ONLY if published within the last 7 days.
+  if (previous && failedSourceIds.size > 0) {
+    const cutoff = now - HISTORY_WINDOW_MS;
+    for (const a of previous.articles) {
+      if (!failedSourceIds.has(a.sourceId) || byId.has(a.id)) continue;
+      const pubMs = Date.parse(a.publishedAt);
+      const cleanUrl = normalizeUrl(a.url);
+      if (cleanUrl && !Number.isNaN(pubMs) && pubMs >= cutoff) {
+        byId.set(a.id, cleanUrl === a.url ? a : { ...a, url: cleanUrl });
+      }
+    }
+  }
+
+  return [...byId.values()];
 }
 
-/** Concurrent callers share one run, so Gemini is called once. */
-export function ingest(): Promise<IngestResult> {
-  inFlight ??= run().finally(() => {
-    inFlight = null;
+async function waitForPeerSnapshot(previous: FeedSnapshot | null): Promise<FeedSnapshot | null> {
+  const prevFetchedAt = previous?.fetchedAt ?? null;
+  for (let i = 0; i < LOCK_WAIT_ATTEMPTS; i += 1) {
+    await delay(LOCK_WAIT_INTERVAL_MS);
+    const latest = await getLatest();
+    if (latest && latest.articles.length > 0 && latest.fetchedAt !== prevFetchedAt) {
+      return latest;
+    }
+  }
+  return null;
+}
+
+async function executeIngest(providedPrevious?: FeedSnapshot | null): Promise<FeedSnapshot> {
+  const previous = providedPrevious !== undefined ? providedPrevious : await getLatest();
+
+  const lockToken = await acquireIngestLock(INGEST_LOCK_TTL_SECONDS);
+  if (!lockToken) {
+    if (previous && previous.articles.length > 0) {
+      return previous;
+    }
+    const peerSnapshot = await waitForPeerSnapshot(previous);
+    if (peerSnapshot) return peerSnapshot;
+    // If peer still produced nothing on a cold start, proceed best-effort.
+  }
+
+  try {
+    const now = Date.now();
+    const { articles: fetched, sourceStatuses } = await fetchAll();
+    const failedSourceIds = new Set(sourceStatuses.filter((s) => !s.ok).map((s) => s.id));
+
+    const merged = mergeWithRecentCarriedArticles(fetched, failedSourceIds, previous, now);
+
+    // Never cache an empty outage snapshot as fresh if all sources failed.
+    if (merged.length === 0) {
+      console.warn('All news sources returned zero articles; refusing to overwrite cache.');
+      if (previous && previous.articles.length > 0) {
+        return { ...previous, sourceStatuses };
+      }
+      return {
+        fetchedAt: new Date(now).toISOString(),
+        articles: [],
+        stories: [],
+        grouping: 'basic',
+        sourceStatuses,
+      };
+    }
+
+    const ranked = rank(merged, now);
+    const clustered = await clusterStories(ranked, now);
+
+    let stories = clustered.stories;
+    let grouping: FeedSnapshot['grouping'] = clustered.grouping;
+    let groupingModel = clustered.groupingModel;
+    let groupingCachedAt = clustered.groupingCachedAt;
+
+    const previousHadGemini =
+      previous != null &&
+      previous.grouping === 'gemini' &&
+      previous.stories.some((s) => s.summarySource === 'gemini' || s.summarySource === 'carried');
+
+    if (clustered.grouping === 'basic' && previousHadGemini && previous) {
+      const preserved = mergePreservedGeminiStories(ranked, previous, now);
+      if (preserved.grouping === 'gemini') {
+        stories = preserved.stories;
+        grouping = preserved.grouping;
+        groupingModel = preserved.groupingModel;
+        groupingCachedAt = preserved.groupingCachedAt;
+      }
+    }
+
+    const snapshot: FeedSnapshot = {
+      fetchedAt: new Date(now).toISOString(),
+      articles: ranked,
+      stories,
+      grouping,
+      ...(groupingModel ? { groupingModel } : {}),
+      ...(groupingCachedAt ? { groupingCachedAt } : {}),
+      sourceStatuses,
+    };
+
+    await save(snapshot);
+    return snapshot;
+  } finally {
+    if (lockToken) {
+      await releaseIngestLock(lockToken);
+    }
+  }
+}
+
+/**
+ * Single-flight ingest across both the current Node process and Redis-backed instances.
+ */
+export async function runIngest(previous?: FeedSnapshot | null): Promise<FeedSnapshot> {
+  if (globalIngest.zenaIngestPromise) {
+    return globalIngest.zenaIngestPromise;
+  }
+
+  const task = executeIngest(previous).finally(() => {
+    globalIngest.zenaIngestPromise = undefined;
   });
-  return inFlight;
-}
-
-/** Whether visitors without the secret may press Refresh (local dev, or demo day). */
-export function publicRefreshAllowed(): boolean {
-  return process.env.NODE_ENV !== 'production' || process.env.ALLOW_PUBLIC_REFRESH === 'true';
+  globalIngest.zenaIngestPromise = task;
+  return task;
 }

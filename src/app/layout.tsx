@@ -1,25 +1,78 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Noto_Sans_Ethiopic } from 'next/font/google';
+import { Inter, JetBrains_Mono, Newsreader, Noto_Sans_Ethiopic } from 'next/font/google';
 import Script from 'next/script';
 import type { ReactNode } from 'react';
 import './globals.css';
-import './zena.css';
+import './zena-figma.css';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
-const ethiopic = Noto_Sans_Ethiopic({ subsets: ['ethiopic'], variable: '--font-ethiopic', display: 'swap' });
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
+const newsreader = Newsreader({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  style: ['normal', 'italic'],
+  variable: '--font-newsreader',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '700'],
+  variable: '--font-mono',
+  display: 'swap',
+});
+
+const ethiopic = Noto_Sans_Ethiopic({
+  subsets: ['ethiopic'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-ethiopic',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Zena Brief • ዜና ብሪፍ',
-  description: 'Ethiopian market and news briefing in English and Amharic',
+  description:
+    'Bilingual Ethiopian news and market briefing in English and Amharic with cross-outlet clustering, verification, and grounded Q&A.',
+  manifest: '/manifest.json',
+  icons: {
+    icon: '/figma/solar-disc-v2.svg',
+    apple: '/figma/solar-disc-v2.svg',
+  },
 };
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f8f7f4' },
+    { media: '(prefers-color-scheme: dark)', color: '#111110' },
+  ],
+};
+
+// Default to warm paper light theme matching the Figma design unless the user explicitly toggled dark or Telegram reports dark.
+const antiFoucScript = `(function(){try{var d=document.documentElement,saved=null;try{var k=Object.keys(localStorage).find(function(x){return x.indexOf('zb:')===0&&x.indexOf(':prefs')>0;});if(k){var p=JSON.parse(localStorage.getItem(k)||'{}');if(p.themeOverride==='dark'||p.themeOverride==='light')saved=p.themeOverride;}}catch(e){}var tg=window.Telegram&&window.Telegram.WebApp,s=saved||(tg&&tg.platform&&tg.platform!=='unknown'&&(tg.colorScheme==='dark'||tg.colorScheme==='light')?tg.colorScheme:'light');d.dataset.theme=s;d.style.colorScheme=s;}catch(e){}})();`;
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${ethiopic.variable}`} suppressHydrationWarning>
-      <body className="zb">
-        <Script src="https://telegram.org/js/telegram-web-app.js" strategy="beforeInteractive" />
+    <html
+      lang="en"
+      className={`${inter.variable} ${newsreader.variable} ${jetbrainsMono.variable} ${ethiopic.variable}`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: antiFoucScript }} />
+      </head>
+      <body className="zf-body">
+        <Script
+          src="https://telegram.org/js/telegram-web-app.js"
+          strategy="beforeInteractive"
+        />
         {children}
       </body>
     </html>

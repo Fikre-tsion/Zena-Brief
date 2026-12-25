@@ -1,180 +1,652 @@
-
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import AskNewsDrawer from '@/components/AskNewsDrawer';
-import ProAlertModal from '@/components/ProAlertModal';
-import StoryCard from '@/components/StoryCard';
-import TopicBar from '@/components/TopicBar';
-import { P4, relativeTime, UI } from '@/lib/i18n';
-import { topFive } from '@/lib/rank';
-import { SECTORS, type FeedResponse, type Lang, type Sector } from '@/lib/sources';
-import { tap } from '@/lib/telegram';
-import { useFollowedSectors } from '@/lib/useFollowedSectors';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SimulatedCheckoutSheet } from '@/components/SimulatedCheckoutSheet';
+import { AskNewsFigmaView, FREE_ASK_LIMIT } from '@/components/figma/AskNewsFigmaView';
+import { BottomDock, type FigmaTab } from '@/components/figma/BottomDock';
+import { FollowingView } from '@/components/figma/FollowingView';
+import { ForYouView } from '@/components/figma/ForYouView';
+import { FullCoverageView } from '@/components/figma/FullCoverageView';
+import { HeadlinesView } from '@/components/figma/HeadlinesView';
+import { IconCheckCircle } from '@/components/figma/ModernIcons';
+import { PlansView } from '@/components/figma/PlansView';
+import { SelectTopicsView } from '@/components/figma/SelectTopicsView';
+import {
+  DailyFiveSheet,
+  FeedbackSheet,
+  HowZenaWorksSheet,
+  SavedStoriesSheet,
+  SearchSheet,
+  SharePreviewSheet,
+  SourceHealthSheet,
+} from '@/components/figma/Sheets';
+import { WelcomeView } from '@/components/figma/WelcomeView';
+import { useStoryTranslations } from '@/lib/useStoryTranslations';
+import { todayKey } from '@/lib/format';
+import { getCopy } from '@/lib/i18n';
+import {
+  CURRENT_ONBOARDING_VERSION,
+  defaultPrefs,
+  hasCompletedOnboarding,
+  hydratePrefsFromCloud,
+  loadPrefs,
+  savePrefs,
+  type ProProvider,
+  type StoredPrefs,
+} from '@/lib/prefs';
+import type { FeedResponse, Lang, Story } from '@/lib/sources';
+import {
+  applyTelegramChrome,
+  initTelegram,
+  resolveColorScheme,
+  setBackButton,
+  subscribeThemeChange,
+} from '@/lib/telegram';
 
-/** Today in the Ethiopian or Gregorian calendar, on Addis Ababa time. */
-function today(ui: Lang): { main: string; other: string } {
-  const format = (locale: string) =>
-    new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Addis_Ababa' }).format(new Date());
-  const ethiopian = format('am-ET-u-ca-ethiopic');
-  const gregorian = format(ui === 'am' ? 'am-ET-u-ca-gregory' : 'en-GB');
-  return ui === 'am' ? { main: ethiopian, other: gregorian } : { main: gregorian, other: ethiopian };
-}
+type OnboardingStep = 'none' | 'welcome' | 'topics';
 
 export default function Home() {
-  const [lang, setLang] = useState<Lang>('en');
-  const [view, setView] = useState<'top' | 'mine' | 'all'>('top');
-  const [sector, setSector] = useState<Sector | 'all'>('all');
-  const [date, setDate] = useState<{ main: string; other: string } | null>(null);
-  const [name, setName] = useState<string | null>(null);
-  const [now, setNow] = useState<number>(0);
-  const [feed, setFeed] = useState<FeedResponse | null>(null);
-  const [busy, setBusy] = useState<'load' | 'refresh' | null>('load');
-  const [failed, setFailed] = useState<'load' | 'refresh' | null>(null);
-  const { followed, toggle } = useFollowedSectors();
-  const t = UI[lang];
+  const [hydrated, setHydrated] = useState(false);
+  const [userId, setUserId] = useState('anon');
+  const [firstName, setFirstName] = useState<string | null>(null);
+  const [prefs, setPrefs] = useState<StoredPrefs>(() => defaultPrefs());
+  const [darkTheme, setDarkTheme] = useState(false);
 
-  const load = useCallback(async (refresh = false) => {
-    setBusy(refresh ? 'refresh' : 'load');
-    setFailed(null);
-    try {
-      if (refresh) {
-        const run = await fetch('/api/ingest', { method: 'POST' });
-        if (!run.ok) throw new Error(`HTTP ${run.status}`);
-      }
-      const res = await fetch('/api/feed', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setFeed((await res.json()) as FeedResponse);
-    } catch {
-      setFailed(refresh ? 'refresh' : 'load');
-    } finally {
-      setBusy(null);
-    }
+  const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>('none');
+  const [tab, setTab] = useState<FigmaTab>('for-you');
+  const [selectedStory, setSelectedStory] = useState<Story | null>(null);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [feed, setFeed] = useState<FeedResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [hardError, setHardError] = useState(false);
+
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [healthOpen, setHealthOpen] = useState(false);
+  const [dailyFiveOpen, setDailyFiveOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [shareTarget, setShareTarget] = useState<Story | null>(null);
+  const [checkoutProvider, setCheckoutProvider] = useState<ProProvider | null>(null);
+  const [checkoutTier, setCheckoutTier] = useState<'pro' | 'enterprise'>('pro');
+  const [seededQuestion, setSeededQuestion] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [outletReads, setOutletReads] = useState<Record<string, number>>({});
+
+  const feedRef = useRef<FeedResponse | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  feedRef.current = feed;
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
   }, []);
 
+  const updatePrefs = useCallback(
+    (updater: (prev: StoredPrefs) => StoredPrefs) => {
+      setPrefs((prev) => {
+        const next = updater(prev);
+        savePrefs(userId, next);
+        return next;
+      });
+    },
+    [userId],
+  );
+
+  const loadFeed = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh && feedRef.current) setRefreshing(true);
+      else setLoading(true);
+      setHardError(false);
+      try {
+        const res = await fetch(isRefresh ? '/api/feed?refresh=1' : '/api/feed', {
+          cache: 'no-store',
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setFeed((await res.json()) as FeedResponse);
+      } catch {
+        if (!isRefresh || !feedRef.current) setHardError(true);
+        else showToast('Could not refresh — showing cached brief');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [showToast],
+  );
+
   useEffect(() => {
-    const tg = window.Telegram?.WebApp;
-    tg?.ready();
-    tg?.expand();
-    setName(tg?.initDataUnsafe?.user?.first_name ?? null);
-    setNow(Date.now());
-    void load();
-  }, [load]);
+    const info = initTelegram();
+    setUserId(info.userId);
+    setFirstName(info.firstName);
+    const loaded = loadPrefs(info.userId);
+    setPrefs(loaded);
+    setOnboardingStep(hasCompletedOnboarding(loaded) ? 'none' : 'welcome');
+    setHydrated(true);
 
-  // Set after mount so server and client render the same HTML.
-  useEffect(() => setDate(today(lang)), [lang]);
+    try {
+      const savedReads = JSON.parse(
+        window.localStorage.getItem(`zb:${info.userId}:outletReads`) || '{}',
+      ) as unknown;
+      if (savedReads && typeof savedReads === 'object') {
+        setOutletReads(savedReads as Record<string, number>);
+      }
+    } catch {
+      // Non-fatal.
+    }
 
-  // Fall back to Top 5 if the user unfollows their last sector while viewing "My Briefing".
-  const activeView = view === 'mine' && followed.length === 0 ? 'top' : view;
+    const initialScheme = loaded.themeOverride ?? resolveColorScheme();
+    applyTelegramChrome(initialScheme);
+    setDarkTheme(initialScheme === 'dark');
 
-  const clusters = feed?.clusters ?? [];
-  // Sectors come from Gemini, so only AI stories have one worth filtering on.
-  const sectors = SECTORS.filter((s) => clusters.some((c) => c.aiGenerated && c.sector === s));
-  const shown =
-    activeView === 'top' ? topFive(clusters, now)
-      : activeView === 'mine' ? clusters.filter((c) => c.aiGenerated && followed.includes(c.sector))
-        : sector === 'all' ? clusters
-          : clusters.filter((c) => c.aiGenerated && c.sector === sector);
+    const unsubscribeTheme = subscribeThemeChange((scheme) => {
+      setPrefs((curr) => {
+        if (curr.themeOverride) return curr;
+        setDarkTheme(scheme === 'dark');
+        return curr;
+      });
+    });
 
-  const pick = (action: () => void) => () => {
-    tap();
-    action();
-  };
+    let active = true;
+    void hydratePrefsFromCloud(info.userId).then((merged) => {
+      if (active && merged) {
+        setPrefs(merged);
+        if (hasCompletedOnboarding(merged)) setOnboardingStep('none');
+        if (merged.themeOverride) {
+          applyTelegramChrome(merged.themeOverride);
+          setDarkTheme(merged.themeOverride === 'dark');
+        }
+      }
+    });
+
+    void loadFeed(false);
+    return () => {
+      active = false;
+      unsubscribeTheme();
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, [loadFeed]);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') document.documentElement.lang = prefs.ui;
+  }, [prefs.ui]);
+
+  // Telegram native BackButton sync
+  useEffect(() => {
+    if (checkoutProvider !== null) return setBackButton(true, () => setCheckoutProvider(null));
+    if (shareTarget !== null) return setBackButton(true, () => setShareTarget(null));
+    if (guideOpen) return setBackButton(true, () => setGuideOpen(false));
+    if (feedbackOpen) return setBackButton(true, () => setFeedbackOpen(false));
+    if (dailyFiveOpen) return setBackButton(true, () => setDailyFiveOpen(false));
+    if (savedOpen) return setBackButton(true, () => setSavedOpen(false));
+    if (healthOpen) return setBackButton(true, () => setHealthOpen(false));
+    if (searchOpen) return setBackButton(true, () => setSearchOpen(false));
+    if (plansOpen) return setBackButton(true, () => setPlansOpen(false));
+    if (selectedStory) return setBackButton(true, () => setSelectedStory(null));
+    if (onboardingStep === 'topics') {
+      return setBackButton(true, () =>
+        setOnboardingStep(hasCompletedOnboarding(prefs) ? 'none' : 'welcome'),
+      );
+    }
+    if (onboardingStep === 'none' && tab !== 'for-you') {
+      return setBackButton(true, () => setTab('for-you'));
+    }
+    return setBackButton(false, () => {});
+  }, [
+    checkoutProvider,
+    dailyFiveOpen,
+    feedbackOpen,
+    guideOpen,
+    healthOpen,
+    onboardingStep,
+    plansOpen,
+    prefs,
+    savedOpen,
+    searchOpen,
+    selectedStory,
+    shareTarget,
+    tab,
+  ]);
+
+  const savedSet = useMemo(() => new Set(prefs.savedIds), [prefs.savedIds]);
+  const readSet = useMemo(() => new Set(prefs.readIds ?? []), [prefs.readIds]);
+  const topFive = useMemo(() => feed?.stories.slice(0, 5) ?? [], [feed?.stories]);
+  const savedStories = useMemo(
+    () => (feed ? feed.stories.filter((s) => savedSet.has(s.id)) : []),
+    [feed, savedSet],
+  );
+  const today = todayKey();
+  const remainingAsks = Math.max(0, FREE_ASK_LIMIT - (prefs.askDate === today ? prefs.askCount : 0));
+  const t = getCopy(prefs.ui);
+  const { translating, translatingFull, getHeadline, getSummary, getFullText } = useStoryTranslations(
+    feed?.stories ?? [],
+    prefs.ui,
+    selectedStory,
+  );
+
+  const recordFeedback = useCallback(
+    (category: string, note: string, silent = false) => {
+      try {
+        const key = `zb:${userId}:feedback`;
+        const prev = JSON.parse(window.localStorage.getItem(key) || '[]') as Array<unknown>;
+        const next = [{ category, note, at: new Date().toISOString() }, ...prev].slice(0, 40);
+        window.localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        // Non-fatal storage denial.
+      }
+      if (!silent) {
+        const isPositive = category.endsWith(':helpful');
+        showToast(
+          isPositive
+            ? prefs.ui === 'am'
+              ? 'ተመዝግቧል — እናመሰግናለን!'
+              : 'Noted — glad that helped!'
+            : prefs.ui === 'am'
+              ? 'አመሰግናለሁ — ለማሻሻል ይረዳናል!'
+              : 'Appreciate it — noted for improvement!',
+        );
+      }
+    },
+    [prefs.ui, showToast, userId],
+  );
+
+  const completeOnboarding = useCallback(() => {
+    setOnboardingStep('none');
+    updatePrefs((prev) => ({
+      ...prev,
+      onboarded: true,
+      onboardedVersion: CURRENT_ONBOARDING_VERSION,
+    }));
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [updatePrefs]);
+
+  const openStory = useCallback(
+    (story: Story) => {
+      setPlansOpen(false);
+      setSelectedStory(story);
+      const leadSourceId = story.articles[0]?.sourceId;
+      if (leadSourceId) {
+        setOutletReads((prev) => {
+          const next = { ...prev, [leadSourceId]: (prev[leadSourceId] ?? 0) + 1 };
+          try {
+            window.localStorage.setItem(`zb:${userId}:outletReads`, JSON.stringify(next));
+          } catch {
+            // Non-fatal.
+          }
+          return next;
+        });
+      }
+      updatePrefs((prev) => {
+        const curr = prev.readIds ?? [];
+        if (curr.includes(story.id)) return prev;
+        return { ...prev, readIds: [story.id, ...curr].slice(0, 40) };
+      });
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [updatePrefs, userId],
+  );
+
+  const toggleSave = useCallback(
+    (storyId: string) => {
+      updatePrefs((prev) => {
+        const exists = prev.savedIds.includes(storyId);
+        showToast(
+          exists
+            ? prefs.ui === 'am'
+              ? 'ከተቀመጡ ተወግዷል'
+              : 'Removed from saved'
+            : prefs.ui === 'am'
+              ? 'በማህደር ተቀምጧል'
+              : 'Saved to library',
+        );
+        return {
+          ...prev,
+          savedIds: exists
+            ? prev.savedIds.filter((id) => id !== storyId)
+            : [storyId, ...prev.savedIds].slice(0, 120),
+        };
+      });
+    },
+    [prefs.ui, showToast, updatePrefs],
+  );
+
+  const toggleListPref = useCallback(
+    (field: 'followedTopics' | 'followedOutlets', itemId: string) => {
+      updatePrefs((prev) => {
+        const curr = prev[field] ?? [];
+        const next = curr.includes(itemId)
+          ? curr.filter((x) => x !== itemId)
+          : [...curr, itemId].slice(0, 24);
+        return { ...prev, [field]: next };
+      });
+    },
+    [updatePrefs],
+  );
+
+  const toggleTheme = useCallback(() => {
+    const nextScheme = darkTheme ? 'light' : 'dark';
+    setDarkTheme(nextScheme === 'dark');
+    applyTelegramChrome(nextScheme);
+    updatePrefs((prev) => ({ ...prev, themeOverride: nextScheme }));
+  }, [darkTheme, updatePrefs]);
+
+  const handleGoHeadlines = useCallback(
+    (filterOfficial?: boolean) => {
+      setPlansOpen(false);
+      setSelectedStory(null);
+      setTab('headlines');
+      if (filterOfficial) {
+        updatePrefs((prev) => ({ ...prev, topic: 'official' }));
+      }
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [updatePrefs],
+  );
+
+  const handleAskSeed = useCallback((prompt: string) => {
+    setPlansOpen(false);
+    setSelectedStory(null);
+    setSeededQuestion(prompt);
+    setTab('ask');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const handleAskSucceeded = useCallback(() => {
+    updatePrefs((prev) => {
+      const key = todayKey();
+      return { ...prev, askDate: key, askCount: (prev.askDate === key ? prev.askCount : 0) + 1 };
+    });
+  }, [updatePrefs]);
+
+  const onboardingDone = hasCompletedOnboarding(prefs);
+  const showOnboarding = hydrated && onboardingStep !== 'none';
+  const showDock = hydrated && !showOnboarding && !selectedStory && !plansOpen;
 
   return (
-    <main className="shell" lang={lang}>
-      <header className="mast">
-        <div className="brandrow">
-          <h1 className="brand">Zena Brief • ዜና ብሪፍ</h1>
-          <div className="flex items-center gap-2">
-            <ProAlertModal lang={lang} />
-            <div className="toggle">
-              {(['en', 'am'] as const).map((l) => (
-                <button key={l} type="button" aria-pressed={lang === l} onClick={pick(() => setLang(l))}>
-                  {l === 'en' ? 'English' : 'አማርኛ'}
-                </button>
-              ))}
-            </div>
+    <div className="zf-shell" lang={prefs.ui}>
+      <main
+        className={`zf-main${selectedStory || plansOpen ? ' is-detail' : ''}${
+          showOnboarding ? ' is-onboarding' : ''
+        }`}
+      >
+        {!hydrated ? (
+          <div
+            style={{
+              flex: '1 1 auto',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              minHeight: '80dvh',
+            }}
+          >
+            <img
+              src="/figma/solar-disc-v2.svg"
+              alt="Zena Brief"
+              width={44}
+              height={44}
+              style={{ display: 'block', opacity: 0.9 }}
+            />
           </div>
-        </div>
-        <p className="today">{date?.main ?? '\u00a0'}</p>
-        <p className="sub split">
-          <span>{date?.other}</span>
-          <span>{name ? `${t.hello}, ${name}` : t.hello} 👋</span>
-        </p>
-      </header>
-
-      <TopicBar lang={lang} followed={followed} onToggle={toggle} />
-
-      <nav className="filters">
-        <div className="views">
-          <button type="button" aria-pressed={activeView === 'top'} onClick={pick(() => setView('top'))}>
-            {t.top}
-          </button>
-          {followed.length > 0 && (
-            <button type="button" aria-pressed={activeView === 'mine'} onClick={pick(() => setView('mine'))}>
-              {P4[lang].mine}
-            </button>
-          )}
-          <button type="button" aria-pressed={activeView === 'all'} onClick={pick(() => setView('all'))}>
-            {t.all}
-          </button>
-        </div>
-        {activeView === 'all' && sectors.length > 0 && (
-          <div className="topics">
-            {(['all', ...sectors] as const).map((s) => (
-              <button key={s} type="button" aria-pressed={sector === s} onClick={pick(() => setSector(s))}>
-                {s === 'all' ? t.allSectors : t.sectors[s]}
-              </button>
-            ))}
+        ) : onboardingStep === 'welcome' ? (
+          <WelcomeView
+            key="onboard-welcome"
+            ui={prefs.ui}
+            feed={feed}
+            loading={loading}
+            mandatory={!onboardingDone}
+            resolveHeadline={getHeadline}
+            onChangeUi={(next: Lang) => updatePrefs((prev) => ({ ...prev, ui: next }))}
+            onGetStarted={() => {
+              setOnboardingStep('topics');
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
+            onSkip={() => {
+              if (!onboardingDone) return;
+              setOnboardingStep('none');
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
+            onPreviewStory={(story) => {
+              completeOnboarding();
+              openStory(story);
+            }}
+          />
+        ) : onboardingStep === 'topics' ? (
+          <SelectTopicsView
+            key="onboard-topics"
+            ui={prefs.ui}
+            darkTheme={darkTheme}
+            feed={feed}
+            mandatory={!onboardingDone}
+            followedTopics={prefs.followedTopics ?? []}
+            onToggleTopic={(id) => toggleListPref('followedTopics', id)}
+            onContinue={completeOnboarding}
+            onSkip={() => {
+              if (!onboardingDone) return;
+              setOnboardingStep('none');
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
+          />
+        ) : plansOpen ? (
+          <PlansView
+            key="plans-view"
+            ui={prefs.ui}
+            proPreview={prefs.proPreview}
+            proProvider={prefs.proProvider}
+            onBack={() => setPlansOpen(false)}
+            onChoosePro={() => {
+              setCheckoutTier('pro');
+              setCheckoutProvider('telebirr');
+            }}
+            onChooseEnterprise={() => {
+              setCheckoutTier('enterprise');
+              setCheckoutProvider('chapa');
+            }}
+            onDeactivatePro={() => {
+              updatePrefs((prev) => ({ ...prev, proPreview: false, proProvider: undefined }));
+              showToast(prefs.ui === 'am' ? 'ወደ ነጻ እቅድ ተመልሰዋል' : 'Switched back to Basic plan');
+            }}
+          />
+        ) : selectedStory ? (
+          <div key={`detail-${selectedStory.id}`} className="zf-detail-enter">
+            <FullCoverageView
+              ui={prefs.ui}
+              story={selectedStory}
+              topFive={topFive}
+              saved={savedSet.has(selectedStory.id)}
+              translating={translating}
+              translatingFull={translatingFull}
+              resolveHeadline={getHeadline}
+              resolveSummary={getSummary}
+              resolveFullText={getFullText}
+              onChangeUi={(next: Lang) => updatePrefs((prev) => ({ ...prev, ui: next }))}
+              onFeedback={(rating, id) => recordFeedback(`brief:${rating}`, id)}
+              onBack={() => setSelectedStory(null)}
+              onToggleSave={() => toggleSave(selectedStory.id)}
+              onOpenShare={() => setShareTarget(selectedStory)}
+              onSelectStory={openStory}
+              onGoHeadlines={() => handleGoHeadlines(false)}
+              onAskAbout={handleAskSeed}
+            />
+          </div>
+        ) : tab === 'for-you' ? (
+          <div key="tab-for-you" className="zf-view-enter">
+            <ForYouView
+              ui={prefs.ui}
+              feed={feed}
+              loading={loading}
+              hardError={hardError}
+              savedIds={savedSet}
+              readIds={readSet}
+              translating={translating}
+              resolveHeadline={getHeadline}
+              resolveSummary={getSummary}
+              onChangeUi={(next: Lang) => updatePrefs((prev) => ({ ...prev, ui: next }))}
+              onOpenSearch={() => setSearchOpen(true)}
+              onOpenHealth={() => setHealthOpen(true)}
+              onOpenDailyFive={() => setDailyFiveOpen(true)}
+              onOpenStory={openStory}
+              onToggleSave={toggleSave}
+              onOpenShare={setShareTarget}
+              onGoHeadlines={handleGoHeadlines}
+              onRetry={() => void loadFeed(false)}
+            />
+          </div>
+        ) : tab === 'headlines' ? (
+          <div key="tab-headlines" className="zf-view-enter">
+            <HeadlinesView
+              ui={prefs.ui}
+              feed={feed}
+              topicFilter={prefs.topic}
+              langFilter={prefs.langFilter}
+              savedIds={savedSet}
+              translating={translating}
+              resolveHeadline={getHeadline}
+              onChangeUi={(next: Lang) => updatePrefs((prev) => ({ ...prev, ui: next }))}
+              onChangeTopic={(topic) => updatePrefs((prev) => ({ ...prev, topic }))}
+              onChangeLangFilter={(langFilter) => updatePrefs((prev) => ({ ...prev, langFilter }))}
+              onOpenSearch={() => setSearchOpen(true)}
+              onOpenStory={openStory}
+              onToggleSave={toggleSave}
+              onOpenShare={setShareTarget}
+            />
+          </div>
+        ) : tab === 'ask' ? (
+          <div key="tab-ask" className="zf-view-enter" style={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto' }}>
+            <AskNewsFigmaView
+              ui={prefs.ui}
+              firstName={firstName}
+              feed={feed}
+              proPreview={prefs.proPreview}
+              remainingAsks={remainingAsks}
+              seededQuestion={seededQuestion}
+              onConsumeSeed={() => setSeededQuestion(null)}
+              onAskSucceeded={handleAskSucceeded}
+              onOpenPro={() => setPlansOpen(true)}
+              onFeedback={(rating, id) => recordFeedback(`ask:${rating}`, id)}
+            />
+          </div>
+        ) : (
+          <div key="tab-following" className="zf-view-enter">
+            <FollowingView
+              ui={prefs.ui}
+              firstName={firstName}
+              darkTheme={darkTheme}
+              feed={feed}
+              savedIds={prefs.savedIds}
+              readCount={(prefs.readIds ?? []).length}
+              outletReads={outletReads}
+              followedTopics={prefs.followedTopics ?? []}
+              followedOutlets={prefs.followedOutlets ?? []}
+              proPreview={prefs.proPreview}
+              onToggleTheme={toggleTheme}
+              onOpenSaved={() => setSavedOpen(true)}
+              onToggleTopic={(id) => toggleListPref('followedTopics', id)}
+              onToggleOutlet={(id) => toggleListPref('followedOutlets', id)}
+              onOpenPlans={() => {
+                setPlansOpen(true);
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
+              onOpenFeedback={() => setFeedbackOpen(true)}
+              onEditTopics={() => {
+                setOnboardingStep('topics');
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
+              onOpenGuide={() => setGuideOpen(true)}
+              onReplayOnboarding={() => {
+                setOnboardingStep('welcome');
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
+            />
           </div>
         )}
-      </nav>
+      </main>
 
-      {feed && (
-        <details className="health">
-          <summary>
-            <span className={feed.health.live === feed.health.total ? 'dot' : 'dot off'} />
-            {t.live(feed.health.live, feed.health.total)}
-          </summary>
-          <p>{t.updated} {relativeTime(feed.fetchedAt, lang)}</p>
-          <ul>
-            {feed.sourceStatuses.map((s) => (
-              <li key={s.id}>
-                <span>{s.name}</span>
-                <span>{s.ok ? `✓ ${s.count}` : s.error}</span>
-              </li>
-            ))}
-          </ul>
-          {feed.canRefresh && (
-            <button type="button" className="link" disabled={busy !== null} onClick={() => void load(true)}>{t.refresh}</button>
-          )}
-        </details>
+      {showDock && (
+        <BottomDock
+          ui={prefs.ui}
+          activeTab={tab}
+          onSelect={(next) => {
+            setPlansOpen(false);
+            setSelectedStory(null);
+            setTab(next);
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          }}
+        />
       )}
 
-      {busy === 'refresh' && <p className="state" role="status">{t.refreshing}</p>}
-      {busy === 'load' && (
-        <div role="status" aria-label={t.loading}>
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="ghost" aria-hidden="true"><i /><i /><i /></div>
-          ))}
+      {/* Sheets & Overlays */}
+      <SearchSheet
+        open={searchOpen}
+        ui={prefs.ui}
+        feed={feed}
+        onClose={() => setSearchOpen(false)}
+        onSelectStory={openStory}
+      />
+
+      <SourceHealthSheet
+        open={healthOpen}
+        ui={prefs.ui}
+        feed={feed}
+        refreshing={refreshing}
+        onRefresh={() => void loadFeed(true)}
+        onClose={() => setHealthOpen(false)}
+      />
+
+      <DailyFiveSheet
+        open={dailyFiveOpen}
+        ui={prefs.ui}
+        feed={feed}
+        readIds={readSet}
+        onClose={() => setDailyFiveOpen(false)}
+        onSelectStory={openStory}
+        onOpenGuide={() => setGuideOpen(true)}
+      />
+
+      <HowZenaWorksSheet open={guideOpen} ui={prefs.ui} onClose={() => setGuideOpen(false)} />
+
+      <FeedbackSheet
+        open={feedbackOpen}
+        ui={prefs.ui}
+        onClose={() => setFeedbackOpen(false)}
+        onSubmit={(cat, note) => recordFeedback(cat, note, true)}
+      />
+
+      <SavedStoriesSheet
+        open={savedOpen}
+        ui={prefs.ui}
+        stories={savedStories}
+        onClose={() => setSavedOpen(false)}
+        onSelectStory={openStory}
+        onRemove={toggleSave}
+      />
+
+      <SharePreviewSheet
+        story={shareTarget}
+        ui={prefs.ui}
+        onClose={() => setShareTarget(null)}
+      />
+
+      <SimulatedCheckoutSheet
+        open={checkoutProvider !== null}
+        ui={prefs.ui}
+        initialProvider={checkoutProvider ?? 'telebirr'}
+        planTier={checkoutTier}
+        onConfirm={(provider) => {
+          updatePrefs((prev) => ({ ...prev, proPreview: true, proProvider: provider }));
+          setCheckoutProvider(null);
+          showToast(t.pro.activatedToast);
+        }}
+        onClose={() => setCheckoutProvider(null)}
+      />
+
+      {toast && (
+        <div className="zf-toast" role="status" aria-live="polite">
+          <IconCheckCircle size={15} />
+          <span>{toast}</span>
         </div>
       )}
-      {failed && (
-        <div className="state" role="alert">
-          <p>{failed === 'refresh' ? t.refreshFailed : t.error}</p>
-          <button type="button" className="link" onClick={() => void load(failed === 'refresh')}>{t.retry}</button>
-        </div>
-      )}
-      {feed && shown.length === 0 && <p className="state">{t.empty}</p>}
-
-      {shown.map((c, i) => (
-        <div key={c.id} className={c.aiGenerated && followed.includes(c.sector) ? 'rounded-xl ring-2 ring-emerald-600' : ''}>
-          <StoryCard cluster={c} lang={lang} position={activeView === 'top' ? i + 1 : undefined} />
-        </div>
-      ))}
-
-      <AskNewsDrawer key={lang} lang={lang} />
-    </main>
+    </div>
   );
 }

@@ -1,0 +1,317 @@
+'use client';
+
+import type { SVGProps } from 'react';
+
+type IconProps = SVGProps<SVGSVGElement> & { size?: number; filled?: boolean };
+
+export function IconHome({ size = 22, filled = false, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      {filled ? (
+        <path
+          d="M11.12 2.86a1.4 1.4 0 0 1 1.76 0l7.5 6.08A1.8 1.8 0 0 1 21 10.34V19a2.5 2.5 0 0 1-2.5 2.5h-3.2a1 1 0 0 1-1-1v-4.2a2.3 2.3 0 0 0-4.6 0v4.2a1 1 0 0 1-1 1H5.5A2.5 2.5 0 0 1 3 19v-8.66c0-.55.25-1.06.62-1.4l7.5-6.08Z"
+          fill="currentColor"
+        />
+      ) : (
+        <path
+          d="M3.75 10.25 11.2 4.1a1.25 1.25 0 0 1 1.6 0l7.45 6.15M5.5 9.6V19a1.75 1.75 0 0 0 1.75 1.75h2.25v-4.5a2.5 2.5 0 0 1 5 0v4.5h2.25A1.75 1.75 0 0 0 18.5 19V9.6"
+          stroke="currentColor"
+          strokeWidth={1.9}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+export function IconNewspaper({ size = 22, filled = false, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      {filled ? (
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M5.25 3.5A2.25 2.25 0 0 0 3 5.75V18a3 3 0 0 0 3 3h12.25A2.75 2.75 0 0 0 21 18.25V8.75a2.25 2.25 0 0 0-2.25-2.25H17v-.75A2.25 2.25 0 0 0 14.75 3.5h-9.5Zm1.5 4.25a.75.75 0 0 1 .75-.75h5.5a.75.75 0 0 1 .75.75v2a.75.75 0 0 1-.75.75H7.5a.75.75 0 0 1-.75-.75v-2Zm0 5.25a.75.75 0 0 1 .75-.75h5.5a.75.75 0 0 1 0 1.5H7.5a.75.75 0 0 1-.75-.75Zm0 3.25a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 0 1.5H7.5a.75.75 0 0 1-.75-.75ZM17 8.5h1.5a.25.25 0 0 1 .25.25v9.5a.75.75 0 0 1-1.5 0V8.5H17Z"
+          fill="currentColor"
+        />
+      ) : (
+        <>
+          <path
+            d="M17 7.25h1.75A1.75 1.75 0 0 1 20.5 9v9.25a2.25 2.25 0 0 1-2.25 2.25H5.75A2.25 2.25 0 0 1 3.5 18.25V6a2 2 0 0 1 2-2H15a2 2 0 0 1 2 2v12.25a2 2 0 0 0 1.75 2"
+            stroke="currentColor"
+            strokeWidth={1.85}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <rect x="6.75" y="7.25" width="7" height="3.25" rx="0.75" stroke="currentColor" strokeWidth={1.7} />
+          <path d="M6.75 13.75h7M6.75 16.75h4.5" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+export function IconSparkle({ size = 22, filled = false, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path
+        d="M10.7 3.6c.22-.66 1.15-.66 1.37 0l1.42 4.24a2.4 2.4 0 0 0 1.52 1.52l4.24 1.42c.66.22.66 1.15 0 1.37l-4.24 1.42a2.4 2.4 0 0 0-1.52 1.52l-1.42 4.24c-.22.66-1.15.66-1.37 0l-1.42-4.24a2.4 2.4 0 0 0-1.52-1.52L3.52 12.15c-.66-.22-.66-1.15 0-1.37l4.24-1.42a2.4 2.4 0 0 0 1.52-1.52L10.7 3.6Z"
+        fill={filled ? 'currentColor' : 'none'}
+        stroke={filled ? 'none' : 'currentColor'}
+        strokeWidth={1.85}
+        strokeLinejoin="round"
+      />
+      <path
+        d="M19.2 3.2v3.6M17.4 5h3.6"
+        stroke="currentColor"
+        strokeWidth={1.85}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function IconBookmarks({ size = 22, filled = false, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      {filled ? (
+        <>
+          <path
+            d="M8.5 3h9A2.5 2.5 0 0 1 20 5.5v11.1c0 .7-.8 1.1-1.36.68l-2.64-2"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            opacity={0.55}
+          />
+          <path
+            d="M6.75 6h8.5A1.75 1.75 0 0 1 17 7.75v12.88c0 .76-.86 1.2-1.48.74L11 18.02l-4.52 3.35A.92.92 0 0 1 5 20.63V7.75A1.75 1.75 0 0 1 6.75 6Z"
+            fill="currentColor"
+          />
+        </>
+      ) : (
+        <>
+          <path
+            d="M8.75 3.75h8.5A1.75 1.75 0 0 1 19 5.5v11.75"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M5.5 8A1.75 1.75 0 0 1 7.25 6.25h7.5A1.75 1.75 0 0 1 16.5 8v12.45a.6.6 0 0 1-.96.48L11 17.55l-4.54 3.38a.6.6 0 0 1-.96-.48V8Z"
+            stroke="currentColor"
+            strokeWidth={1.85}
+            strokeLinejoin="round"
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
+export function IconBookmark({ size = 20, filled = false, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path
+        d="M6.75 4.25h10.5a1.5 1.5 0 0 1 1.5 1.5v14.3a.55.55 0 0 1-.88.44L12 16.1l-5.87 4.39a.55.55 0 0 1-.88-.44V5.75a1.5 1.5 0 0 1 1.5-1.5Z"
+        fill={filled ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth={1.85}
+        strokeLinejoin="round"
+      />
+      {filled && (
+        <path
+          d="m9.4 10.6 1.75 1.75 3.45-3.65"
+          stroke="#ffffff"
+          strokeWidth={1.9}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+export function IconShare({ size = 20, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path
+        d="M20.6 4.1 3.55 10.82c-.73.29-.7 1.33.04 1.58l6.22 2.11 2.11 6.22c.25.74 1.29.77 1.58.04L20.6 4.1ZM9.8 14.5l5.4-5.4"
+        stroke="currentColor"
+        strokeWidth={1.85}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function IconSearch({ size = 22, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <circle cx="11" cy="11" r="6.75" stroke="currentColor" strokeWidth={2} />
+      <path d="m16.2 16.2 4.05 4.05" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconArrowRight({ size = 18, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M5 12h14m0 0-5.5-5.5M19 12l-5.5 5.5" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconArrowUp({ size = 20, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M12 19V5m0 0-5.5 5.5M12 5l5.5 5.5" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconArrowLeft({ size = 22, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M19 12H5m0 0 5.5-5.5M5 12l5.5 5.5" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconChevronDown({ size = 16, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="m6.5 9.5 5.5 5.5 5.5-5.5" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconChevronRight({ size = 17, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="m9.5 6.5 5.5 5.5-5.5 5.5" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconCheck({ size = 16, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="m5.5 12.5 4.2 4.2L18.5 7.5" stroke="currentColor" strokeWidth={2.35} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconPlus({ size = 16, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M12 5.5v13M5.5 12h13" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconMoon({ size = 21, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path
+        d="M20.2 14.3A8.35 8.35 0 0 1 9.7 3.8a8.5 8.5 0 1 0 10.5 10.5Z"
+        stroke="currentColor"
+        strokeWidth={1.9}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function IconSun({ size = 21, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth={1.9} />
+      <path
+        d="M12 2.8v2.1M12 19.1v2.1M4.9 4.9l1.5 1.5M17.6 17.6l1.5 1.5M2.8 12h2.1M19.1 12h2.1M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"
+        stroke="currentColor"
+        strokeWidth={1.9}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function IconLayers({ size = 16, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M12 3.5 3.5 8.2 12 12.9l8.5-4.7L12 3.5Z" stroke="currentColor" strokeWidth={1.9} strokeLinejoin="round" />
+      <path d="m3.5 12.5 8.5 4.7 8.5-4.7M3.5 16.5l8.5 4.5 8.5-4.5" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconClock({ size = 13, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <circle cx="12" cy="12" r="8.75" stroke="currentColor" strokeWidth={2.2} />
+      <path d="M12 7.5V12l3.1 2" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconTrend({ size = 20, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="m3.5 16.5 5.5-5.5 4 4 7.5-7.5M14.5 7.5h6v6" stroke="currentColor" strokeWidth={1.95} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconBank({ size = 20, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M3.5 9.5 12 4l8.5 5.5H3.5ZM5.5 12v6M10 12v6M14 12v6M18.5 12v6M3.5 19.5h17" stroke="currentColor" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconBuilding({ size = 20, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M4.5 20.5V5.25A1.25 1.25 0 0 1 5.75 4h7.5A1.25 1.25 0 0 1 14.5 5.25v15.25M14.5 10.5h3.75A1.25 1.25 0 0 1 19.5 11.75v8.75M3 20.5h18M8 8h3M8 12h3M8 16h3" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconBell({ size = 20, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M6.2 9.8a5.8 5.8 0 1 1 11.6 0c0 4.8 1.9 6.3 1.9 6.3H4.3s1.9-1.5 1.9-6.3ZM9.8 19.2a2.5 2.5 0 0 0 4.4 0" stroke="currentColor" strokeWidth={1.85} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconBarChart({ size = 18, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M5 19v-6.5M12 19V5M19 19v-9.5" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconShield({ size = 17, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <path d="M12 3.2 4.8 6.1v5.6c0 4.8 3.2 8.2 7.2 9.3 4-1.1 7.2-4.5 7.2-9.3V6.1L12 3.2Z" stroke="currentColor" strokeWidth={1.9} strokeLinejoin="round" />
+      <path d="m9 12 2.1 2.1L15.4 9.7" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconCheckCircle({ size = 16, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" {...rest}>
+      <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth={1.95} />
+      <path d="m8.3 12.2 2.5 2.5 5-5.1" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
