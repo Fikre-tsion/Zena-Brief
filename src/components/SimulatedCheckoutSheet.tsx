@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { ProProvider } from '@/lib/prefs';
 import type { Lang } from '@/lib/sources';
 import { getTelegram, isTelegramContext, openExternal, triggerHaptic } from '@/lib/telegram';
-import { IconArrowRight, IconCheckCircle, IconShield } from './figma/ModernIcons';
+import { IconArrowRight, IconShield } from './figma/ModernIcons';
 import { IconX } from './Icons';
 
 export const PENDING_CHAPA_KEY = 'zb:chapa:pending';
@@ -21,7 +21,7 @@ export interface PendingChapaTx {
 interface SimulatedCheckoutSheetProps {
   open: boolean;
   ui: Lang;
-  initialProvider: ProProvider;
+  initialProvider?: ProProvider;
   planTier?: 'pro' | 'enterprise';
   userId?: string;
   firstName?: string | null;
@@ -32,7 +32,6 @@ interface SimulatedCheckoutSheetProps {
 export function SimulatedCheckoutSheet({
   open,
   ui,
-  initialProvider,
   planTier = 'pro',
   userId,
   firstName,
@@ -40,7 +39,6 @@ export function SimulatedCheckoutSheet({
   onClose,
 }: SimulatedCheckoutSheetProps) {
   const isAm = ui === 'am';
-  const [provider, setProvider] = useState<ProProvider>(initialProvider);
   const [contact, setContact] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -50,7 +48,6 @@ export function SimulatedCheckoutSheet({
 
   useEffect(() => {
     if (!open) return;
-    setProvider(initialProvider);
     setContact('');
     setSubmitting(false);
     setVerifying(false);
@@ -72,7 +69,7 @@ export function SimulatedCheckoutSheet({
     } catch {
       setPendingTx(null);
     }
-  }, [initialProvider, open, planTier]);
+  }, [open, planTier]);
 
   useEffect(() => {
     if (!open) return;
@@ -86,7 +83,6 @@ export function SimulatedCheckoutSheet({
   if (!open) return null;
 
   const isEnterprise = planTier === 'enterprise';
-  const isChapa = provider === 'chapa';
   const planName = isEnterprise
     ? isAm
       ? 'ኢንተርፕራይዝ መከታተያ'
@@ -123,7 +119,6 @@ export function SimulatedCheckoutSheet({
         paymentReference?: string;
         merchantReference?: string;
         amount?: number;
-        testMode?: boolean;
         error?: string;
       } | null;
 
@@ -249,7 +244,7 @@ export function SimulatedCheckoutSheet({
               {isAm ? 'ክፍያ ይጨርሱ' : 'Complete checkout'}
             </h2>
             <p className="zb-sheet-subtitle" style={{ color: 'var(--mute)' }} lang={ui}>
-              {isAm ? 'የሚፈልጉትን የኢትዮጵያ ክፍያ ዘዴ ይምረጡ።' : 'Choose your Ethiopian payment rail.'}
+              {isAm ? 'በቻፓ በደህንነት ይክፈሉ።' : 'Secure hosted checkout powered by Chapa.'}
             </p>
           </div>
           <button
@@ -264,49 +259,6 @@ export function SimulatedCheckoutSheet({
         </div>
 
         <div className="zb-sheet-body" style={{ gap: 12 }}>
-          {/* Payment Rails */}
-          <div className="zb-provider-grid" role="group" aria-label={isAm ? 'የክፍያ ዘዴ' : 'Payment provider'}>
-            <button
-              type="button"
-              className="zf-checkout-rail"
-              aria-pressed={provider === 'chapa'}
-              onClick={() => {
-                triggerHaptic('select');
-                setProvider('chapa');
-                setErrorMsg(null);
-                setStatusNote(null);
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700 }}>
-                <span style={{ width: 7, height: 7, borderRadius: 99, backgroundColor: '#16845b' }} />
-                <span>{isAm ? 'ቻፓ (Chapa)' : 'Chapa'}</span>
-              </span>
-              <span style={{ fontSize: 11.5, color: 'var(--mute)', paddingLeft: 13 }}>
-                {isAm ? 'v2 የሙከራ ክፍያ' : 'v2 test checkout'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className="zf-checkout-rail"
-              aria-pressed={provider === 'telebirr'}
-              onClick={() => {
-                triggerHaptic('select');
-                setProvider('telebirr');
-                setErrorMsg(null);
-                setStatusNote(null);
-              }}
-            >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700 }}>
-                <span style={{ width: 7, height: 7, borderRadius: 99, backgroundColor: '#d99100' }} />
-                <span>{isAm ? 'ቴሌብር (Telebirr)' : 'Telebirr'}</span>
-              </span>
-              <span style={{ fontSize: 11.5, color: 'var(--mute)', paddingLeft: 13 }}>
-                {isAm ? 'ቀዳሚ ተደራሽነት' : 'Preview rail'}
-              </span>
-            </button>
-          </div>
-
           {/* Crisp Summary Card */}
           <div
             className="zb-summary-box"
@@ -323,8 +275,8 @@ export function SimulatedCheckoutSheet({
               </span>
             </div>
             <div className="zb-summary-row">
-              <span style={{ color: 'var(--mute)' }}>{isAm ? 'የክፍያ ዘዴ' : 'Provider'}</span>
-              <span>{isChapa ? 'Chapa v2 (Test)' : 'Telebirr (Preview)'}</span>
+              <span style={{ color: 'var(--mute)' }}>{isAm ? 'ሁኔታ' : 'Mode'}</span>
+              <span>{isAm ? 'የሙከራ ክፍያ (v2)' : 'Test checkout (v2)'}</span>
             </div>
             <div
               className="zb-summary-row"
@@ -335,24 +287,16 @@ export function SimulatedCheckoutSheet({
               }}
             >
               <strong>{isAm ? 'ዛሬ የሚከፈል' : 'Due today'}</strong>
-              <strong style={{ color: 'var(--link)', fontSize: 15 }}>
-                {isChapa ? `${planRate} (Test)` : '0 ETB'}
-              </strong>
+              <strong style={{ color: 'var(--link)', fontSize: 15 }}>{planRate} (Test)</strong>
             </div>
           </div>
 
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)' }} lang={ui}>
-              {isChapa
-                ? isAm
-                  ? 'ኢሜይል ወይም ስልክ (አማራጭ)'
-                  : 'Email or phone (optional)'
-                : isAm
-                  ? 'የቴሌብር ስልክ ቁጥር (አማራጭ)'
-                  : 'Telebirr phone (optional)'}
+              {isAm ? 'ኢሜይል ወይም ስልክ (አማራጭ)' : 'Email or phone (optional)'}
             </span>
             <input
-              type={isChapa ? 'email' : 'text'}
+              type="email"
               className="zb-input"
               style={{
                 height: 46,
@@ -364,12 +308,12 @@ export function SimulatedCheckoutSheet({
               }}
               value={contact}
               onChange={(e) => setContact(e.target.value)}
-              placeholder={isChapa ? 'you@example.com' : '09XX XXX XXX'}
-              autoComplete={isChapa ? 'email' : 'off'}
+              placeholder="you@example.com"
+              autoComplete="email"
             />
           </label>
 
-          {isChapa && pendingTx && (
+          {pendingTx && (
             <div
               style={{
                 display: 'flex',
@@ -392,7 +336,7 @@ export function SimulatedCheckoutSheet({
                   style={{ flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', fontSize: 12.5, fontWeight: 700 }}
                   onClick={() => openExternal(pendingTx.checkoutUrl)}
                 >
-                  {isAm ? 'ቻፓን እንደገና ክፈት' : 'Reopen Chapa'}
+                  {isAm ? 'እንደገና ክፈት' : 'Reopen checkout'}
                 </button>
                 <button
                   type="button"
@@ -459,53 +403,60 @@ export function SimulatedCheckoutSheet({
           <div className="zf-checkout-note" role="note">
             <IconShield size={15} style={{ flexShrink: 0, color: 'var(--mute)' }} />
             <span lang={ui}>
-              {isChapa
-                ? isAm
-                  ? 'Chapa v2 የሙከራ ሁኔታ — ምንም እውነተኛ ገንዘብ አይቀነስም። ክፍያው በሰርቨር በኩል ይረጋገጣል።'
-                  : 'Chapa v2 test mode — no real money leaves any account. Status is verified server-side via Chapa API.'
-                : isAm
-                  ? 'ቀዳሚ ተደራሽነት · የቴሌብር ሙከራ — ዛሬ 0 ብር ይከፈላል።'
-                  : 'Early access · Telebirr preview — 0 ETB charged today.'}
+              {isAm
+                ? 'የሙከራ ሁኔታ — ምንም እውነተኛ ገንዘብ አይቀነስም። ክፍያው በሰርቨር በኩል ይረጋገጣል።'
+                : 'Test mode — no real money leaves any account. Payment status is verified server-side.'}
             </span>
           </div>
         </div>
 
         <div className="zb-sheet-footer" style={{ backgroundColor: 'var(--paper)', borderTopColor: 'var(--line)' }}>
-          {isChapa ? (
-            <button
-              type="button"
-              className="zf-plan-hero-cta"
-              disabled={submitting}
-              style={{ minHeight: 48, flex: '1 1 auto', fontSize: 14.5 }}
-              onClick={() => void startChapaCheckout()}
-            >
-              <span lang={ui}>
-                {submitting
-                  ? isAm
-                    ? 'ቻፓ በመክፈት ላይ…'
-                    : 'Opening Chapa…'
-                  : isAm
-                    ? `በቻፓ ይክፈሉ · ${planRate} (ሙከራ)`
-                    : `Pay ${planRate} via Chapa (Test)`}
-              </span>
-              {!submitting && <IconArrowRight size={16} />}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="zf-plan-hero-cta"
-              style={{ minHeight: 48, flex: '1 1 auto', fontSize: 14.5 }}
-              onClick={() => {
-                triggerHaptic('success');
-                onConfirm('telebirr');
-              }}
-            >
-              <IconCheckCircle size={16} />
-              <span lang={ui}>
-                {isAm ? 'ቀዳሚ ተደራሽነት አንቃ (0 ብር)' : 'Activate Early Access (0 ETB)'}
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void startChapaCheckout()}
+            aria-label={
+              isAm
+                ? `በቻፓ ${planRate} ይክፈሉ (ሙከራ)`
+                : `Pay ${planRate} with Chapa (Test)`
+            }
+            style={{
+              flex: '1 1 auto',
+              minHeight: 52,
+              borderRadius: 999,
+              border: '1px solid rgba(125, 200, 62, 0.28)',
+              backgroundColor: '#112a41',
+              color: '#f8fafc',
+              fontSize: 15,
+              fontWeight: 700,
+              letterSpacing: '-0.2px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 9,
+              padding: '0 20px',
+              cursor: submitting ? 'wait' : 'pointer',
+              opacity: submitting ? 0.8 : 1,
+              boxShadow: '0 10px 24px -10px rgba(17, 42, 65, 0.55)',
+              transition: 'transform 0.16s ease, opacity 0.16s ease',
+            }}
+          >
+            {submitting ? (
+              <span lang={ui}>{isAm ? 'በመክፈት ላይ…' : 'Opening…'}</span>
+            ) : (
+              <>
+                <span lang={ui}>{isAm ? `ይክፈሉ · ${planRate}` : `Pay ${planRate} with`}</span>
+                <img
+                  src="/figma/chapa-logo.png"
+                  alt="Chapa"
+                  width={79}
+                  height={20}
+                  style={{ display: 'block', height: 20, width: 'auto', objectFit: 'contain' }}
+                />
+                <IconArrowRight size={16} style={{ color: '#7dc83e', flexShrink: 0 }} />
+              </>
+            )}
+          </button>
         </div>
       </div>
     </div>
