@@ -253,7 +253,7 @@ export function AskNewsFigmaView({
         <UpgradePill
           ui={ui}
           proPreview={proPreview}
-          variant={proPreview ? 'compact' : 'compact'}
+          variant="compact"
           onClick={onOpenPro}
         />
       </header>
@@ -691,7 +691,7 @@ export function AskNewsFigmaView({
                   {ui === 'am' ? `ዛሬ ${FREE_ASK_LIMIT}/${FREE_ASK_LIMIT} ተጠቅመዋል` : `${FREE_ASK_LIMIT}/${FREE_ASK_LIMIT} used today`}
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--mute)', marginTop: 2 }} lang={ui}>
-                  {ui === 'am' ? 'ያልተገደበ AI · 200 ብር/ወር' : 'Unlimited asks · 200 ETB/mo'}
+                  {ui === 'am' ? 'ሰፊ Ask Zena · 200 ብር/ወር' : 'Expanded Ask Zena · 200 ETB/mo'}
                 </div>
               </div>
 
@@ -723,7 +723,7 @@ export function AskNewsFigmaView({
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingTop: 8, borderTop: '1px solid var(--line)', fontSize: 11, color: 'var(--mute)' }}>
-              <span>{ui === 'am' ? 'የሙከራ ክፍያ · ዛሬ 0 ብር' : 'Sandbox · 0 ETB charged today'}</span>
+              <span>{ui === 'am' ? 'Chapa v2 የሙከራ ክፍያ · እውነተኛ ክፍያ የለም' : 'Chapa v2 test checkout · No real charge'}</span>
               {turns.length > 0 && (
                 <button
                   type="button"

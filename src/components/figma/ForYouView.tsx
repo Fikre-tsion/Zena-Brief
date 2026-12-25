@@ -26,7 +26,6 @@ import {
   IconCheck,
   IconChevronDown,
   IconChevronRight,
-  IconClock,
   IconLayers,
   IconSearch,
   IconShare,
@@ -311,17 +310,14 @@ export function ForYouView({
                       overflow: 'hidden',
                       backgroundColor: st.avatarUrl ? '#ffffff' : st.bg,
                       color: st.fg,
+                      ...(isOfficial ? { boxShadow: '0 0 0 1.5px var(--gold)' } : {}),
                     }}
                   >
-                    {isOfficial ? (
-                      <IconClock size={10.5} />
-                    ) : (
-                      <OutletMark
-                        sourceId={s.articles[0].sourceId}
-                        sourceName={s.articles[0].sourceName}
-                        size={18}
-                      />
-                    )}
+                    <OutletMark
+                      sourceId={s.articles[0].sourceId}
+                      sourceName={s.articles[0].sourceName}
+                      size={18}
+                    />
                   </span>
                 </span>
                 <span className="zf-ring-label" lang={ui}>

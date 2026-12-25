@@ -310,8 +310,8 @@ export function FollowingView({
               </h2>
               <p style={{ margin: 0, fontSize: 13.5, lineHeight: ui === 'am' ? '20px' : '19px', color: 'var(--body)', maxWidth: 290 }} lang={ui}>
                 {ui === 'am'
-                  ? 'ያልተገደበ Ask Zena፣ የNBE ማንቂያና የ7:30 ጠዋት ማጠቃለያ።'
-                  : 'Unlimited Ask Zena, NBE Alerts & 7:30 AM Digests.'}
+                  ? 'ሰፊ Ask Zena፣ የNBE/ECMA/ESX ማንቂያና የ7:30 ጠዋት ማጠቃለያ።'
+                  : 'Expanded Ask Zena, NBE/ECMA/ESX Alerts & 7:30 AM Digests.'}
               </p>
             </div>
 
@@ -328,7 +328,7 @@ export function FollowingView({
             </button>
 
             <div style={{ textAlign: 'center', fontSize: 11, fontWeight: 500, color: 'var(--mute)' }}>
-              {ui === 'am' ? 'የሙከራ ክፍያ · ዛሬ 0 ብር' : 'Sandbox · 0 ETB charged today'}
+              {ui === 'am' ? 'Chapa v2 የሙከራ ክፍያ · እውነተኛ ክፍያ የለም' : 'Chapa v2 test checkout · No real charge'}
             </div>
           </section>
         )}

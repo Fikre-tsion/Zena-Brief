@@ -8,8 +8,8 @@ import {
   type SourceStatus,
 } from './sources';
 
-const PRIMARY_TIMEOUT_MS = 6000;
-const FALLBACK_TIMEOUT_MS = 5000;
+const PRIMARY_TIMEOUT_MS = 8500;
+const FALLBACK_TIMEOUT_MS = 5500;
 const PER_SOURCE = 20;
 const SNIPPET_MAX = 180;
 const FULLTEXT_MAX = 4500;

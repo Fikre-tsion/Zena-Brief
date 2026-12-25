@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   extractRealFigure,
   formatShortDate,
@@ -101,6 +101,12 @@ export function FullCoverageView({
   const [rankOpen, setRankOpen] = useState(false);
   const [briefVote, setBriefVote] = useState<'helpful' | 'needs_work' | null>(null);
   const audio = useAudioBriefing();
+
+  useEffect(() => {
+    setChapter('brief');
+    setRankOpen(false);
+    setBriefVote(null);
+  }, [story.id]);
 
   const lead = story.articles[0];
   const hl = resolveHeadline
