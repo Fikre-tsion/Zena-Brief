@@ -14,12 +14,10 @@ import {
   IconLayers,
   IconMoon,
   IconNewspaper,
-  IconPlus,
   IconSparkle,
   IconSun,
 } from './ModernIcons';
 import { OutletMark } from './OutletMark';
-import { renderTopicIcon } from './SelectTopicsView';
 import { StoryImage } from './StoryImage';
 
 interface FollowingViewProps {
@@ -65,7 +63,7 @@ export function FollowingView({
   proPreview,
   onToggleTheme,
   onOpenSaved,
-  onToggleTopic,
+  onToggleTopic: _onToggleTopic,
   onToggleOutlet,
   onOpenPlans,
   onOpenFeedback,
@@ -87,7 +85,20 @@ export function FollowingView({
   ];
 
   const topicSet = new Set(followedTopics);
-  const selectedTopicsCount = CURATED_TOPICS.filter((t) => topicSet.has(t.id)).length;
+  const activeTopics = CURATED_TOPICS.filter((t) => topicSet.has(t.id));
+  const selectedTopicsCount = activeTopics.length;
+  const beatsPreview =
+    activeTopics.length === 0
+      ? ui === 'am'
+        ? 'ምንም አልተመረጠም · ይምረጡ'
+        : 'None yet · Tap to choose'
+      : activeTopics.length <= 2
+        ? activeTopics.map((t) => (ui === 'am' ? t.am : t.en)).join(', ')
+        : `${activeTopics
+            .slice(0, 2)
+            .map((t) => (ui === 'am' ? t.am : t.en))
+            .join(', ')} +${activeTopics.length - 2}`;
+  void _onToggleTopic;
 
   // Compute live article counts per publisher and rank publishers dynamically
   // by (1) user's reading consumption, (2) followed status, (3) official status, (4) live volume.
@@ -260,51 +271,6 @@ export function FollowingView({
           <IconChevronRight size={17} style={{ color: 'var(--mute)', flexShrink: 0 }} />
         </button>
 
-        {/* Creative Color-Coded Topics Strip */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: '-0.4px', color: 'var(--ink)' }}>
-              {ui === 'am' ? 'ርዕሶች' : 'Your beats'}
-            </h2>
-            <button
-              type="button"
-              className="zf-btn-reset"
-              style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--link)' }}
-              onClick={() => {
-                triggerHaptic('light');
-                onEditTopics();
-              }}
-            >
-              {ui === 'am' ? `${selectedTopicsCount} ተመርጧል · ሁሉንም` : `${selectedTopicsCount} active · All ${CURATED_TOPICS.length}`}
-            </button>
-          </div>
-
-          <div className="zf-topic-pill-cloud" style={{ paddingTop: 2 }}>
-            {CURATED_TOPICS.map((topic) => {
-              const active = topicSet.has(topic.id);
-
-              return (
-                <button
-                  key={topic.id}
-                  type="button"
-                  aria-pressed={active}
-                  className={`zf-topic-pill${!topic.live ? ' is-soon' : ''}${active ? ' is-selected' : ''}`}
-                  onClick={() => {
-                    triggerHaptic('select');
-                    onToggleTopic(topic.id);
-                  }}
-                >
-                  <span className="zf-topic-pill-icon">{renderTopicIcon(topic.id, 14)}</span>
-                  <span lang={ui}>{ui === 'am' ? topic.am : topic.en}</span>
-                  <span className="zf-topic-pill-action" aria-hidden="true">
-                    {active ? <IconCheck size={11} /> : <IconPlus size={11} />}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         {/* Adaptive Publishers Directory — Ranked by User Consumption (ALL 13 Live Sources!) */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -427,6 +393,38 @@ export function FollowingView({
 
         {/* Clean Grouped Preferences & Support Card */}
         <div className="zf-group-card">
+          <button
+            type="button"
+            className="zf-group-row"
+            style={{ minHeight: 58, paddingTop: 10, paddingBottom: 10 }}
+            onClick={() => {
+              triggerHaptic('light');
+              onEditTopics();
+            }}
+          >
+            <IconLayers size={16} style={{ color: 'var(--link)', flexShrink: 0 }} />
+            <span style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+              <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--ink)' }}>
+                {ui === 'am' ? 'ርዕሶችዎ' : 'Your beats'}
+              </span>
+              <span
+                style={{
+                  fontSize: 12,
+                  color: 'var(--mute)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {beatsPreview}
+              </span>
+            </span>
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--link)', whiteSpace: 'nowrap' }}>
+              {selectedTopicsCount}/{CURATED_TOPICS.length}
+            </span>
+            <IconChevronRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
+          </button>
+
           <button
             type="button"
             className="zf-group-row"
