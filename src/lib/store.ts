@@ -18,9 +18,11 @@ const LATEST_KEY = 'zena:latest';
 const HISTORY_KEY = 'zena:history';
 const ML_CORPUS_KEY = 'zena:ml:corpus';
 const ML_WEIGHTS_KEY = 'zena:ml:weights';
+const CHAPA_TX_PREFIX = 'zena:chapa:tx:';
 const INGEST_LOCK_KEY = 'zena:ingest:lock';
 const RATE_LIMIT_PREFIX = 'zena:rl:';
 const HISTORY_MAX = 600;
+const MEMORY_CHAPA_MAX = 500;
 const KEEP_SECONDS = HISTORY_DAYS * 24 * 60 * 60;
 const WEIGHTS_KEEP_SECONDS = 180 * 24 * 60 * 60;
 const MEMORY_RATE_LIMIT_MAX_KEYS = 2000;
@@ -55,6 +57,21 @@ interface MemoryLock {
   expiresAt: number;
 }
 
+export interface ChapaPaymentRecord {
+  paymentReference: string;
+  merchantReference: string;
+  planTier: 'pro' | 'enterprise';
+  amount: number;
+  currency: 'ETB';
+  status: string;
+  userId?: string;
+  paymentMethod?: string;
+  testMode: boolean;
+  createdAt: string;
+  updatedAt: string;
+  verifiedAt?: string;
+}
+
 interface MemoryStore {
   latest: FeedSnapshot | null;
   history: Article[];
@@ -62,6 +79,7 @@ interface MemoryStore {
   lock?: MemoryLock | null;
   mlCorpus?: CorpusModel | null;
   mlReranker?: OnlineRerankerState | null;
+  chapaTxs?: Map<string, ChapaPaymentRecord>;
 }
 
 // globalThis survives hot reloads and warm serverless invocations.
@@ -73,7 +91,9 @@ const memory: MemoryStore = (globalStore.zenaMemory ??= {
   lock: null,
   mlCorpus: null,
   mlReranker: null,
+  chapaTxs: new Map(),
 });
+memory.chapaTxs ??= new Map();
 memory.rateLimits ??= new Map();
 memory.lock ??= null;
 memory.mlCorpus ??= null;
@@ -394,4 +414,44 @@ export async function saveRerankerState(state: OnlineRerankerState): Promise<voi
   if (!validateRerankerState(state)) return;
   memory.mlReranker = state;
   await redis(['SET', ML_WEIGHTS_KEY, JSON.stringify(state), 'EX', WEIGHTS_KEEP_SECONDS]);
+}
+
+function isChapaPaymentRecord(value: unknown): value is ChapaPaymentRecord {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.paymentReference === 'string' &&
+    typeof obj.merchantReference === 'string' &&
+    (obj.planTier === 'pro' || obj.planTier === 'enterprise') &&
+    typeof obj.amount === 'number' &&
+    Number.isFinite(obj.amount) &&
+    obj.currency === 'ETB' &&
+    typeof obj.status === 'string' &&
+    typeof obj.testMode === 'boolean' &&
+    typeof obj.createdAt === 'string' &&
+    typeof obj.updatedAt === 'string'
+  );
+}
+
+export async function getChapaPayment(paymentReference: string): Promise<ChapaPaymentRecord | null> {
+  const key = `${CHAPA_TX_PREFIX}${paymentReference.slice(0, 80)}`;
+  const cached = await readJson<ChapaPaymentRecord>(key, isChapaPaymentRecord);
+  if (cached) {
+    memory.chapaTxs ??= new Map();
+    memory.chapaTxs.set(paymentReference, cached);
+    return cached;
+  }
+  return memory.chapaTxs?.get(paymentReference) ?? null;
+}
+
+export async function saveChapaPayment(record: ChapaPaymentRecord): Promise<void> {
+  if (!isChapaPaymentRecord(record)) return;
+  memory.chapaTxs ??= new Map();
+  if (memory.chapaTxs.size >= MEMORY_CHAPA_MAX && !memory.chapaTxs.has(record.paymentReference)) {
+    const oldestKey = memory.chapaTxs.keys().next().value;
+    if (oldestKey) memory.chapaTxs.delete(oldestKey);
+  }
+  memory.chapaTxs.set(record.paymentReference, record);
+  const key = `${CHAPA_TX_PREFIX}${record.paymentReference.slice(0, 80)}`;
+  await redis(['SET', key, JSON.stringify(record), 'EX', KEEP_SECONDS]);
 }
