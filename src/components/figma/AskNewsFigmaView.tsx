@@ -15,6 +15,7 @@ import {
 } from './ModernIcons';
 import { OutletMark } from './OutletMark';
 import { StoryImage } from './StoryImage';
+import { UpgradePill } from './UpgradePill';
 
 export const FREE_ASK_LIMIT = 7;
 
@@ -200,38 +201,43 @@ export function AskNewsFigmaView({
           {ui === 'am' ? 'ዜና ብሪፍ' : 'Zena Brief'}
         </h1>
 
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '7px 12px',
-            borderRadius: 99,
-            backgroundColor: 'var(--soft)',
-            fontSize: 12,
-            fontWeight: 600,
-            color: 'var(--ink)',
-            whiteSpace: 'nowrap',
-          }}
-        >
+        {!proPreview && (
           <span
             style={{
-              width: 7,
-              height: 7,
-              borderRadius: 999,
-              backgroundColor: exhausted ? 'var(--gold)' : 'var(--signal)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '6px 10px',
+              borderRadius: 99,
+              backgroundColor: 'var(--soft)',
+              fontSize: 11.5,
+              fontWeight: 600,
+              color: 'var(--ink)',
+              whiteSpace: 'nowrap',
             }}
-          />
-          <span>
-            {proPreview
-              ? ui === 'am'
-                ? 'ፕሮ ያልተገደበ'
-                : 'Pro Unlimited'
-              : ui === 'am'
-                ? `ዛሬ ${remainingAsks}/${FREE_ASK_LIMIT} ነጻ`
-                : `${remainingAsks} of ${FREE_ASK_LIMIT} free today`}
+          >
+            <span
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 999,
+                backgroundColor: exhausted ? 'var(--gold)' : 'var(--signal)',
+              }}
+            />
+            <span>
+              {ui === 'am'
+                ? `${remainingAsks}/${FREE_ASK_LIMIT} ነጻ`
+                : `${remainingAsks}/${FREE_ASK_LIMIT} free`}
+            </span>
           </span>
-        </span>
+        )}
+
+        <UpgradePill
+          ui={ui}
+          proPreview={proPreview}
+          variant={proPreview ? 'compact' : 'compact'}
+          onClick={onOpenPro}
+        />
       </header>
 
       <div style={{ padding: '2px 18px 14px', display: 'flex', flexDirection: 'column', flex: '1 1 auto', gap: 12 }}>

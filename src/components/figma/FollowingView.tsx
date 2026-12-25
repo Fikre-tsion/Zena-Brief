@@ -5,7 +5,9 @@ import { getOutletStyle, getStoryImageUrl, getTopicTone } from '@/lib/figma-help
 import { SOURCES, type FeedResponse, type Lang } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
 import { CURATED_TOPICS } from '@/lib/topics';
+import { IconX } from '@/components/Icons';
 import {
+  IconArrowRight,
   IconBell,
   IconBookmark,
   IconCheck,
@@ -19,6 +21,7 @@ import {
 } from './ModernIcons';
 import { OutletMark } from './OutletMark';
 import { StoryImage } from './StoryImage';
+import { UpgradePill } from './UpgradePill';
 
 interface FollowingViewProps {
   ui: Lang;
@@ -72,6 +75,7 @@ export function FollowingView({
   onReplayOnboarding,
 }: FollowingViewProps) {
   const [showAllPublishers, setShowAllPublishers] = useState(false);
+  const [proCardDismissed, setProCardDismissed] = useState(false);
   // Freeze the followed-priority sort snapshot for this visit so tapping Follow/Unfollow
   // never jumps rows out from under the user's thumb; re-sorts next time they revisit the tab.
   const [initialFollowedOrder] = useState(() => new Set(followedOutlets));
@@ -144,6 +148,12 @@ export function FollowingView({
           {ui === 'am' ? 'እከተላለሁ' : 'Following'}
           <span className="zf-page-dot" aria-hidden="true">.</span>
         </h1>
+        <UpgradePill
+          ui={ui}
+          proPreview={proPreview}
+          variant="full"
+          onClick={onOpenPlans}
+        />
         <button
           type="button"
           className="zf-tap-44"
@@ -274,6 +284,55 @@ export function FollowingView({
 
           <IconChevronRight size={17} style={{ color: 'var(--mute)', flexShrink: 0 }} />
         </button>
+
+        {/* Frosted Soft-Gradient "Upgrade To Pro" Card (modeled directly on user's sample #4) */}
+        {!proPreview && !proCardDismissed && (
+          <section className="zf-pro-glass-card" aria-label={ui === 'am' ? 'ወደ ፕሮ ያድጉ' : 'Upgrade to Pro'}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <span className="zf-pro-glass-badge">
+                {ui === 'am' ? 'ፕሮ · 200 ብር/ወር' : 'Pro · 200 ETB/mo'}
+              </span>
+              <button
+                type="button"
+                className="zf-pro-glass-close"
+                aria-label={ui === 'am' ? 'ዝጋ' : 'Dismiss'}
+                onClick={() => {
+                  triggerHaptic('light');
+                  setProCardDismissed(true);
+                }}
+              >
+                <IconX size={14} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: '-0.45px', color: 'var(--ink)' }} lang={ui}>
+                {ui === 'am' ? 'ወደ ፕሮ ያድጉ' : 'Upgrade To Pro'}
+              </h2>
+              <p style={{ margin: 0, fontSize: 13.5, lineHeight: ui === 'am' ? '20px' : '19px', color: 'var(--body)', maxWidth: 290 }} lang={ui}>
+                {ui === 'am'
+                  ? 'ያልተገደበ Ask Zena፣ የNBE ማንቂያና የ7:30 ጠዋት ማጠቃለያ።'
+                  : 'Unlimited Ask Zena, NBE Alerts & 7:30 AM Digests.'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className="zf-pro-glass-cta"
+              onClick={() => {
+                triggerHaptic('medium');
+                onOpenPlans();
+              }}
+            >
+              <span>{ui === 'am' ? 'እቅድ ይመልከቱ' : 'Upgrade Plan'}</span>
+              <IconArrowRight size={15.5} />
+            </button>
+
+            <div style={{ textAlign: 'center', fontSize: 11, fontWeight: 500, color: 'var(--mute)' }}>
+              {ui === 'am' ? 'የሙከራ ክፍያ · ዛሬ 0 ብር' : 'Sandbox · 0 ETB charged today'}
+            </div>
+          </section>
+        )}
 
         {/* Adaptive Publishers Directory — Ranked by User Consumption (ALL 13 Live Sources!) */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -429,23 +488,25 @@ export function FollowingView({
             <IconChevronRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
           </button>
 
-          <button
-            type="button"
-            className="zf-group-row"
-            onClick={() => {
-              triggerHaptic('light');
-              onOpenPlans();
-            }}
-          >
-            <IconSparkle size={16} style={{ color: 'var(--link)', flexShrink: 0 }} />
-            <span style={{ flex: '1 1 auto', fontSize: 14.5, fontWeight: 700 }}>
-              {ui === 'am' ? 'የማጠቃለያ እቅዶች' : 'Briefing plans'}
-            </span>
-            <span style={{ fontSize: 12.5, fontWeight: 600, color: proPreview ? 'var(--green-ink)' : 'var(--mute)' }}>
-              {proPreview ? (ui === 'am' ? 'ፕሮ' : 'Pro') : ui === 'am' ? 'መሠረታዊ' : 'Basic'}
-            </span>
-            <IconChevronRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
-          </button>
+          {(proPreview || proCardDismissed) && (
+            <button
+              type="button"
+              className="zf-group-row"
+              onClick={() => {
+                triggerHaptic('light');
+                onOpenPlans();
+              }}
+            >
+              <IconSparkle size={16} style={{ color: 'var(--link)', flexShrink: 0 }} />
+              <span style={{ flex: '1 1 auto', fontSize: 14.5, fontWeight: 700 }}>
+                {ui === 'am' ? 'የማጠቃለያ እቅዶች' : 'Briefing plans'}
+              </span>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: proPreview ? 'var(--green-ink)' : 'var(--mute)' }}>
+                {proPreview ? (ui === 'am' ? 'ፕሮ' : 'Pro') : ui === 'am' ? 'መሠረታዊ' : 'Basic'}
+              </span>
+              <IconChevronRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
+            </button>
+          )}
 
           <button
             type="button"

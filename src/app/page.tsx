@@ -119,7 +119,7 @@ export default function Home() {
   );
 
   useEffect(() => {
-    const info = initTelegram();
+    const info = initTelegram({ skipChrome: true });
     setIsTelegram(info.isTelegram);
     setUserId(info.userId);
     setFirstName(info.firstName);
@@ -133,7 +133,7 @@ export default function Home() {
     const sdkRetryTimer =
       !info.isTelegram
         ? window.setTimeout(() => {
-            const retried = initTelegram();
+            const retried = initTelegram({ skipChrome: true });
             if (retried.isTelegram) {
               setIsTelegram(true);
               setUserId(retried.userId);
@@ -141,6 +141,9 @@ export default function Home() {
               const tgPrefs = loadPrefs(retried.userId);
               setPrefs(tgPrefs);
               setOnboardingStep(hasCompletedOnboarding(tgPrefs) ? 'none' : 'welcome');
+              const tgScheme = tgPrefs.themeOverride ?? resolveColorScheme();
+              applyTelegramChrome(tgScheme);
+              setDarkTheme(tgScheme === 'dark');
             }
           }, 450)
         : null;
@@ -192,6 +195,12 @@ export default function Home() {
   useEffect(() => {
     if (typeof document !== 'undefined') document.documentElement.lang = prefs.ui;
   }, [prefs.ui]);
+
+  // Keep DOM data-theme and Telegram chrome strictly synced with React darkTheme state
+  useEffect(() => {
+    if (!hydrated) return;
+    applyTelegramChrome(darkTheme ? 'dark' : 'light');
+  }, [darkTheme, hydrated]);
 
   // Telegram native BackButton sync
   useEffect(() => {
@@ -490,6 +499,11 @@ export default function Home() {
               onOpenShare={setShareTarget}
               onGoHeadlines={handleGoHeadlines}
               onRetry={() => void loadFeed(false)}
+              proPreview={prefs.proPreview}
+              onOpenPlans={() => {
+                setPlansOpen(true);
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
             />
           </div>
         ) : tab === 'headlines' ? (
@@ -509,6 +523,11 @@ export default function Home() {
               onOpenStory={openStory}
               onToggleSave={toggleSave}
               onOpenShare={setShareTarget}
+              proPreview={prefs.proPreview}
+              onOpenPlans={() => {
+                setPlansOpen(true);
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
             />
           </div>
         ) : tab === 'ask' ? (

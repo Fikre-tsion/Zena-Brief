@@ -25,6 +25,7 @@ import {
 } from './ModernIcons';
 import { OutletMark } from './OutletMark';
 import { StoryImage } from './StoryImage';
+import { UpgradePill } from './UpgradePill';
 
 interface HeadlinesViewProps {
   ui: Lang;
@@ -41,6 +42,8 @@ interface HeadlinesViewProps {
   onOpenStory: (story: Story) => void;
   onToggleSave: (storyId: string) => void;
   onOpenShare: (story: Story) => void;
+  proPreview?: boolean;
+  onOpenPlans?: () => void;
 }
 
 const SECTIONS: ReadonlyArray<{ id: TopicFilter; en: string; am: string }> = [
@@ -67,6 +70,8 @@ export function HeadlinesView({
   onOpenStory,
   onToggleSave,
   onOpenShare,
+  proPreview = false,
+  onOpenPlans,
 }: HeadlinesViewProps) {
   const [langMenuOpen, setLangMenuOpen] = useState(false);
 
@@ -87,11 +92,19 @@ export function HeadlinesView({
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       {/* Editorial App Bar */}
-      <header className="zf-appbar" style={{ minHeight: 68 }}>
+      <header className="zf-appbar zf-appbar--dense" style={{ minHeight: 64 }}>
         <h1 className="zf-page-title-serif" lang={ui}>
           {ui === 'am' ? 'ዋና ዜና' : 'Headlines'}
           <span className="zf-page-dot" aria-hidden="true">.</span>
         </h1>
+        {onOpenPlans && (
+          <UpgradePill
+            ui={ui}
+            proPreview={proPreview}
+            variant="compact"
+            onClick={onOpenPlans}
+          />
+        )}
         {onChangeUi && (
           <div className="zf-lang-pill" role="group" aria-label="Language">
             <button

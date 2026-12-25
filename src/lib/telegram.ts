@@ -258,9 +258,7 @@ export function subscribeThemeChange(cb: (scheme: TelegramColorScheme) => void):
 
   const tg = getTelegram();
   const handleTgTheme = () => {
-    const scheme = resolveColorScheme();
-    applyTelegramChrome(scheme);
-    cb(scheme);
+    cb(resolveColorScheme());
   };
 
   let tgBound = false;
@@ -275,9 +273,7 @@ export function subscribeThemeChange(cb: (scheme: TelegramColorScheme) => void):
 
   let mq: MediaQueryList | null = null;
   const handleMedia = () => {
-    const scheme = resolveColorScheme();
-    applyTelegramChrome(scheme);
-    cb(scheme);
+    cb(resolveColorScheme());
   };
 
   if (typeof window.matchMedia === 'function') {
@@ -315,7 +311,7 @@ export function subscribeThemeChange(cb: (scheme: TelegramColorScheme) => void):
   };
 }
 
-export function initTelegram(): TelegramInitInfo {
+export function initTelegram(options?: { skipChrome?: boolean }): TelegramInitInfo {
   const tg = getTelegram();
   if (!tg) {
     return { userId: 'anon', firstName: null, isTelegram: false };
@@ -348,7 +344,9 @@ export function initTelegram(): TelegramInitInfo {
     }
   }
 
-  applyTelegramChrome(resolveColorScheme());
+  if (!options?.skipChrome) {
+    applyTelegramChrome(resolveColorScheme());
+  }
 
   const user = tg.initDataUnsafe?.user;
   const userId = user?.id != null ? String(user.id) : 'anon';

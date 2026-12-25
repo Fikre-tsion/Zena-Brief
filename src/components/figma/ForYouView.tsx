@@ -31,6 +31,7 @@ import {
 } from './ModernIcons';
 import { OutletMark, OutletStack } from './OutletMark';
 import { StoryImage } from './StoryImage';
+import { UpgradePill } from './UpgradePill';
 
 interface ForYouViewProps {
   ui: Lang;
@@ -51,6 +52,8 @@ interface ForYouViewProps {
   onOpenShare: (story: Story) => void;
   onGoHeadlines: (filterOfficial?: boolean) => void;
   onRetry: () => void;
+  proPreview?: boolean;
+  onOpenPlans?: () => void;
 }
 
 function getRingShortLabel(story: Story, ui: Lang): string {
@@ -89,6 +92,8 @@ export function ForYouView({
   onOpenShare,
   onGoHeadlines,
   onRetry,
+  proPreview = false,
+  onOpenPlans,
 }: ForYouViewProps) {
   const [aiBriefOpen, setAiBriefOpen] = useState(false);
 
@@ -122,17 +127,26 @@ export function ForYouView({
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       {/* Sticky Top App Bar */}
-      <header className="zf-appbar">
+      <header className="zf-appbar zf-appbar--dense">
         <img
           src="/figma/solar-disc-v2.svg"
           alt="Zena Brief"
-          width={30}
-          height={30}
+          width={28}
+          height={28}
           style={{ display: 'block', flexShrink: 0 }}
         />
         <h1 className="zf-appbar-title" lang={ui}>
           {ui === 'am' ? 'ዜና ብሪፍ' : 'Zena Brief'}
         </h1>
+
+        {onOpenPlans && (
+          <UpgradePill
+            ui={ui}
+            proPreview={proPreview}
+            variant="compact"
+            onClick={onOpenPlans}
+          />
+        )}
 
         <div className="zf-lang-pill" role="group" aria-label="Language">
           <button

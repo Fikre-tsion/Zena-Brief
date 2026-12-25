@@ -271,6 +271,53 @@ html, body {
   color: var(--signal);
 }
 
+/* Dense 4-control appbar (For You & Headlines: title + Upgrade pill + EN/AM + Search).
+ * Guarantees zero overlap/truncation even on 360px Android WebViews. */
+.zf-appbar--dense {
+  gap: 6px;
+  padding: 10px 8px 10px 14px;
+}
+
+.zf-appbar--dense .zf-appbar-title {
+  font-size: clamp(18.5px, 5.1vw, 22px);
+  line-height: 1.25;
+  letter-spacing: -0.7px;
+}
+
+.zf-appbar--dense .zf-page-title-serif {
+  font-size: clamp(23px, 6.4vw, 30px);
+  line-height: 1.16;
+  letter-spacing: -0.8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zf-appbar--dense .zf-lang-pill {
+  padding: 2px;
+  gap: 1px;
+}
+
+.zf-appbar--dense .zf-lang-seg {
+  height: 28px;
+  min-width: 34px;
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+
+.zf-appbar--dense .zf-upgrade-pill {
+  height: 28px;
+  padding: 0 9px 0 8px;
+  gap: 4px;
+  font-size: 11.5px;
+}
+
+.zf-appbar--dense .zf-tap-44 {
+  min-width: 36px;
+  width: 36px;
+  min-height: 44px;
+}
+
 /* Language Toggle Pill */
 .zf-lang-pill {
   display: inline-flex;
@@ -1748,6 +1795,202 @@ html, body {
   font-size: 12px;
   line-height: 16.5px;
   font-weight: 500;
+}
+
+/* =========================================================
+ * PERSISTENT UPGRADE PILL (Gemini/ChatGPT Sightline)
+ * + FROSTED SOFT-GRADIENT "Upgrade To Pro" CARD
+ * Zero color-mix() for Android 9–11 Telegram WebView safety.
+ * ========================================================= */
+@keyframes zf-upgrade-sheen {
+  0%, 72% {
+    transform: translateX(-140%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+
+.zf-upgrade-pill {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 160, 122, 0.30);
+  background: linear-gradient(135deg, #1c1f2e 0%, #2c1c17 55%, #161614 100%);
+  color: #f9f7f2;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.1px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 3px 10px -3px rgba(23, 20, 15, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: transform 0.15s var(--ease-spring), filter 0.15s ease;
+}
+
+.zf-upgrade-pill:active {
+  transform: scale(0.94);
+  filter: brightness(1.08);
+}
+
+.zf-upgrade-pill-sheen {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 214, 194, 0.34) 50%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+  animation: zf-upgrade-sheen 6.5s ease-in-out infinite;
+}
+
+.zf-upgrade-pill-star {
+  position: relative;
+  z-index: 1;
+  color: #ff9c76;
+  flex-shrink: 0;
+}
+
+.zf-upgrade-pill-label {
+  position: relative;
+  z-index: 1;
+  line-height: 1;
+}
+
+[data-theme="dark"] .zf-upgrade-pill {
+  border-color: rgba(255, 156, 118, 0.42);
+  background: linear-gradient(135deg, #282c3e 0%, #3c241b 55%, #201f1d 100%);
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.zf-upgrade-pill.is-active {
+  background: var(--mint);
+  border-color: rgba(22, 132, 91, 0.32);
+  color: var(--green-ink);
+  box-shadow: none;
+}
+
+.zf-upgrade-pill.is-active .zf-upgrade-pill-sheen {
+  display: none;
+}
+
+.zf-upgrade-pill.is-active .zf-upgrade-pill-star {
+  color: var(--green-ink);
+}
+
+/* Frosted Soft-Gradient "Upgrade To Pro" Card (modeled on user's sample #4) */
+.zf-pro-glass-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: 18px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  background-color: #f4f3eb;
+  background-image:
+    radial-gradient(95% 95% at 8% 12%, rgba(217, 241, 150, 0.46) 0%, rgba(217, 241, 150, 0) 62%),
+    radial-gradient(90% 90% at 92% 18%, rgba(255, 206, 178, 0.48) 0%, rgba(255, 206, 178, 0) 64%),
+    radial-gradient(100% 80% at 50% 100%, rgba(228, 222, 246, 0.50) 0%, rgba(228, 222, 246, 0) 70%);
+  border: 1px solid rgba(23, 23, 20, 0.07);
+  box-shadow: 0 10px 28px -12px rgba(23, 20, 15, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+[data-theme="dark"] .zf-pro-glass-card {
+  background-color: #1c1d19;
+  background-image:
+    radial-gradient(95% 95% at 8% 12%, rgba(154, 194, 72, 0.20) 0%, rgba(154, 194, 72, 0) 60%),
+    radial-gradient(90% 90% at 92% 18%, rgba(241, 91, 53, 0.22) 0%, rgba(241, 91, 53, 0) 62%),
+    radial-gradient(100% 80% at 50% 100%, rgba(118, 108, 168, 0.18) 0%, rgba(118, 108, 168, 0) 68%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.zf-pro-glass-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 99px;
+  background-color: #dff491;
+  color: #203004;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: -0.1px;
+}
+
+[data-theme="dark"] .zf-pro-glass-badge {
+  background-color: #344714;
+  color: #d9f390;
+}
+
+.zf-pro-glass-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 99px;
+  border: 1px solid rgba(23, 23, 20, 0.07);
+  background-color: rgba(255, 255, 255, 0.78);
+  color: #393835;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, background-color 0.15s ease;
+}
+
+.zf-pro-glass-close:active {
+  transform: scale(0.9);
+}
+
+[data-theme="dark"] .zf-pro-glass-close {
+  background-color: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.10);
+  color: #f4f2ec;
+}
+
+.zf-pro-glass-cta {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 4px;
+  padding: 0 18px;
+  border: 1px solid rgba(23, 23, 20, 0.06);
+  border-radius: 99px;
+  background-color: #ffffff;
+  color: #171717;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  box-shadow: 0 6px 16px -6px rgba(23, 20, 15, 0.16);
+  transition: transform 0.15s var(--ease-spring), box-shadow 0.15s ease;
+}
+
+.zf-pro-glass-cta:active {
+  transform: scale(0.975);
+}
+
+[data-theme="dark"] .zf-pro-glass-cta {
+  background-color: #f4f2ec;
+  color: #141413;
+  border-color: transparent;
+  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zf-upgrade-pill-sheen {
+    animation: none !important;
+    display: none;
+  }
 }
 
 /* =========================================================
