@@ -6651,8 +6651,22 @@ html, body {
   font-family: inherit;
   font-size: 12px;
   font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   cursor: pointer;
   transition: transform 0.15s ease, background-color 0.2s ease;
+}
+
+.zf-mk-ask-btn.is-pro-only {
+  background: linear-gradient(135deg, #1b1b22 0%, #241916 100%);
+  border-color: rgba(255, 179, 71, 0.45);
+  color: #f7f5f0;
+}
+
+.zf-mk-ask-btn.is-pro-only svg {
+  color: #ffb347;
+  flex-shrink: 0;
 }
 
 .zf-mk-ask-btn:active {

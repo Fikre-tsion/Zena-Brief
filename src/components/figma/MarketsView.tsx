@@ -279,14 +279,25 @@ export function MarketsView({
         </p>
         <button
           type="button"
-          className="zf-mk-ask-btn"
+          className={`zf-mk-ask-btn${!proPreview ? ' is-pro-only' : ''}`}
           tabIndex={interactive ? 0 : -1}
           onClick={() => {
             triggerHaptic('light');
+            if (!proPreview) {
+              onUnlockPro();
+              return;
+            }
             onAskCompliance(isAm ? prompt.am : prompt.en);
           }}
         >
-          <span>{isAm ? 'AI ይጠይቁ →' : 'Ask AI →'}</span>
+          {proPreview ? (
+            <span>{isAm ? 'AI ይጠይቁ →' : 'Ask AI →'}</span>
+          ) : (
+            <>
+              <IconSparkle size={12} />
+              <span>{isAm ? 'AI ይጠይቁ · ፕሮ' : 'Ask AI · Pro'}</span>
+            </>
+          )}
         </button>
       </article>
     );
