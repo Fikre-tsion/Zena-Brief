@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   fallbackFromRetrieval,
   finalizeGroundedAnswer,
+  matchesEthiopiaFinAllowlist,
   NOT_COVERED,
   type RawAskOutput,
   validateAskOutput,
@@ -15,6 +16,7 @@ import {
   retrieveForAsk,
   trainCorpusModel,
 } from '@/lib/ml/retrieval';
+import { REGULATORY_REFERENCE_DOCS } from '@/lib/regulatory-refs';
 import type { AskResponse, Lang } from '@/lib/sources';
 import {
   checkRateLimit,
@@ -150,7 +152,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
   }
 
-  const allDocs = deduplicateArticles(latest?.articles ?? [], history);
+  const mergedHistory = [...history, ...REGULATORY_REFERENCE_DOCS];
+  const allDocs = deduplicateArticles(latest?.articles ?? [], mergedHistory);
   if (allDocs.length === 0) {
     const empty: AskResponse = {
       answer: NOT_COVERED[lang],
@@ -170,17 +173,20 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     });
   }
 
-  const retrieval = retrieveForAsk(
+  let retrieval = retrieveForAsk(
     latest?.articles ?? [],
-    history,
+    mergedHistory,
     question,
     corpusModel,
     reranker,
     { maxContext: MAX_CONTEXT_ARTICLES },
   );
 
-  // Calibrated local abstention gate: saves Gemini tokens & latency on clearly off-topic queries.
-  if (retrieval.abstain) {
+  const allowlisted = matchesEthiopiaFinAllowlist(question);
+
+  // Calibrated local abstention gate: blocks clearly off-topic queries (~3 ms),
+  // while explicitly allowlisted Ethiopian finance/regulatory queries pass through with verified refs.
+  if (retrieval.abstain && !allowlisted) {
     const refused: AskResponse = {
       answer: NOT_COVERED[lang],
       covered: false,
@@ -192,7 +198,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json(refused, { headers: baseHeaders });
   }
 
-  const corpus = retrieval.articles;
+  if (retrieval.abstain && allowlisted) {
+    retrieval = {
+      ...retrieval,
+      abstain: false,
+      articles: [...REGULATORY_REFERENCE_DOCS],
+      meta: { ...retrieval.meta, abstainedLocally: false, contextSelected: REGULATORY_REFERENCE_DOCS.length },
+    };
+  }
+
+  let corpus = retrieval.articles;
+  if (allowlisted) {
+    const present = new Set(corpus.map((a) => a.id));
+    const missingRefs = REGULATORY_REFERENCE_DOCS.filter((ref) => !present.has(ref.id));
+    if (missingRefs.length > 0) {
+      const keep = Math.max(0, MAX_CONTEXT_ARTICLES - missingRefs.length);
+      corpus = [...corpus.slice(0, keep), ...missingRefs];
+    }
+  }
 
   if (!hasGeminiKey()) {
     return NextResponse.json(fallbackFromRetrieval(retrieval, lang), { headers: baseHeaders });

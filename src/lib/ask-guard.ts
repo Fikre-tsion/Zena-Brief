@@ -6,6 +6,33 @@ export const MAX_CONTEXT_ARTICLES = 85;
 export const MAX_CITATIONS = 5;
 export const MAX_ANSWER_LEN = 1100;
 
+/**
+ * Ethiopian financial, macro, and regulatory allowlist (case-insensitive boundary checks).
+ * Queries matching these terms bypass premature local abstention so Ask AI searches
+ * live feeds + verified regulatory reference docs. Off-topic queries (e.g. NBA/recipes)
+ * remain refused locally in ~3 ms.
+ */
+export const ETHIOPIA_FIN_ALLOWLIST: readonly string[] = [
+  'nbe', 'national bank', 'fx', 'forex', 'foreign exchange', 'birr', 'etb', 'usd',
+  'exchange rate', 'ecma', 'capital market', 'esx', 'securities exchange', 'stock',
+  'directive', 'fxd', 'sbb', 'repatriation', 'letter of credit', 'lc', 'cbe', 'dbe',
+  'bank', 'banks', 'banking', 'capital', 'inflation', 'tax', 'customs', 'tariff',
+  'export', 'exporter', 'exporters', 'import', 'importer', 'importers', 'chapa',
+];
+
+export function matchesEthiopiaFinAllowlist(question: string): boolean {
+  const lower = question.toLowerCase();
+  for (const term of ETHIOPIA_FIN_ALLOWLIST) {
+    if (term.includes(' ')) {
+      if (lower.includes(term)) return true;
+      continue;
+    }
+    const re = new RegExp(`(^|[^\\p{L}\\p{N}])${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\p{L}\\p{N}]|$)`, 'iu');
+    if (re.test(lower)) return true;
+  }
+  return false;
+}
+
 export const NOT_COVERED: Record<Lang, string> = {
   en: 'Not covered in recent collected stories.',
   am: 'በቅርብ ጊዜ በተሰበሰቡ ዜናዎች ውስጥ አልተሸፈነም።',

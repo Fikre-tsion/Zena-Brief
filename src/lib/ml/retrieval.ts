@@ -97,7 +97,7 @@ export const STOPWORDS = new Set([
 export const STRONG_ACRONYMS = new Set([
   'nbe', 'esx', 'ecma', 'imf', 'gerd', 'etb', 'cbe', 'igad', 'telebirr',
   'safaricom', 'mpesa', 'fx', 'usd', 'gdp', 'cpi', 'vat', 'wmo', 'au', 'un',
-  'fao', 'wfp', 'ena', 'ebc', 'dbe', 'awash', 'dashen',
+  'fao', 'wfp', 'ena', 'ebc', 'dbe', 'awash', 'dashen', 'fxd', 'sbb', 'lc', 'chapa',
 ]);
 
 // Case-sensitive uppercase-only acronyms that collide with common lowercase English words.
