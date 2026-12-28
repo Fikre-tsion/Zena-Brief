@@ -2,12 +2,12 @@ name: Daily Telegram Channel Digests (3x EAT)
 
 on:
   schedule:
-    # 7:30 AM EAT (04:30 UTC) — Morning Briefing
-    - cron: '30 4 * * *'
-    # 1:00 PM EAT (10:00 UTC) — Afternoon Briefing
-    - cron: '0 10 * * *'
-    # 7:30 PM EAT (16:30 UTC) — Evening Briefing
-    - cron: '30 16 * * *'
+    # 7:17 AM EAT (04:17 UTC) — Morning Briefing
+    - cron: '17 4 * * *'
+    # 1:12 PM EAT (10:12 UTC) — Afternoon Briefing
+    - cron: '12 10 * * *'
+    # 7:22 PM EAT (16:22 UTC) — Evening Briefing
+    - cron: '22 16 * * *'
   workflow_dispatch:
 
 jobs:
@@ -18,6 +18,7 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
+          endpoint="https://vercel.app"
           curl --fail --silent --show-error \
             -H "Authorization: Bearer $CRON_SECRET" \
-            "https://zena-brief.vercel.app/api/digest"
+            "$endpoint"
