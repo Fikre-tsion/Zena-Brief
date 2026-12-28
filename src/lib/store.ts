@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { normalizeUrl } from './fetcher';
+import { type GlobalIntelSnapshot, isGlobalIntelSnapshot } from './global-intel';
 import { isAllowedImageUrl } from './image-policy';
 import {
   type CorpusModel,
@@ -20,6 +21,11 @@ const ML_CORPUS_KEY = 'zena:ml:corpus';
 const ML_WEIGHTS_KEY = 'zena:ml:weights';
 const CHAPA_TX_PREFIX = 'zena:chapa:tx:';
 const DIGEST_SLOT_PREFIX = 'zena:digest:sent:';
+const INTEL_CACHE_KEY = 'zena:intel:v1';
+const TTS_CACHE_PREFIX = 'zena:tts:v1:';
+const INTEL_KEEP_SECONDS = 6 * 60 * 60;
+const TTS_KEEP_SECONDS = 24 * 60 * 60;
+const TTS_REDIS_MAX_BYTES = 180_000;
 const INGEST_LOCK_KEY = 'zena:ingest:lock';
 const RATE_LIMIT_PREFIX = 'zena:rl:';
 const HISTORY_MAX = 600;
@@ -82,6 +88,7 @@ interface MemoryStore {
   mlReranker?: OnlineRerankerState | null;
   chapaTxs?: Map<string, ChapaPaymentRecord>;
   digestSlots?: Map<string, number>;
+  globalIntel?: GlobalIntelSnapshot | null;
 }
 
 // globalThis survives hot reloads and warm serverless invocations.
@@ -98,6 +105,7 @@ const memory: MemoryStore = (globalStore.zenaMemory ??= {
 });
 memory.chapaTxs ??= new Map();
 memory.digestSlots ??= new Map();
+memory.globalIntel ??= null;
 memory.rateLimits ??= new Map();
 memory.lock ??= null;
 memory.mlCorpus ??= null;
@@ -494,4 +502,80 @@ export async function claimDigestSlot(slotKey: string, ttlSeconds = 12 * 60 * 60
   if (existingExp && existingExp > now) return false;
   memory.digestSlots.set(safeKey, now + safeTtl * 1000);
   return true;
+}
+
+export async function getGlobalIntelCache(): Promise<GlobalIntelSnapshot | null> {
+  if (memory.globalIntel && isGlobalIntelSnapshot(memory.globalIntel)) {
+    const ageMs = Date.now() - Date.parse(memory.globalIntel.fetchedAt);
+    if (!Number.isNaN(ageMs) && ageMs >= 0 && ageMs < INTEL_KEEP_SECONDS * 1000) {
+      return memory.globalIntel;
+    }
+  }
+  const cached = await readJson<GlobalIntelSnapshot>(INTEL_CACHE_KEY, isGlobalIntelSnapshot);
+  if (cached) {
+    memory.globalIntel = cached;
+    return cached;
+  }
+  return memory.globalIntel && isGlobalIntelSnapshot(memory.globalIntel) ? memory.globalIntel : null;
+}
+
+export async function saveGlobalIntelCache(snapshot: GlobalIntelSnapshot): Promise<void> {
+  if (!isGlobalIntelSnapshot(snapshot)) return;
+  const serialized = JSON.stringify(snapshot);
+  if (serialized.length > 120_000) {
+    console.warn('GlobalIntel snapshot exceeded 120KB cap; keeping in memory only.');
+    memory.globalIntel = snapshot;
+    return;
+  }
+  memory.globalIntel = snapshot;
+  await redis(['SET', INTEL_CACHE_KEY, serialized, 'EX', INTEL_KEEP_SECONDS]);
+}
+
+interface StoredTtsPayload {
+  b64: string;
+  contentType: string;
+  provider: string;
+}
+
+function isStoredTtsPayload(value: unknown): value is StoredTtsPayload {
+  if (!value || typeof value !== 'object') return false;
+  const obj = value as Record<string, unknown>;
+  return (
+    typeof obj.b64 === 'string' &&
+    obj.b64.length > 0 &&
+    obj.contentType === 'audio/mpeg' &&
+    typeof obj.provider === 'string'
+  );
+}
+
+/**
+ * Fetches a compact MP3 audio entry from Upstash Redis (L2 cache).
+ * Only compact `audio/mpeg` payloads (<= 180 KB raw) are stored persistently.
+ */
+export async function getCachedTtsAudio(
+  cacheKey: string,
+): Promise<{ bytes: Uint8Array; contentType: string; provider: string } | null> {
+  const safeKey = cacheKey.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  if (!safeKey) return null;
+  const cached = await readJson<StoredTtsPayload>(`${TTS_CACHE_PREFIX}${safeKey}`, isStoredTtsPayload);
+  if (!cached) return null;
+  const raw = Buffer.from(cached.b64, 'base64');
+  if (raw.byteLength < 512 || raw.byteLength > TTS_REDIS_MAX_BYTES) return null;
+  return { bytes: new Uint8Array(raw), contentType: cached.contentType, provider: cached.provider };
+}
+
+export async function saveCachedTtsAudio(
+  cacheKey: string,
+  entry: { bytes: Uint8Array; contentType: string; provider: string },
+): Promise<void> {
+  if (entry.contentType !== 'audio/mpeg') return;
+  if (entry.bytes.byteLength < 512 || entry.bytes.byteLength > TTS_REDIS_MAX_BYTES) return;
+  const safeKey = cacheKey.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  if (!safeKey) return;
+  const payload: StoredTtsPayload = {
+    b64: Buffer.from(entry.bytes).toString('base64'),
+    contentType: entry.contentType,
+    provider: entry.provider.slice(0, 80),
+  };
+  await redis(['SET', `${TTS_CACHE_PREFIX}${safeKey}`, JSON.stringify(payload), 'EX', TTS_KEEP_SECONDS]);
 }
