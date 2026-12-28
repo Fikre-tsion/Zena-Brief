@@ -97,7 +97,7 @@ async function handleDigest(req: NextRequest) {
       disable_web_page_preview: true,
       reply_markup: {
         inline_keyboard: [
-          [{ text: '📲 Open Full Briefing & Ask AI →', url: 'https://t.me' }],
+          [{ text: '📲 Open Full Briefing & Ask AI →', url: 'https://t.me/ZenaBriefBot/app' }],
         ],
       },
     }),
