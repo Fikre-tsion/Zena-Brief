@@ -1,0 +1,23 @@
+name: Daily Telegram Channel Digests (3x EAT)
+
+on:
+  schedule:
+    # 7:30 AM EAT (04:30 UTC) — Morning Briefing
+    - cron: '30 4 * * *'
+    # 1:00 PM EAT (10:00 UTC) — Afternoon Briefing
+    - cron: '0 10 * * *'
+    # 7:30 PM EAT (16:30 UTC) — Evening Briefing
+    - cron: '30 16 * * *'
+  workflow_dispatch:
+
+jobs:
+  broadcast:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Zena Brief Channel Digest
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "https://vercel.app"

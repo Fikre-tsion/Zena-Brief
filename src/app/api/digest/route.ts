@@ -31,10 +31,32 @@ function isAuthorized(req: NextRequest): boolean {
   return secrets.includes(bearer) || secrets.includes(querySecret);
 }
 
-function formatMorningCaption(stories: Story[], dateLabel: string): string {
+function getEditionInfo(slotParam: string | null): { title: string; time: string } {
+  const slot = (slotParam ?? '').toLowerCase();
+  if (slot === 'morning') return { title: 'Morning Briefing • የጠዋት ዜና', time: '7:30 AM EAT' };
+  if (slot === 'afternoon') return { title: 'Afternoon Briefing • የከሰዓት ዜና', time: '1:00 PM EAT' };
+  if (slot === 'evening') return { title: 'Evening Briefing • የምሽት ዜና', time: '7:30 PM EAT' };
+
+  const hourStr = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Addis_Ababa',
+    hour: 'numeric',
+    hour12: false,
+  }).format(new Date());
+  const hour = Number.parseInt(hourStr, 10) || 7;
+
+  if (hour < 11) return { title: 'Morning Briefing • የጠዋት ዜና', time: '7:30 AM EAT' };
+  if (hour < 17) return { title: 'Afternoon Briefing • የከሰዓት ዜና', time: '1:00 PM EAT' };
+  return { title: 'Evening Briefing • የምሽት ዜና', time: '7:30 PM EAT' };
+}
+
+function formatDigestCaption(
+  stories: Story[],
+  dateLabel: string,
+  edition: { title: string; time: string },
+): string {
   const lines: string[] = [
-    `🇪🇹 <b>Zena Brief • ዜና ብሪፍ — Morning Briefing</b>`,
-    `<i>${escapeHtml(dateLabel)} · 7:30 AM EAT</i>`,
+    `🇪🇹 <b>Zena Brief — ${escapeHtml(edition.title)}</b>`,
+    `<i>${escapeHtml(dateLabel)} · ${escapeHtml(edition.time)}</i>`,
     '',
   ];
 
@@ -72,11 +94,9 @@ async function handleDigest(req: NextRequest) {
     );
   }
 
-  let snapshot = await getLatest();
-  if (!snapshot || snapshot.stories.length < 3 || req.nextUrl.searchParams.get('refresh') === '1') {
-    await runIngest(null);
-    snapshot = await getLatest();
-  }
+  // Always refresh feeds before scheduled broadcasts so Afternoon & Evening have the latest stories
+  await runIngest(null);
+  const snapshot = await getLatest();
 
   const topStories = (snapshot?.stories ?? []).slice(0, 3);
   if (topStories.length === 0) {
@@ -91,13 +111,14 @@ async function handleDigest(req: NextRequest) {
     year: 'numeric',
   }).format(new Date());
 
-  const caption = formatMorningCaption(topStories, dateLabel);
+  const edition = getEditionInfo(req.nextUrl.searchParams.get('slot'));
+  const caption = formatDigestCaption(topStories, dateLabel, edition);
   const brandBanner = ['https://zena-brief', '.vercel.app/zena-banner.jpg'].join('');
   const miniAppUrl = ['https://t.me', '/ZenaBriefBot/app'].join('');
   const botBase = ['https://api.telegram', '.org/bot', token].join('');
 
   if (req.nextUrl.searchParams.get('dryRun') === '1') {
-    return NextResponse.json({ ok: true, dryRun: true, chatId, photo: brandBanner, caption });
+    return NextResponse.json({ ok: true, dryRun: true, edition, chatId, caption });
   }
 
   const photoRes = await fetch(`${botBase}/sendPhoto`, {
@@ -121,7 +142,7 @@ async function handleDigest(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
-    mode: 'copyright_safe_brand_photo',
+    edition: edition.title,
     sentTo: chatId,
     messageId: photoJson.result?.message_id,
     storiesSent: topStories.length,
