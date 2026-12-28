@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ASK_MODEL_CHAIN, callGeminiJson, hasGeminiKey } from '@/lib/gemini';
+import { canStoreFullText } from '@/lib/source-catalog';
 import type { Lang } from '@/lib/sources';
 import { checkRateLimit } from '@/lib/store';
 
@@ -9,7 +10,8 @@ export const maxDuration = 25;
 
 const MAX_BATCH_ITEMS = 16;
 const MAX_FIELD_LEN = 260;
-const MAX_FULL_LEN = 6000;
+const MAX_UNLICENSED_SNIPPET_LEN = 180;
+const MAX_FULL_LEN = 2400;
 const MYMEMORY_CHUNK_MAX = 360;
 const RATE_LIMIT_MAX = 30;
 const RATE_LIMIT_WINDOW_S = 60;
@@ -21,6 +23,7 @@ interface TranslateInputItem {
   id: string;
   title: string;
   snippet?: string;
+  fullAllowed?: boolean;
 }
 
 export interface TranslatedEntry {
@@ -235,9 +238,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const rawTarget = (body as { targetLang?: unknown }).targetLang;
   const targetLang: Lang = rawTarget === 'am' ? 'am' : 'en';
   const rawItems = (body as { items?: unknown }).items;
-  const fullMode = (body as { fullMode?: unknown }).fullMode === true;
-  const snippetMax = fullMode ? MAX_FULL_LEN : MAX_FIELD_LEN;
-  const batchMax = fullMode ? 2 : MAX_BATCH_ITEMS;
+  const fullModeRequested = (body as { fullMode?: unknown }).fullMode === true;
+  const batchMax = fullModeRequested ? 2 : MAX_BATCH_ITEMS;
 
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     return NextResponse.json({ translations: {} }, { headers });
@@ -250,17 +252,27 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const obj = row as Record<string, unknown>;
     if (typeof obj.id !== 'string' || typeof obj.title !== 'string') continue;
     const id = obj.id.trim().slice(0, 140);
+    const rawSourceId =
+      typeof obj.sourceId === 'string' && obj.sourceId.trim()
+        ? obj.sourceId.trim().slice(0, 64)
+        : id.includes(':')
+          ? id.split(':')[0]
+          : '';
+    // Server-side fail-closed license enforcement: fullMode body translation is permitted ONLY
+    // for cataloged open_cc_by / public_record sources. Unlicensed or unknown sources clamp to <=180 chars.
+    const itemFullAllowed = fullModeRequested && Boolean(rawSourceId) && canStoreFullText(rawSourceId);
+    const itemSnippetMax = itemFullAllowed ? MAX_FULL_LEN : MAX_UNLICENSED_SNIPPET_LEN;
     const title = truncateText(obj.title.replace(/\s+/g, ' ').trim(), MAX_FIELD_LEN);
     const rawSnip = typeof obj.snippet === 'string' ? obj.snippet.trim() : '';
     const snippet = rawSnip
       ? truncateText(
-          fullMode ? rawSnip.replace(/[ \t]+/g, ' ') : rawSnip.replace(/\s+/g, ' '),
-          snippetMax,
+          itemFullAllowed ? rawSnip.replace(/[ \t]+/g, ' ') : rawSnip.replace(/\s+/g, ' '),
+          itemSnippetMax,
         )
       : undefined;
     if (!id || !title || seen.has(id)) continue;
     seen.add(id);
-    sanitized.push({ id, title, snippet });
+    sanitized.push({ id, title, snippet, fullAllowed: itemFullAllowed });
     if (sanitized.length >= batchMax) break;
   }
 
@@ -326,7 +338,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     await runWithConcurrency(remaining, 4, async (item) => {
       const [tTitle, tSnippet] = await Promise.all([
         translateSingleMyMemory(item.title, targetLang, MAX_FIELD_LEN),
-        item.snippet ? translateSingleMyMemory(item.snippet, targetLang, snippetMax) : Promise.resolve(null),
+        item.snippet
+          ? translateSingleMyMemory(
+              item.snippet,
+              targetLang,
+              item.fullAllowed ? MAX_FULL_LEN : MAX_UNLICENSED_SNIPPET_LEN,
+            )
+          : Promise.resolve(null),
       ]);
       if (tTitle) {
         const entry = {

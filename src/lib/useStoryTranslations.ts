@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { canStoreFullText } from './source-catalog';
 import type { Lang, Story } from './sources';
 
 export interface StoryTranslation {
@@ -184,7 +185,8 @@ export function useStoryTranslations(
   useEffect(() => {
     if (!priorityStory) return;
     const lead = priorityStory.articles[0];
-    const sourceFull = lead?.fullText || lead?.snippet || '';
+    if (!lead || !canStoreFullText(lead.sourceId)) return;
+    const sourceFull = lead.fullText || lead.snippet || '';
     if (!sourceFull || detectTextScript(sourceFull) === targetLang) return;
 
     const key = makeTranslationKey(targetLang, priorityStory.id);
@@ -201,7 +203,7 @@ export function useStoryTranslations(
           body: JSON.stringify({
             targetLang,
             fullMode: true,
-            items: [{ id: priorityStory.id, title: lead.title, snippet: sourceFull }],
+            items: [{ id: priorityStory.id, sourceId: lead.sourceId, title: lead.title, snippet: sourceFull }],
           }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -280,21 +282,23 @@ export function useStoryTranslations(
 
   const getFullText = useCallback(
     (story: Story): { text: string; lang: Lang; translated: boolean } => {
-      const nativeMatch = story.articles.find(
-        (a) => a.lang === targetLang && (a.fullText || a.snippet) && detectTextScript(a.fullText || a.snippet) === targetLang,
-      );
+      const nativeMatch = story.articles.find((a) => {
+        const candidate = (canStoreFullText(a.sourceId) ? a.fullText : undefined) || a.snippet;
+        return a.lang === targetLang && candidate && detectTextScript(candidate) === targetLang;
+      });
       if (nativeMatch) {
-        const txt = (nativeMatch.fullText || nativeMatch.snippet || '').trim();
+        const txt = ((canStoreFullText(nativeMatch.sourceId) ? nativeMatch.fullText : undefined) || nativeMatch.snippet || '').trim();
         return { text: txt, lang: targetLang, translated: false };
       }
 
+      const lead = story.articles[0];
+      const leadAllowedFull = Boolean(lead && canStoreFullText(lead.sourceId));
       const fullCached = fullTranslations[makeTranslationKey(targetLang, story.id)];
-      if (fullCached?.snippet) {
+      if (leadAllowedFull && fullCached?.snippet) {
         return { text: fullCached.snippet, lang: targetLang, translated: fullCached.provider !== 'native' };
       }
 
-      const lead = story.articles[0];
-      const text = (lead?.fullText || lead?.snippet || '').trim();
+      const text = ((leadAllowedFull ? lead?.fullText : undefined) || lead?.snippet || '').trim();
       return { text, lang: detectTextScript(text), translated: false };
     },
     [fullTranslations, targetLang],
