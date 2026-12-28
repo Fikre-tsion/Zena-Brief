@@ -1,15 +1,22 @@
 import { isAllowedImageUrl } from './image-policy';
 import {
+  CORE_SOURCES,
+  selectSourcesForTier,
   SOURCES,
   type Article,
   type Lang,
   type NewsSource,
   type Regulator,
+  type SelectSourcesOptions,
   type SourceStatus,
+  type SourceTier,
 } from './sources';
+
+export { CORE_SOURCES, selectSourcesForTier };
 
 const PRIMARY_TIMEOUT_MS = 8500;
 const FALLBACK_TIMEOUT_MS = 5500;
+const FETCH_CONCURRENCY = 10;
 const PER_SOURCE = 20;
 const SNIPPET_MAX = 180;
 const FULLTEXT_MAX = 4500;
@@ -18,6 +25,34 @@ const HEADLINE_MIN_SPLIT = 38;
 
 const OFFICIAL_BONUS_48H = 20;
 const OFFICIAL_BONUS_7D = 10;
+
+export const DEFAULT_CIRCUIT_FAILURE_THRESHOLD = 3;
+export const DEFAULT_CIRCUIT_BASE_COOLDOWN_MS = 5 * 60_000;
+export const DEFAULT_CIRCUIT_MAX_COOLDOWN_MS = 60 * 60_000;
+
+export interface SourceCircuitState {
+  consecutiveFailures: number;
+  openUntil: number; // epoch ms; 0 when closed
+  lastFailureAt?: number;
+  lastError?: string;
+}
+
+export interface CircuitBreakerConfig {
+  failureThreshold?: number;
+  baseCooldownMs?: number;
+  maxCooldownMs?: number;
+}
+
+export interface FetchAllOptions {
+  sources?: readonly NewsSource[];
+  tier?: SourceTier;
+  selectOptions?: SelectSourcesOptions;
+  useCircuitBreaker?: boolean;
+  circuitBreakers?: Map<string, SourceCircuitState>;
+  circuitConfig?: CircuitBreakerConfig;
+  concurrency?: number;
+  now?: number;
+}
 const USER_AGENT = 'ZenaBrief/1.0 (Ethiopian bilingual news aggregator)';
 
 const RSS_HEADERS: HeadersInit = {
@@ -175,8 +210,61 @@ interface HttpCacheEntry {
 
 const globalFetcher = globalThis as typeof globalThis & {
   zenaHttpCache?: Map<string, HttpCacheEntry>;
+  zenaCircuitBreakers?: Map<string, SourceCircuitState>;
 };
 const httpCache = (globalFetcher.zenaHttpCache ??= new Map<string, HttpCacheEntry>());
+const defaultCircuitBreakers = (globalFetcher.zenaCircuitBreakers ??= new Map<string, SourceCircuitState>());
+
+/**
+ * Pure circuit-breaker state transition for a single source fetch outcome.
+ * Success resets failure history; consecutive failures at/above threshold open
+ * the circuit with exponential cooldown capped at `maxCooldownMs`.
+ */
+export function recordSourceOutcome(
+  prev: SourceCircuitState | undefined,
+  ok: boolean,
+  now: number = Date.now(),
+  error?: string,
+  config: CircuitBreakerConfig = {},
+): SourceCircuitState {
+  if (ok) {
+    return { consecutiveFailures: 0, openUntil: 0 };
+  }
+  const threshold = Math.max(1, config.failureThreshold ?? DEFAULT_CIRCUIT_FAILURE_THRESHOLD);
+  const baseMs = Math.max(1, config.baseCooldownMs ?? DEFAULT_CIRCUIT_BASE_COOLDOWN_MS);
+  const maxMs = Math.max(baseMs, config.maxCooldownMs ?? DEFAULT_CIRCUIT_MAX_COOLDOWN_MS);
+  const consecutiveFailures = (prev?.consecutiveFailures ?? 0) + 1;
+
+  if (consecutiveFailures < threshold) {
+    return {
+      consecutiveFailures,
+      openUntil: 0,
+      lastFailureAt: now,
+      ...(error ? { lastError: error } : {}),
+    };
+  }
+
+  const exponent = Math.min(consecutiveFailures - threshold, 10);
+  const cooldownMs = Math.min(maxMs, baseMs * 2 ** exponent);
+  return {
+    consecutiveFailures,
+    openUntil: now + cooldownMs,
+    lastFailureAt: now,
+    ...(error ? { lastError: error } : {}),
+  };
+}
+
+/**
+ * Returns true while a source circuit is open and inside its cooldown window.
+ * Returns false once `now >= state.openUntil` to allow a half-open probe.
+ */
+export function shouldSkipSource(
+  state: SourceCircuitState | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!state || state.openUntil <= 0) return false;
+  return now < state.openUntil;
+}
 
 function unwrapCdata(s: string): string {
   return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
@@ -917,8 +1005,74 @@ async function fetchSource(source: NewsSource): Promise<SourceFetchOutcome> {
   }
 }
 
-export async function fetchAll(): Promise<{ articles: Article[]; sourceStatuses: SourceStatus[] }> {
-  const outcomes = await Promise.all(SOURCES.map(fetchSource));
+async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+
+  async function runLane(): Promise<void> {
+    while (cursor < items.length) {
+      const idx = cursor;
+      cursor += 1;
+      results[idx] = await worker(items[idx]);
+    }
+  }
+
+  await Promise.all(Array.from({ length: limit }, runLane));
+  return results;
+}
+
+export async function fetchAll(
+  options: FetchAllOptions = {},
+): Promise<{ articles: Article[]; sourceStatuses: SourceStatus[] }> {
+  const selectedSources =
+    options.sources ??
+    (options.tier
+      ? selectSourcesForTier(SOURCES, options.tier, options.selectOptions)
+      : selectSourcesForTier(SOURCES, 'vertical', { includeDisabled: false, ...options.selectOptions }));
+  const useBreaker = options.useCircuitBreaker ?? true;
+  const breakers = options.circuitBreakers ?? defaultCircuitBreakers;
+  const now = options.now ?? Date.now();
+  const concurrency = options.concurrency ?? FETCH_CONCURRENCY;
+
+  const outcomes = await runWithConcurrency(selectedSources, concurrency, async (source) => {
+    if (useBreaker && shouldSkipSource(breakers.get(source.id), now)) {
+      return {
+        articles: [] as Article[],
+        status: {
+          id: source.id,
+          name: source.name,
+          ok: false,
+          count: 0,
+          latencyMs: 0,
+          usedFallback: false,
+          isOfficial: source.isOfficial,
+          ...(source.badge ? { badge: source.badge } : {}),
+          error: 'Circuit open (cooldown)',
+        } satisfies SourceStatus,
+      };
+    }
+
+    const outcome = await fetchSource(source);
+    if (useBreaker) {
+      const outcomeAt = options.now !== undefined ? options.now : Date.now();
+      const nextState = recordSourceOutcome(
+        breakers.get(source.id),
+        outcome.status.ok,
+        outcomeAt,
+        outcome.status.error,
+        options.circuitConfig,
+      );
+      breakers.set(source.id, nextState);
+    }
+    return outcome;
+  });
+
   const byCanonicalUrl = new Map<string, Article>();
   const sourceStatuses: SourceStatus[] = [];
 
@@ -942,5 +1096,5 @@ export async function fetchAll(): Promise<{ articles: Article[]; sourceStatuses:
     }
   }
 
-  return { articles: rank([...byCanonicalUrl.values()]), sourceStatuses };
+  return { articles: rank([...byCanonicalUrl.values()], now), sourceStatuses };
 }

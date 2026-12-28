@@ -1,7 +1,7 @@
 import { clusterStories, mergePreservedGeminiStories } from './cluster';
 import { fetchAll, normalizeUrl, rank } from './fetcher';
 import { trainCorpusModel } from './ml/retrieval';
-import type { Article, FeedSnapshot } from './sources';
+import type { Article, FeedSnapshot, SourceTier } from './sources';
 import {
   HISTORY_WINDOW_MS,
   acquireIngestLock,
@@ -66,7 +66,10 @@ async function waitForPeerSnapshot(previous: FeedSnapshot | null): Promise<FeedS
   return null;
 }
 
-async function executeIngest(providedPrevious?: FeedSnapshot | null): Promise<FeedSnapshot> {
+async function executeIngest(
+  providedPrevious?: FeedSnapshot | null,
+  tier?: SourceTier,
+): Promise<FeedSnapshot> {
   const previous = providedPrevious !== undefined ? providedPrevious : await getLatest();
 
   const lockToken = await acquireIngestLock(INGEST_LOCK_TTL_SECONDS);
@@ -81,7 +84,7 @@ async function executeIngest(providedPrevious?: FeedSnapshot | null): Promise<Fe
 
   try {
     const now = Date.now();
-    const { articles: fetched, sourceStatuses } = await fetchAll();
+    const { articles: fetched, sourceStatuses } = await fetchAll(tier ? { tier } : undefined);
     const failedSourceIds = new Set(sourceStatuses.filter((s) => !s.ok).map((s) => s.id));
 
     const merged = mergeWithRecentCarriedArticles(fetched, failedSourceIds, previous, now);
@@ -153,12 +156,15 @@ async function executeIngest(providedPrevious?: FeedSnapshot | null): Promise<Fe
 /**
  * Single-flight ingest across both the current Node process and Redis-backed instances.
  */
-export async function runIngest(previous?: FeedSnapshot | null): Promise<FeedSnapshot> {
+export async function runIngest(
+  previous?: FeedSnapshot | null,
+  tier?: SourceTier,
+): Promise<FeedSnapshot> {
   if (globalIngest.zenaIngestPromise) {
     return globalIngest.zenaIngestPromise;
   }
 
-  const task = executeIngest(previous).finally(() => {
+  const task = executeIngest(previous, tier).finally(() => {
     globalIngest.zenaIngestPromise = undefined;
   });
   globalIngest.zenaIngestPromise = task;

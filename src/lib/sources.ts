@@ -6,6 +6,23 @@ export type Regulator = (typeof REGULATORS)[number];
 export const TOPICS = ['markets', 'business', 'politics', 'society', 'other'] as const;
 export type Topic = (typeof TOPICS)[number];
 
+export const SOURCE_TIERS = ['core', 'extended', 'vertical'] as const;
+export type SourceTier = (typeof SOURCE_TIERS)[number];
+
+export const SOURCE_VERTICALS = [
+  'general',
+  'business',
+  'regulators',
+  'tech',
+  'sports',
+  'health',
+  'horn',
+  'public_services',
+  'jobs',
+  'lifestyle',
+] as const;
+export type SourceVertical = (typeof SOURCE_VERTICALS)[number];
+
 export interface NewsSource {
   id: string;
   name: string;
@@ -19,6 +36,10 @@ export interface NewsSource {
   isOfficial: boolean;
   badge?: string;
   regulator?: Regulator;
+  tier?: SourceTier; // defaults to 'core'
+  vertical?: SourceVertical;
+  pollMinutes?: number; // 10 core, 20 extended, 30 vertical
+  defaultEnabled?: boolean; // true for core; true or false for niche verticals
 }
 
 export interface Article {
@@ -129,10 +150,14 @@ export interface AskResponse {
 }
 
 /**
- * 13 verified public, login-free Ethiopian news & regulatory sources (audited 2026-12-24).
- * Zero private groups, zero login walls, zero full-article scraping.
+ * 38 verified public, login-free news, regulatory, business, tech & AI sources:
+ * - 13 core Ethiopian news & regulatory feeds (audited 2026-12-24, untouched IDs/URLs)
+ * - 8 extended Ethiopian & pan-African news/business feeds (live-probed 2026-12-28)
+ * - 17 vertical feeds (13 tech/AI/startups/dev + 4 public_services/health/sports, live-probed 2026-12-28)
+ * Zero private groups, zero login walls, zero full-article scraping. See specs/SOURCE_PROBE_REPORT.md.
  */
 export const SOURCES: readonly NewsSource[] = [
+  // --- Core (13) ---
   {
     id: 'shega',
     name: 'Shega',
@@ -144,6 +169,10 @@ export const SOURCES: readonly NewsSource[] = [
     fallbackUrl: 'https://t.me/s/shegahq',
     lang: 'en',
     isOfficial: false,
+    tier: 'core',
+    vertical: 'tech',
+    pollMinutes: 10,
+    defaultEnabled: true,
   },
   {
     id: 'addis-standard',
@@ -154,6 +183,10 @@ export const SOURCES: readonly NewsSource[] = [
     url: 'https://t.me/s/AddisstandardEng',
     lang: 'en',
     isOfficial: false,
+    tier: 'core',
+    vertical: 'general',
+    pollMinutes: 10,
+    defaultEnabled: true,
   },
   {
     id: 'addis-standard-am',
@@ -164,6 +197,10 @@ export const SOURCES: readonly NewsSource[] = [
     url: 'https://t.me/s/AddisstandardAmh',
     lang: 'am',
     isOfficial: false,
+    tier: 'core',
+    vertical: 'general',
+    pollMinutes: 10,
+    defaultEnabled: true,
   },
   {
     id: 'reporter',
@@ -174,6 +211,10 @@ export const SOURCES: readonly NewsSource[] = [
     url: 'https://t.me/s/thereporterethiopia',
     lang: 'en',
     isOfficial: false,
+    tier: 'core',
+    vertical: 'general',
+    pollMinutes: 10,
+    defaultEnabled: true,
   },
   {
     id: 'capital',
@@ -184,6 +225,10 @@ export const SOURCES: readonly NewsSource[] = [
     url: 'https://capitalethiopia.com/feed/',
     lang: 'en',
     isOfficial: false,
+    tier: 'core',
+    vertical: 'business',
+    pollMinutes: 10,
+    defaultEnabled: true,
   },
   {
     id: 'addis-fortune',
@@ -196,6 +241,10 @@ export const SOURCES: readonly NewsSource[] = [
     fallbackUrl: 'https://t.me/s/addisfortune',
     lang: 'en',
     isOfficial: false,
+    tier: 'core',
+    vertical: 'business',
+    pollMinutes: 10,
+    defaultEnabled: true,
   },
   {
     id: 'tikvah',
@@ -206,6 +255,10 @@ export const SOURCES: readonly NewsSource[] = [
     url: 'https://t.me/s/tikvahethiopia',
     lang: 'am',
     isOfficial: false,
+    tier: 'core',
+    vertical: 'general',
+    pollMinutes: 10,
+    defaultEnabled: true,
   },
   {
     id: 'ena',
@@ -216,6 +269,10 @@ export const SOURCES: readonly NewsSource[] = [
     url: 'https://t.me/s/EthiopianNewsA',
     lang: 'am',
     isOfficial: false,
+    tier: 'core',
+    vertical: 'general',
+    pollMinutes: 10,
+    defaultEnabled: true,
   },
   {
     id: 'fana',
@@ -226,6 +283,10 @@ export const SOURCES: readonly NewsSource[] = [
     url: 'https://t.me/s/fanatelevision',
     lang: 'am',
     isOfficial: false,
+    tier: 'core',
+    vertical: 'general',
+    pollMinutes: 10,
+    defaultEnabled: true,
   },
   {
     id: 'ebc',
@@ -236,6 +297,10 @@ export const SOURCES: readonly NewsSource[] = [
     url: 'https://t.me/s/EBCNEWSNOW',
     lang: 'am',
     isOfficial: false,
+    tier: 'core',
+    vertical: 'general',
+    pollMinutes: 10,
+    defaultEnabled: true,
   },
   {
     id: 'nbe',
@@ -248,6 +313,10 @@ export const SOURCES: readonly NewsSource[] = [
     isOfficial: true,
     badge: 'NBE Official',
     regulator: 'NBE',
+    tier: 'core',
+    vertical: 'regulators',
+    pollMinutes: 10,
+    defaultEnabled: true,
   },
   {
     id: 'ecma',
@@ -260,6 +329,10 @@ export const SOURCES: readonly NewsSource[] = [
     isOfficial: true,
     badge: 'ECMA Official',
     regulator: 'ECMA',
+    tier: 'core',
+    vertical: 'regulators',
+    pollMinutes: 10,
+    defaultEnabled: true,
   },
   {
     id: 'esx',
@@ -272,5 +345,418 @@ export const SOURCES: readonly NewsSource[] = [
     isOfficial: true,
     badge: 'ESX Official',
     regulator: 'ESX',
+    tier: 'core',
+    vertical: 'regulators',
+    pollMinutes: 10,
+    defaultEnabled: true,
+  },
+
+  // --- Extended (8): Ethiopian & pan-African business / news ---
+  {
+    id: 'birrmetrics',
+    name: 'BirrMetrics',
+    shortName: 'BM',
+    color: '#2c5242',
+    type: 'rss',
+    url: 'https://birrmetrics.com/feed/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'extended',
+    vertical: 'business',
+    pollMinutes: 20,
+    defaultEnabled: true,
+  },
+  {
+    id: 'new-business-ethiopia',
+    name: 'New Business Ethiopia',
+    shortName: 'NE',
+    color: '#34495e',
+    type: 'rss',
+    url: 'https://newbusinessethiopia.com/feed/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'extended',
+    vertical: 'business',
+    pollMinutes: 20,
+    defaultEnabled: true,
+  },
+  {
+    id: 'borkena-am',
+    name: 'Borkena (አማ)',
+    shortName: 'BK',
+    color: '#4a3f35',
+    type: 'rss',
+    url: 'https://amharic.borkena.com/feed/',
+    lang: 'am',
+    isOfficial: false,
+    tier: 'extended',
+    vertical: 'general',
+    pollMinutes: 20,
+    defaultEnabled: true,
+  },
+  {
+    id: 'wazema',
+    name: 'Wazema Radio',
+    shortName: 'WZ',
+    color: '#5a3d42',
+    type: 'rss',
+    url: 'https://wazemaradio.com/feed/',
+    lang: 'am',
+    isOfficial: false,
+    tier: 'extended',
+    vertical: 'general',
+    pollMinutes: 20,
+    defaultEnabled: true,
+  },
+  {
+    id: 'fana-en',
+    name: 'Fana English',
+    shortName: 'FE',
+    color: '#46586b',
+    type: 'rss',
+    url: 'https://www.fanabc.com/english/feed/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'extended',
+    vertical: 'general',
+    pollMinutes: 20,
+    defaultEnabled: true,
+  },
+  {
+    id: 'africanews',
+    name: 'Africanews',
+    shortName: 'AN',
+    color: '#1b4965',
+    type: 'rss',
+    url: 'https://www.africanews.com/feed/rss',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'extended',
+    vertical: 'horn',
+    pollMinutes: 20,
+    defaultEnabled: true,
+  },
+  {
+    id: 'further-africa',
+    name: 'Further Africa',
+    shortName: 'FA',
+    color: '#3e5c56',
+    type: 'rss',
+    url: 'https://furtherafrica.com/feed/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'extended',
+    vertical: 'business',
+    pollMinutes: 20,
+    defaultEnabled: true,
+  },
+  {
+    id: 'how-we-made-it',
+    name: 'How We Made It In Africa',
+    shortName: 'HM',
+    color: '#4a5568',
+    type: 'rss',
+    url: 'https://www.howwemadeitinafrica.com/feed/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'extended',
+    vertical: 'business',
+    pollMinutes: 20,
+    defaultEnabled: true,
+  },
+
+  // --- Vertical: Tech, AI, Startups & Dev (13) ---
+  {
+    id: 'techcabal',
+    name: 'TechCabal',
+    shortName: 'TC',
+    color: '#7c2d12',
+    type: 'rss',
+    url: 'https://techcabal.com/feed/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: true,
+  },
+  {
+    id: 'disrupt-africa',
+    name: 'Disrupt Africa',
+    shortName: 'DA',
+    color: '#1d4e89',
+    type: 'rss',
+    url: 'https://disruptafrica.com/feed/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: true,
+  },
+  {
+    id: 'weetracker',
+    name: 'WeeTracker',
+    shortName: 'WT',
+    color: '#0f766e',
+    type: 'rss',
+    url: 'https://weetracker.com/feed/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: true,
+  },
+  {
+    id: 'tech-in-africa',
+    name: 'Tech In Africa',
+    shortName: 'TA',
+    color: '#365314',
+    type: 'rss',
+    url: 'https://www.techinafrica.com/feed/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: true,
+  },
+  {
+    id: 'condia',
+    name: 'Condia',
+    shortName: 'CD',
+    color: '#4338ca',
+    type: 'rss',
+    url: 'https://www.benjamindada.com/rss/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: true,
+  },
+  {
+    id: 'gdg-addis',
+    name: 'GDG Addis',
+    shortName: 'GD',
+    color: '#1d4ed8',
+    type: 'telegram',
+    url: 'https://t.me/s/gdgaddis',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: true,
+  },
+  {
+    id: 'rest-of-world',
+    name: 'Rest of World',
+    shortName: 'RW',
+    color: '#334155',
+    type: 'rss',
+    url: 'https://restofworld.org/feed/latest/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: true,
+  },
+  {
+    id: 'techcrunch-ai',
+    name: 'TechCrunch AI',
+    shortName: 'AI',
+    color: '#166534',
+    type: 'rss',
+    url: 'https://techcrunch.com/category/artificial-intelligence/feed/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: true,
+  },
+  {
+    id: 'techcrunch-startups',
+    name: 'TechCrunch Startups',
+    shortName: 'TS',
+    color: '#15803d',
+    type: 'rss',
+    url: 'https://techcrunch.com/category/startups/feed/',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: true,
+  },
+  {
+    id: 'openai-news',
+    name: 'OpenAI News',
+    shortName: 'OA',
+    color: '#1f2937',
+    type: 'rss',
+    url: 'https://openai.com/news/rss.xml',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: true,
+  },
+  {
+    id: 'deepmind-blog',
+    name: 'Google DeepMind Blog',
+    shortName: 'DM',
+    color: '#1e40af',
+    type: 'rss',
+    url: 'https://deepmind.google/blog/rss.xml',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: true,
+  },
+  {
+    id: 'huggingface-blog',
+    name: 'Hugging Face Blog',
+    shortName: 'HF',
+    color: '#854d0e',
+    type: 'rss',
+    url: 'https://huggingface.co/blog/feed.xml',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: false,
+  },
+  {
+    id: 'ars-technica',
+    name: 'Ars Technica',
+    shortName: 'AT',
+    color: '#9a3412',
+    type: 'rss',
+    url: 'https://feeds.arstechnica.com/arstechnica/technology-lab',
+    lang: 'en',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'tech',
+    pollMinutes: 30,
+    defaultEnabled: false,
+  },
+
+  // --- Vertical: Public Services, Health & Sports (4, opt-in) ---
+  {
+    id: 'ethio-telecom',
+    name: 'Ethio Telecom',
+    shortName: 'ET',
+    color: '#4d7c0f',
+    type: 'telegram',
+    url: 'https://t.me/s/ethio_telecom',
+    lang: 'am',
+    isOfficial: true,
+    badge: 'Ethio Telecom',
+    tier: 'vertical',
+    vertical: 'public_services',
+    pollMinutes: 30,
+    defaultEnabled: false,
+  },
+  {
+    id: 'ephi',
+    name: 'Ethiopian Public Health Institute',
+    shortName: 'EP',
+    color: '#0e7490',
+    type: 'telegram',
+    url: 'https://t.me/s/EthPHI',
+    lang: 'am',
+    isOfficial: true,
+    badge: 'EPHI Official',
+    tier: 'vertical',
+    vertical: 'health',
+    pollMinutes: 30,
+    defaultEnabled: false,
+  },
+  {
+    id: 'sphmmc',
+    name: "St. Paul's Hospital (SPHMMC)",
+    shortName: 'SP',
+    color: '#155e75',
+    type: 'telegram',
+    url: 'https://t.me/s/SPMMC',
+    lang: 'en',
+    isOfficial: true,
+    badge: 'SPHMMC',
+    tier: 'vertical',
+    vertical: 'health',
+    pollMinutes: 30,
+    defaultEnabled: false,
+  },
+  {
+    id: 'tikvah-sport',
+    name: 'Tikvah Sport',
+    shortName: 'ST',
+    color: '#475569',
+    type: 'telegram',
+    url: 'https://t.me/s/tikvahethsport',
+    lang: 'am',
+    isOfficial: false,
+    tier: 'vertical',
+    vertical: 'sports',
+    pollMinutes: 30,
+    defaultEnabled: false,
   },
 ];
+
+export const CORE_SOURCES: readonly NewsSource[] = SOURCES.filter(
+  (source) => (source.tier ?? 'core') === 'core',
+);
+
+const TIER_RANK: Readonly<Record<SourceTier, number>> = {
+  core: 0,
+  extended: 1,
+  vertical: 2,
+};
+
+export interface SelectSourcesOptions {
+  /** Include non-core sources whose `defaultEnabled === false`. Defaults to false. */
+  includeDisabled?: boolean;
+  /** Optional vertical allowlist applied after tier filtering. */
+  verticals?: readonly SourceVertical[];
+  /** Explicit source IDs to include even when disabled by default or above `tier`. */
+  enabledIds?: ReadonlySet<string> | readonly string[];
+}
+
+/**
+ * Selects sources up to and including `tier` (core ⊂ extended ⊂ vertical).
+ * Core sources are always included unless excluded by `verticals`.
+ */
+export function selectSourcesForTier(
+  sources: readonly NewsSource[],
+  tier: SourceTier,
+  options: SelectSourcesOptions = {},
+): NewsSource[] {
+  const maxRank = TIER_RANK[tier];
+  const verticalSet = options.verticals ? new Set(options.verticals) : null;
+  const enabledIdSet = options.enabledIds
+    ? options.enabledIds instanceof Set
+      ? options.enabledIds
+      : new Set(options.enabledIds)
+    : null;
+
+  return sources.filter((source) => {
+    const sourceTier: SourceTier = source.tier ?? 'core';
+    if (verticalSet && (!source.vertical || !verticalSet.has(source.vertical))) {
+      return false;
+    }
+    if (enabledIdSet?.has(source.id)) return true;
+    if (TIER_RANK[sourceTier] > maxRank) return false;
+    if (sourceTier !== 'core' && source.defaultEnabled === false && !options.includeDisabled) {
+      return false;
+    }
+    return true;
+  });
+}
