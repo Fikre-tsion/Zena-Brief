@@ -3370,14 +3370,17 @@ html, body {
   background-color: var(--ink);
   color: var(--paper);
   padding: 10px 16px;
-  border-radius: 999px;
+  border-radius: 14px;
   font-size: 13px;
+  line-height: 18px;
   font-weight: 600;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  white-space: nowrap;
+  gap: 7px;
+  white-space: normal;
+  text-align: left;
+  width: max-content;
   animation: zf-toast-in 0.22s var(--ease-out) backwards;
 }
 

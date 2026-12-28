@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { SOURCES } from '@/lib/sources';
 
 interface TgUser {
   id: number;
@@ -66,7 +67,7 @@ export async function POST(req: NextRequest) {
   const name = (targetUser.first_name ?? 'there').replace(/[<>&]/g, '');
   const welcomeText =
     `👋 <b>Welcome to Zena Brief • ዜና ብሪፍ, ${name}!</b>\n\n` +
-    `Your daily Ethiopian banking, FX, and market briefing—deduplicated across 13 verified sources in English & አማርኛ, with source-cited AI Q&A and audio read-aloud.\n\n` +
+    `Your daily Ethiopian banking, FX, and market briefing—deduplicated across ${SOURCES.length} verified sources in English & አማርኛ, with source-cited AI Q&A and audio read-aloud.\n\n` +
     `👇 Tap below to open your personal briefing or join our daily channel:`;
 
   await fetch(`${botBase}/sendMessage`, {

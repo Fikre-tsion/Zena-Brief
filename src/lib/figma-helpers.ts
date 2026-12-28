@@ -24,6 +24,33 @@ const OUTLET_STYLE_MAP: Record<string, OutletStyle> = {
   ena: { letter: 'E', bg: '#3c4043', fg: '#ffffff', shortLabel: 'ENA', avatarUrl: '/sources/ena.jpg' },
   fana: { letter: 'F', bg: '#2f4858', fg: '#ffffff', shortLabel: 'Fana', avatarUrl: '/sources/fana.jpg' },
   ebc: { letter: 'EBC', bg: '#4f4640', fg: '#ffffff', shortLabel: 'EBC', avatarUrl: '/sources/ebc.jpg' },
+  // Extended Ethiopian & pan-African news/business sources (logos in public/sources/)
+  birrmetrics: { letter: 'BM', bg: '#0f2942', fg: '#ffffff', shortLabel: 'BirrMetrics', avatarUrl: '/sources/birrmetrics.jpg', avatarFit: 'contain' },
+  'new-business-ethiopia': { letter: 'NB', bg: '#155e75', fg: '#ffffff', shortLabel: 'NBE Biz', avatarUrl: '/sources/new-business-ethiopia.png', avatarFit: 'contain' },
+  'borkena-am': { letter: 'BK', bg: '#7f1d1d', fg: '#ffffff', shortLabel: 'ቦርከና', avatarUrl: '/sources/borkena-am.png', avatarFit: 'contain' },
+  wazema: { letter: 'WZ', bg: '#1e3a5f', fg: '#ffffff', shortLabel: 'ዋዜማ', avatarUrl: '/sources/wazema.png' },
+  'fana-en': { letter: 'F', bg: '#2f4858', fg: '#ffffff', shortLabel: 'Fana EN', avatarUrl: '/sources/fana.jpg' },
+  africanews: { letter: 'AN', bg: '#0055a4', fg: '#ffffff', shortLabel: 'Africanews', avatarUrl: '/sources/africanews.png', avatarFit: 'contain' },
+  'further-africa': { letter: 'FA', bg: '#14532d', fg: '#ffffff', shortLabel: 'Further Africa', avatarUrl: '/sources/further-africa.png', avatarFit: 'contain' },
+  'how-we-made-it': { letter: 'HM', bg: '#1f2937', fg: '#ffffff', shortLabel: 'Made It Africa', avatarUrl: '/sources/how-we-made-it.jpg' },
+  // Tech, AI, startups, dev & opt-in vertical channels
+  techcabal: { letter: 'TC', bg: '#d92626', fg: '#ffffff', shortLabel: 'TechCabal', avatarUrl: '/sources/techcabal.png', avatarFit: 'contain' },
+  'disrupt-africa': { letter: 'DA', bg: '#111827', fg: '#ffffff', shortLabel: 'Disrupt Africa', avatarUrl: '/sources/disrupt-africa.webp' },
+  weetracker: { letter: 'WT', bg: '#1e40af', fg: '#ffffff', shortLabel: 'WeeTracker', avatarUrl: '/sources/weetracker.png', avatarFit: 'contain' },
+  'tech-in-africa': { letter: 'TA', bg: '#0f766e', fg: '#ffffff', shortLabel: 'Tech In Africa', avatarUrl: '/sources/tech-in-africa.png', avatarFit: 'contain' },
+  condia: { letter: 'CD', bg: '#18181b', fg: '#ffffff', shortLabel: 'Condia', avatarUrl: '/sources/condia.png' },
+  'gdg-addis': { letter: 'GA', bg: '#1d4ed8', fg: '#ffffff', shortLabel: 'GDG Addis', avatarUrl: '/sources/gdg-addis.jpg' },
+  'rest-of-world': { letter: 'RW', bg: '#0a0a0a', fg: '#ffffff', shortLabel: 'Rest of World', avatarUrl: '/sources/rest-of-world.png' },
+  'techcrunch-ai': { letter: 'TC', bg: '#0a9c46', fg: '#ffffff', shortLabel: 'TechCrunch AI', avatarUrl: '/sources/techcrunch.webp' },
+  'techcrunch-startups': { letter: 'TC', bg: '#0a9c46', fg: '#ffffff', shortLabel: 'TC Startups', avatarUrl: '/sources/techcrunch.webp' },
+  'openai-news': { letter: 'OA', bg: '#0f172a', fg: '#ffffff', shortLabel: 'OpenAI', avatarUrl: '/sources/openai-news.png', avatarFit: 'contain' },
+  'deepmind-blog': { letter: 'DM', bg: '#1e3a8a', fg: '#ffffff', shortLabel: 'DeepMind', avatarUrl: '/sources/deepmind-blog.png', avatarFit: 'contain' },
+  'huggingface-blog': { letter: 'HF', bg: '#92400e', fg: '#ffffff', shortLabel: 'Hugging Face', avatarUrl: '/sources/huggingface-blog.png', avatarFit: 'contain' },
+  'ars-technica': { letter: 'AR', bg: '#c2410c', fg: '#ffffff', shortLabel: 'Ars Technica', avatarUrl: '/sources/ars-technica.png' },
+  'ethio-telecom': { letter: 'ET', bg: '#065f46', fg: '#ffffff', shortLabel: 'Ethio Telecom', avatarUrl: '/sources/ethio-telecom.jpg' },
+  ephi: { letter: 'EP', bg: '#0f766e', fg: '#ffffff', shortLabel: 'EPHI', avatarUrl: '/sources/ephi.jpg' },
+  sphmmc: { letter: 'SP', bg: '#1e40af', fg: '#ffffff', shortLabel: 'SPHMMC', avatarUrl: '/sources/sphmmc.jpg' },
+  'tikvah-sport': { letter: 'TS', bg: '#334155', fg: '#ffffff', shortLabel: 'Tikvah Sport', avatarUrl: '/sources/tikvah-sport.jpg' },
 };
 
 const SOURCE_MAP = new Map(SOURCES.map((s) => [s.id, s]));

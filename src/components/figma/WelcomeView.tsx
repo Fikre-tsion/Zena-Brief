@@ -1,6 +1,6 @@
 'use client';
 
-import type { FeedResponse, Lang, Story } from '@/lib/sources';
+import { selectSourcesForTier, SOURCES, type FeedResponse, type Lang, type Story } from '@/lib/sources';
 import { BOT_APP_URL, triggerHaptic } from '@/lib/telegram';
 import { IconArrowRight } from './ModernIcons';
 
@@ -33,7 +33,8 @@ export function WelcomeView({
   onGetStarted,
   onSkip,
 }: WelcomeViewProps) {
-  const sourceCount = feed?.health.total ?? 13;
+  const sourceCount =
+    feed?.health.total ?? selectSourcesForTier(SOURCES, 'vertical', { includeDisabled: false }).length;
   const isAm = ui === 'am';
 
   return (
@@ -207,8 +208,8 @@ export function WelcomeView({
                   <span className="zf-desk-dot zf-desk-dot--glow" aria-hidden="true" />
                   <span>
                     {isAm
-                      ? `${sourceCount} ይፋዊና የዜና ምንጮች · ቀጥታ`
-                      : `${sourceCount} ETHIOPIAN SOURCES · LIVE`}
+                      ? `${sourceCount} የተረጋገጡ ምንጮች · ቀጥታ`
+                      : `${sourceCount} VERIFIED SOURCES · LIVE`}
                   </span>
                 </span>
               </div>
