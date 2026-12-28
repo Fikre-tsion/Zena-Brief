@@ -6,6 +6,28 @@ import {
   SimulatedCheckoutSheet,
   type PendingChapaTx,
 } from '@/components/SimulatedCheckoutSheet';
+import { TransactionReceiptCard } from '@/components/TransactionReceiptCard';
+import {
+  buildReceiptFromVerify,
+  loadLastReceipt,
+  saveLastReceipt,
+  type ChapaVerifyPayload,
+  type TransactionReceipt,
+} from '@/lib/receipt';
+import {
+  applySignal,
+  createEmptyTasteProfile,
+  loadTasteFromCloud,
+  loadTasteProfile,
+  rankAdaptiveFeed,
+  resetLocalTasteProfile,
+  saveTasteProfile,
+  setSourceControl,
+  syncTasteToCloud,
+  type FeedSignalEvent,
+  type SourceControlAction,
+  type TasteProfile,
+} from '@/lib/adaptive-ranker';
 import { AskNewsFigmaView, FREE_ASK_LIMIT } from '@/components/figma/AskNewsFigmaView';
 import { AudioBriefingPlayer } from '@/components/figma/AudioBriefingPlayer';
 import { AudioBriefingProvider } from '@/components/figma/AudioBriefingProvider';
@@ -79,6 +101,9 @@ export default function Home() {
   const [shareTarget, setShareTarget] = useState<Story | null>(null);
   const [checkoutProvider, setCheckoutProvider] = useState<ProProvider | null>(null);
   const [checkoutTier, setCheckoutTier] = useState<'pro' | 'enterprise'>('pro');
+  const [activeReceipt, setActiveReceipt] = useState<TransactionReceipt | null>(null);
+  const [lastReceipt, setLastReceipt] = useState<TransactionReceipt | null>(null);
+  const [tasteProfile, setTasteProfile] = useState<TasteProfile>(() => createEmptyTasteProfile());
   const [seededQuestion, setSeededQuestion] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [outletReads, setOutletReads] = useState<Record<string, number>>({});
@@ -134,6 +159,8 @@ export default function Home() {
     setPhotoUrl(info.photoUrl);
     const loaded = loadPrefs(info.userId);
     setPrefs(loaded);
+    setTasteProfile(loadTasteProfile());
+    setLastReceipt(loadLastReceipt());
     setOnboardingStep(hasCompletedOnboarding(loaded) ? 'none' : 'welcome');
     setHydrated(true);
 
@@ -193,6 +220,18 @@ export default function Home() {
       }
     });
 
+    if (info.isTelegram) {
+      void loadTasteFromCloud(info.userId).then((remote) => {
+        if (active && remote && remote.signalCount > 0) {
+          setTasteProfile((curr) => {
+            if (curr.updatedAt >= remote.updatedAt) return curr;
+            saveTasteProfile(remote);
+            return remote;
+          });
+        }
+      });
+    }
+
     // Auto-verify returning Chapa v2 hosted checkout transactions strictly server-side.
     try {
       const params = new URLSearchParams(window.location.search);
@@ -205,9 +244,24 @@ export default function Home() {
             cache: 'no-store',
           })
             .then((r) => r.json())
-            .then((data: { ok?: boolean; paid?: boolean; status?: string }) => {
+            .then((data: ChapaVerifyPayload) => {
               if (!active) return;
-              if (data?.ok && data.paid) {
+              if (
+                data?.ok &&
+                data.paid === true &&
+                data.amountValid === true &&
+                data.currency === 'ETB' &&
+                data.planTier === pending.planTier
+              ) {
+                const receipt = buildReceiptFromVerify(data, {
+                  planTier: pending.planTier,
+                  amount: pending.amount,
+                  paymentReference: pending.paymentReference,
+                  merchantReference: pending.merchantReference,
+                  payerName: info.firstName,
+                });
+                saveLastReceipt(receipt);
+                setLastReceipt(receipt);
                 try {
                   window.localStorage.removeItem(PENDING_CHAPA_KEY);
                 } catch {
@@ -219,6 +273,7 @@ export default function Home() {
                   return next;
                 });
                 setPlansOpen(false);
+                setActiveReceipt(receipt);
                 showToast(
                   loaded.ui === 'am'
                     ? 'የቻፓ ክፍያ ተረጋግጧል — ፕሮ ነቅቷል!'
@@ -266,6 +321,7 @@ export default function Home() {
 
   // Telegram native BackButton sync
   useEffect(() => {
+    if (activeReceipt !== null) return setBackButton(true, () => setActiveReceipt(null));
     if (checkoutProvider !== null) return setBackButton(true, () => setCheckoutProvider(null));
     if (shareTarget !== null) return setBackButton(true, () => setShareTarget(null));
     if (guideOpen) return setBackButton(true, () => setGuideOpen(false));
@@ -286,6 +342,7 @@ export default function Home() {
     }
     return setBackButton(false, () => {});
   }, [
+    activeReceipt,
     checkoutProvider,
     dailyFiveOpen,
     feedbackOpen,
@@ -301,9 +358,114 @@ export default function Home() {
     tab,
   ]);
 
+  const recordSignal = useCallback(
+    (event: FeedSignalEvent) => {
+      setTasteProfile((prev) => {
+        const next = applySignal(prev, event);
+        saveTasteProfile(next);
+        if (isTelegram) void syncTasteToCloud(next, userId);
+        return next;
+      });
+    },
+    [isTelegram, userId],
+  );
+
+  const storyToSignalFields = useCallback(
+    (story: Story) => ({
+      storyId: story.id,
+      sourceId: story.articles[0]?.sourceId,
+      topic: story.topic,
+      regulators: story.regulators,
+      lang: story.articles[0]?.lang,
+      entities: story.articles[0]?.entities,
+    }),
+    [],
+  );
+
+  const handleSourceControl = useCallback(
+    (sourceId: string, action: SourceControlAction) => {
+      setTasteProfile((prev) => {
+        const next = setSourceControl(prev, sourceId, action);
+        saveTasteProfile(next);
+        if (isTelegram) void syncTasteToCloud(next, userId);
+        return next;
+      });
+      if (action === 'follow') {
+        updatePrefs((prev) => {
+          const curr = prev.followedOutlets ?? [];
+          return curr.includes(sourceId)
+            ? prev
+            : { ...prev, followedOutlets: [...curr, sourceId].slice(0, 24) };
+        });
+      } else if (action === 'mute' || action === 'pause' || action === 'clear') {
+        updatePrefs((prev) => {
+          const curr = prev.followedOutlets ?? [];
+          return curr.includes(sourceId)
+            ? { ...prev, followedOutlets: curr.filter((id) => id !== sourceId) }
+            : prev;
+        });
+      }
+      const isOfficialReg = sourceId === 'nbe' || sourceId === 'ecma' || sourceId === 'esx';
+      if ((action === 'mute' || action === 'pause') && isOfficialReg) {
+        showToast(
+          prefs.ui === 'am'
+            ? 'ይፋዊ መመሪያዎች በዝቅተኛ ቅድሚያ ይቀመጣሉ — አስቸኳይ መመሪያዎች አሁንም ይታያሉ።'
+            : 'Official regulator downgraded — urgent <24h directives stay visible.',
+        );
+      } else {
+        const labels: Record<SourceControlAction, { en: string; am: string }> = {
+          follow: { en: 'Source followed', am: 'ምንጭ ተከትለዋል' },
+          boost: { en: 'Source boosted in your feed', am: 'ምንጭ ከፍ ብሎ ይታያል' },
+          pause: { en: 'Source paused for 7 days', am: 'ምንጭ ለ7 ቀን ቆሟል' },
+          mute: { en: 'Source muted', am: 'ምንጭ ዝም ተደርጓል' },
+          clear: { en: 'Source control cleared', am: 'የምንጭ ቁጥጥር ተጽድቷል' },
+        };
+        showToast(prefs.ui === 'am' ? labels[action].am : labels[action].en);
+      }
+    },
+    [isTelegram, prefs.ui, showToast, updatePrefs, userId],
+  );
+
+  const handleResetAlgorithm = useCallback(() => {
+    const fresh = resetLocalTasteProfile();
+    setTasteProfile(fresh);
+    if (isTelegram) void syncTasteToCloud(fresh, userId);
+    setOutletReads({});
+    try {
+      window.localStorage.removeItem(`zb:${userId}:outletReads`);
+    } catch {
+      // Non-fatal.
+    }
+    showToast(
+      prefs.ui === 'am'
+        ? 'አልጎሪዝም ዳግም ተጀምሯል — ሚዛናዊ ምግብ ተመልሷል'
+        : 'Algorithm reset — returned to balanced feed',
+    );
+  }, [isTelegram, prefs.ui, showToast, userId]);
+
+  const adaptiveResult = useMemo(() => {
+    if (!feed || feed.stories.length === 0) return null;
+    return rankAdaptiveFeed(feed.stories, tasteProfile, {
+      followedTopics: prefs.followedTopics,
+      followedSources: prefs.followedOutlets,
+      followedRegulators: prefs.followedRegulators,
+      recentReadIds: prefs.readIds,
+    });
+  }, [
+    feed,
+    prefs.followedOutlets,
+    prefs.followedRegulators,
+    prefs.followedTopics,
+    prefs.readIds,
+    tasteProfile,
+  ]);
+
   const savedSet = useMemo(() => new Set(prefs.savedIds), [prefs.savedIds]);
   const readSet = useMemo(() => new Set(prefs.readIds ?? []), [prefs.readIds]);
-  const topFive = useMemo(() => feed?.stories.slice(0, 5) ?? [], [feed?.stories]);
+  const topFive = useMemo(
+    () => adaptiveResult?.stories.slice(0, 5).map((r) => r.story) ?? feed?.stories.slice(0, 5) ?? [],
+    [adaptiveResult?.stories, feed?.stories],
+  );
   const savedStories = useMemo(
     () => (feed ? feed.stories.filter((s) => savedSet.has(s.id)) : []),
     [feed, savedSet],
@@ -369,6 +531,7 @@ export default function Home() {
           return next;
         });
       }
+      recordSignal({ type: 'read_complete', ...storyToSignalFields(story) });
       updatePrefs((prev) => {
         const curr = prev.readIds ?? [];
         if (curr.includes(story.id)) return prev;
@@ -376,11 +539,16 @@ export default function Home() {
       });
       window.scrollTo({ top: 0, behavior: 'auto' });
     },
-    [updatePrefs, userId],
+    [recordSignal, storyToSignalFields, updatePrefs, userId],
   );
 
   const toggleSave = useCallback(
     (storyId: string) => {
+      const targetStory = feedRef.current?.stories.find((s) => s.id === storyId);
+      const isAdding = !savedSet.has(storyId);
+      if (isAdding && targetStory) {
+        recordSignal({ type: 'save', ...storyToSignalFields(targetStory) });
+      }
       updatePrefs((prev) => {
         const exists = prev.savedIds.includes(storyId);
         showToast(
@@ -400,11 +568,23 @@ export default function Home() {
         };
       });
     },
-    [prefs.ui, showToast, updatePrefs],
+    [prefs.ui, recordSignal, savedSet, showToast, storyToSignalFields, updatePrefs],
   );
 
   const toggleListPref = useCallback(
     (field: 'followedTopics' | 'followedOutlets', itemId: string) => {
+      const currentList = prefs[field] ?? [];
+      const adding = !currentList.includes(itemId);
+      if (field === 'followedTopics') {
+        recordSignal({ type: adding ? 'follow_topic' : 'unfollow_topic', topic: itemId });
+      } else {
+        setTasteProfile((prev) => {
+          const next = setSourceControl(prev, itemId, adding ? 'follow' : 'clear');
+          saveTasteProfile(next);
+          if (isTelegram) void syncTasteToCloud(next, userId);
+          return next;
+        });
+      }
       updatePrefs((prev) => {
         const curr = prev[field] ?? [];
         const next = curr.includes(itemId)
@@ -413,7 +593,7 @@ export default function Home() {
         return { ...prev, [field]: next };
       });
     },
-    [updatePrefs],
+    [isTelegram, prefs, recordSignal, updatePrefs, userId],
   );
 
   const toggleTheme = useCallback(() => {
@@ -436,13 +616,17 @@ export default function Home() {
     [updatePrefs],
   );
 
-  const handleAskSeed = useCallback((prompt: string) => {
-    setPlansOpen(false);
-    setSelectedStory(null);
-    setSeededQuestion(prompt);
-    setTab('ask');
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, []);
+  const handleAskSeed = useCallback(
+    (prompt: string) => {
+      recordSignal({ type: 'ask_ai' });
+      setPlansOpen(false);
+      setSelectedStory(null);
+      setSeededQuestion(prompt);
+      setTab('ask');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [recordSignal],
+  );
 
   const handleAskSucceeded = useCallback(() => {
     updatePrefs((prev) => {
@@ -562,11 +746,18 @@ export default function Home() {
               onOpenDailyFive={() => setDailyFiveOpen(true)}
               onOpenStory={openStory}
               onToggleSave={toggleSave}
-              onOpenShare={setShareTarget}
+              onOpenShare={(story) => {
+                recordSignal({ type: 'share', ...storyToSignalFields(story) });
+                setShareTarget(story);
+              }}
               onGoHeadlines={handleGoHeadlines}
               onRetry={() => void loadFeed(false)}
               proPreview={prefs.proPreview}
               onAskAbout={handleAskSeed}
+              rankedStories={adaptiveResult?.stories}
+              regulatorWarnings={adaptiveResult?.warnings}
+              onExpandBrief={(story) => recordSignal({ type: 'brief_expand', ...storyToSignalFields(story) })}
+              onAudioSignal={(story) => recordSignal({ type: 'audio_complete', ...storyToSignalFields(story) })}
               onOpenPlans={() => {
                 setPlansOpen(true);
                 window.scrollTo({ top: 0, behavior: 'auto' });
@@ -661,6 +852,12 @@ export default function Home() {
                 setOnboardingStep('welcome');
                 window.scrollTo({ top: 0, behavior: 'auto' });
               }}
+              tasteProfile={tasteProfile}
+              regulatorWarnings={adaptiveResult?.warnings}
+              onSourceControl={handleSourceControl}
+              onResetAlgorithm={handleResetAlgorithm}
+              lastReceiptRef={lastReceipt?.merchantReference ?? null}
+              onViewLastReceipt={lastReceipt ? () => setActiveReceipt(lastReceipt) : undefined}
             />
           </div>
         )}
@@ -745,10 +942,14 @@ export default function Home() {
         planTier={checkoutTier}
         userId={userId}
         firstName={firstName}
-        onConfirm={(provider) => {
+        onConfirm={(provider, receipt) => {
           updatePrefs((prev) => ({ ...prev, proPreview: true, proProvider: provider }));
           setCheckoutProvider(null);
           setPlansOpen(false);
+          if (receipt) {
+            setLastReceipt(receipt);
+            setActiveReceipt(receipt);
+          }
           if (provider === 'chapa') {
             showToast(
               prefs.ui === 'am'
@@ -759,6 +960,10 @@ export default function Home() {
             showToast(t.pro.activatedToast);
           }
         }}
+        onViewReceipt={(receipt) => {
+          setCheckoutProvider(null);
+          setActiveReceipt(receipt);
+        }}
         onClose={() => setCheckoutProvider(null)}
         onRequestTeamAccess={() =>
           showToast(
@@ -768,6 +973,15 @@ export default function Home() {
           )
         }
       />
+
+      {activeReceipt && (
+        <TransactionReceiptCard
+          receipt={activeReceipt}
+          ui={prefs.ui}
+          onDone={() => setActiveReceipt(null)}
+          onToast={showToast}
+        />
+      )}
 
       {toast && (
         <div className="zf-toast" role="status" aria-live="polite">

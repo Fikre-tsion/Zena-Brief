@@ -1,8 +1,13 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import type {
+  RegulatorWarning,
+  SourceControlAction,
+  TasteProfile,
+} from '@/lib/adaptive-ranker';
 import { getOutletStyle, getStoryImageUrl, getTopicTone } from '@/lib/figma-helpers';
-import { SOURCES, type FeedResponse, type Lang } from '@/lib/sources';
+import { SOURCES, type FeedResponse, type Lang, type SourceVertical } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
 import { CURATED_TOPICS } from '@/lib/topics';
 import { IconX } from '@/components/Icons';
@@ -16,6 +21,7 @@ import {
   IconLayers,
   IconMoon,
   IconNewspaper,
+  IconShield,
   IconSun,
 } from './ModernIcons';
 import { OutletMark } from './OutletMark';
@@ -42,6 +48,39 @@ interface FollowingViewProps {
   onEditTopics: () => void;
   onOpenGuide: () => void;
   onReplayOnboarding: () => void;
+  tasteProfile?: TasteProfile;
+  regulatorWarnings?: readonly RegulatorWarning[];
+  onSourceControl?: (sourceId: string, action: SourceControlAction) => void;
+  onResetAlgorithm?: () => void;
+  lastReceiptRef?: string | null;
+  onViewLastReceipt?: () => void;
+}
+
+type PublisherFilter = 'all' | 'official' | 'tech' | 'business' | 'more';
+
+const PUB_FILTERS: ReadonlyArray<{ id: PublisherFilter; en: string; am: string }> = [
+  { id: 'all', en: 'All', am: 'ሁሉም' },
+  { id: 'official', en: 'Official', am: 'ይፋዊ' },
+  { id: 'tech', en: 'Tech & AI', am: 'ቴክና AI' },
+  { id: 'business', en: 'Business', am: 'ቢዝነስ' },
+  { id: 'more', en: 'More', am: 'ሌሎች' },
+];
+
+function matchesPublisherFilter(
+  src: { isOfficial: boolean; vertical?: SourceVertical },
+  filter: PublisherFilter,
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'official') return src.isOfficial || src.vertical === 'regulators';
+  if (filter === 'tech') return src.vertical === 'tech';
+  if (filter === 'business') return src.vertical === 'business';
+  return (
+    src.vertical === 'horn' ||
+    src.vertical === 'health' ||
+    src.vertical === 'sports' ||
+    src.vertical === 'public_services' ||
+    src.vertical === 'general'
+  );
 }
 
 /**
@@ -72,9 +111,17 @@ export function FollowingView({
   onEditTopics,
   onOpenGuide,
   onReplayOnboarding,
+  tasteProfile,
+  regulatorWarnings,
+  onSourceControl,
+  onResetAlgorithm,
+  lastReceiptRef,
+  onViewLastReceipt,
 }: FollowingViewProps) {
   const [showAllPublishers, setShowAllPublishers] = useState(false);
   const [proCardDismissed, setProCardDismissed] = useState(false);
+  const [pubFilter, setPubFilter] = useState<PublisherFilter>('all');
+  const [expandedPubId, setExpandedPubId] = useState<string | null>(null);
   // Freeze the followed-priority sort snapshot for this visit so tapping Follow/Unfollow
   // never jumps rows out from under the user's thumb; re-sorts next time they revisit the tab.
   const [initialFollowedOrder] = useState(() => new Set(followedOutlets));
@@ -120,21 +167,34 @@ export function FollowingView({
     }
 
     const followedSet = new Set(followedOutlets);
+    const boostedSet = new Set(tasteProfile?.boostedSources ?? []);
+    const mutedSet = new Set(tasteProfile?.mutedSources ?? []);
+    const pausedMap = tasteProfile?.pausedSources ?? {};
+    const nowMs = Date.now();
     return [...SOURCES]
-      .map((src) => ({
-        ...src,
-        reads: outletReads[src.id] ?? 0,
-        liveStories: liveCounts.get(src.id) ?? 0,
-        isFollowed: followedSet.has(src.id),
-        sortFollowed: initialFollowedOrder.has(src.id),
-      }))
+      .filter((src) => matchesPublisherFilter(src, pubFilter))
+      .map((src) => {
+        const pausedUntil = pausedMap[src.id] ?? 0;
+        const isPaused = pausedUntil > nowMs;
+        return {
+          ...src,
+          reads: outletReads[src.id] ?? 0,
+          liveStories: liveCounts.get(src.id) ?? 0,
+          isFollowed: followedSet.has(src.id),
+          isBoosted: boostedSet.has(src.id),
+          isMuted: mutedSet.has(src.id),
+          isPaused,
+          sortFollowed: initialFollowedOrder.has(src.id),
+        };
+      })
       .sort((a, b) => {
+        if (a.isBoosted !== b.isBoosted) return a.isBoosted ? -1 : 1;
         if (b.reads !== a.reads) return b.reads - a.reads;
         if (a.sortFollowed !== b.sortFollowed) return a.sortFollowed ? -1 : 1;
         if (a.isOfficial !== b.isOfficial) return a.isOfficial ? -1 : 1;
         return b.liveStories - a.liveStories;
       });
-  }, [followedOutlets, initialFollowedOrder, outletReads, stories]);
+  }, [followedOutlets, initialFollowedOrder, outletReads, pubFilter, stories, tasteProfile]);
 
   const visiblePublishers = showAllPublishers ? rankedPublishers : rankedPublishers.slice(0, 6);
   const hasAnyReads = Object.values(outletReads).some((v) => v > 0);
@@ -333,7 +393,7 @@ export function FollowingView({
           </section>
         )}
 
-        {/* Adaptive Publishers Directory — Ranked by User Consumption (ALL 13 Live Sources!) */}
+        {/* Adaptive Publishers Directory — Ranked by User Consumption (ALL Verified Sources) */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 4 }}>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, letterSpacing: '-0.4px', color: 'var(--ink)' }}>
@@ -342,71 +402,199 @@ export function FollowingView({
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)' }}>
               {hasAnyReads
                 ? ui === 'am'
-                  ? 'እንደ ንባብዎ የተደረደረ'
-                  : 'Ranked by your reading'
+                  ? `እንደ ንባብዎ · ${SOURCES.length} ምንጮች`
+                  : `Ranked · ${SOURCES.length} verified`
                 : ui === 'am'
-                  ? `${SOURCES.length} ቀጥታ ምንጮች`
-                  : `${SOURCES.length} live sources`}
+                  ? `${SOURCES.length} የተረጋገጡ ምንጮች`
+                  : `${SOURCES.length} verified sources`}
             </span>
           </div>
 
-          {visiblePublishers.map((pub) => {
-            const st = getOutletStyle(pub.id, pub.name);
-            return (
-              <div key={pub.id} className="zf-pub-row">
-                <OutletMark sourceId={pub.id} sourceName={pub.name} size={36} />
-                <div style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span
-                      style={{
-                        fontSize: 14.5,
-                        fontWeight: 600,
-                        color: 'var(--ink)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {ui === 'am' ? st.shortLabel : pub.name}
-                    </span>
-                    {pub.isOfficial && (
-                      <span className="zf-official-chip" style={{ fontSize: 10, padding: '1px 6px' }}>
-                        {ui === 'am' ? 'ይፋዊ' : 'Official'}
-                      </span>
-                    )}
-                  </div>
-                  <span style={{ fontSize: 11.5, color: 'var(--mute)' }}>
-                    {pub.reads > 0
-                      ? ui === 'am'
-                        ? `${pub.reads} አንብተዋል · ${pub.liveStories} ዜና`
-                        : `Read ${pub.reads}× · ${pub.liveStories} live`
-                      : ui === 'am'
-                        ? `${pub.lang === 'am' ? 'አማ' : 'EN'} · ${pub.liveStories} ቀጥታ ዜና`
-                        : `${pub.lang === 'am' ? 'AM' : 'EN'} · ${pub.liveStories} live`}
-                  </span>
-                </div>
-
+          <div
+            className="zf-reg-strip"
+            role="tablist"
+            aria-label={ui === 'am' ? 'የምንጭ ማጣሪያ' : 'Filter publishers'}
+            style={{ padding: '2px 0 8px' }}
+          >
+            {PUB_FILTERS.map((f) => {
+              const active = pubFilter === f.id;
+              return (
                 <button
+                  key={f.id}
                   type="button"
-                  aria-pressed={pub.isFollowed}
-                  className={`zf-follow-pill-btn${pub.isFollowed ? ' is-following' : ''}`}
-                  style={{ minHeight: 33, minWidth: 88, fontSize: 12.5, padding: '0 12px' }}
+                  role="tab"
+                  aria-selected={active}
+                  className={`zf-reg-pill${active ? ' is-active' : ''}`}
+                  style={{ paddingLeft: 11, paddingRight: 11 }}
                   onClick={() => {
                     triggerHaptic('select');
-                    onToggleOutlet(pub.id);
+                    setPubFilter(f.id);
+                    setShowAllPublishers(false);
                   }}
                 >
-                  {pub.isFollowed && <IconCheck size={13} />}
-                  <span>
-                    {pub.isFollowed
-                      ? ui === 'am'
-                        ? 'እየተከተሉ'
-                        : 'Following'
-                      : ui === 'am'
-                        ? 'ተከተል'
-                        : 'Follow'}
-                  </span>
+                  <span lang={ui}>{ui === 'am' ? f.am : f.en}</span>
                 </button>
+              );
+            })}
+          </div>
+
+          {regulatorWarnings && regulatorWarnings.length > 0 && (
+            <div className="zf-reg-warn-banner" role="alert" style={{ margin: '0 0 8px' }}>
+              <IconShield size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {regulatorWarnings.map((w) => (
+                  <span key={`${w.sourceId}-${w.regulator}`} lang={ui}>
+                    {ui === 'am' ? w.messageAm : w.messageEn}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {visiblePublishers.map((pub) => {
+            const st = getOutletStyle(pub.id, pub.name);
+            const trayOpen = expandedPubId === pub.id;
+            return (
+              <div key={pub.id} style={{ display: 'flex', flexDirection: 'column' }}>
+                <div className="zf-pub-row">
+                  <OutletMark sourceId={pub.id} sourceName={pub.name} size={36} />
+                  <div style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                      <span
+                        style={{
+                          fontSize: 14,
+                          fontWeight: 600,
+                          color: 'var(--ink)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          maxWidth: 165,
+                        }}
+                      >
+                        {ui === 'am' ? st.shortLabel : pub.name}
+                      </span>
+                      {pub.isOfficial && (
+                        <span className="zf-official-chip" style={{ fontSize: 10, padding: '1px 6px' }}>
+                          {ui === 'am' ? 'ይፋዊ' : 'Official'}
+                        </span>
+                      )}
+                      {pub.vertical === 'tech' && !pub.isOfficial && (
+                        <span className="zf-pub-tier-chip is-tech">Tech</span>
+                      )}
+                      {pub.isBoosted && (
+                        <span className="zf-pub-tier-chip is-boost">
+                          {ui === 'am' ? 'ተጨማሪ' : 'Boosted'}
+                        </span>
+                      )}
+                      {pub.isMuted && (
+                        <span className="zf-pub-tier-chip is-muted">
+                          {ui === 'am' ? 'ዝም' : 'Muted'}
+                        </span>
+                      )}
+                      {pub.isPaused && !pub.isMuted && (
+                        <span className="zf-pub-tier-chip is-muted">
+                          {ui === 'am' ? 'ለ7 ቀን ቆሟል' : 'Paused 7d'}
+                        </span>
+                      )}
+                      {pub.defaultEnabled === false && !pub.isFollowed && !pub.isBoosted && (
+                        <span className="zf-pub-tier-chip">{ui === 'am' ? 'አማራጭ' : 'Opt-in'}</span>
+                      )}
+                    </div>
+                    <span style={{ fontSize: 11.5, color: 'var(--mute)' }}>
+                      {pub.reads > 0
+                        ? ui === 'am'
+                          ? `${pub.reads} አንብተዋል · ${pub.liveStories} ዜና`
+                          : `Read ${pub.reads}× · ${pub.liveStories} live`
+                        : ui === 'am'
+                          ? `${pub.lang === 'am' ? 'አማ' : 'EN'} · ${pub.liveStories} ቀጥታ`
+                          : `${pub.lang === 'am' ? 'AM' : 'EN'} · ${pub.liveStories} live`}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-pressed={pub.isFollowed}
+                    className={`zf-follow-pill-btn${pub.isFollowed ? ' is-following' : ''}`}
+                    style={{ minHeight: 32, minWidth: 78, fontSize: 12, padding: '0 10px' }}
+                    onClick={() => {
+                      triggerHaptic('select');
+                      onToggleOutlet(pub.id);
+                    }}
+                  >
+                    {pub.isFollowed && <IconCheck size={12.5} />}
+                    <span>
+                      {pub.isFollowed
+                        ? ui === 'am'
+                          ? 'እየተከተሉ'
+                          : 'Following'
+                        : ui === 'am'
+                          ? 'ተከተል'
+                          : 'Follow'}
+                    </span>
+                  </button>
+
+                  {onSourceControl && (
+                    <button
+                      type="button"
+                      className="zf-pub-more-btn"
+                      aria-expanded={trayOpen}
+                      aria-label={ui === 'am' ? 'ተጨማሪ የምንጭ ቁጥጥር' : `More controls for ${pub.name}`}
+                      onClick={() => {
+                        triggerHaptic('select');
+                        setExpandedPubId((prev) => (prev === pub.id ? null : pub.id));
+                      }}
+                    >
+                      ⋯
+                    </button>
+                  )}
+                </div>
+
+                {trayOpen && onSourceControl && (
+                  <div className="zf-pub-controls-tray" role="group" aria-label={pub.name}>
+                    <button
+                      type="button"
+                      className={`zf-pub-ctrl-btn${pub.isBoosted ? ' is-active' : ''}`}
+                      onClick={() => {
+                        triggerHaptic('select');
+                        onSourceControl(pub.id, pub.isBoosted ? 'clear' : 'boost');
+                      }}
+                    >
+                      {ui === 'am' ? 'አሳድግ' : 'Boost'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`zf-pub-ctrl-btn is-warn${pub.isPaused ? ' is-active' : ''}`}
+                      onClick={() => {
+                        triggerHaptic('select');
+                        onSourceControl(pub.id, pub.isPaused ? 'clear' : 'pause');
+                      }}
+                    >
+                      {ui === 'am' ? '7 ቀን አቁም' : 'Pause 7d'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`zf-pub-ctrl-btn is-warn${pub.isMuted ? ' is-active' : ''}`}
+                      onClick={() => {
+                        triggerHaptic('select');
+                        onSourceControl(pub.id, pub.isMuted ? 'clear' : 'mute');
+                      }}
+                    >
+                      {ui === 'am' ? 'ዝም አድርግ' : pub.isOfficial ? 'Downgrade' : 'Mute'}
+                    </button>
+                    {(pub.isBoosted || pub.isMuted || pub.isPaused || pub.isFollowed) && (
+                      <button
+                        type="button"
+                        className="zf-pub-ctrl-btn"
+                        onClick={() => {
+                          triggerHaptic('light');
+                          onSourceControl(pub.id, 'clear');
+                        }}
+                      >
+                        {ui === 'am' ? 'አጽዳ' : 'Reset'}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -534,6 +722,45 @@ export function FollowingView({
             </span>
             <IconChevronRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
           </button>
+
+          {lastReceiptRef && onViewLastReceipt && (
+            <button
+              type="button"
+              className="zf-group-row"
+              onClick={() => {
+                triggerHaptic('light');
+                onViewLastReceipt();
+              }}
+            >
+              <IconShield size={15.5} style={{ color: 'var(--green-ink)', flexShrink: 0 }} />
+              <span style={{ flex: '1 1 auto', fontSize: 14, fontWeight: 600 }}>
+                {ui === 'am' ? 'የመጨረሻ የግብይት ሪፖርት' : 'Last transaction report'}
+              </span>
+              <span style={{ fontSize: 11.5, color: 'var(--mute)', fontFamily: 'ui-monospace, monospace' }}>
+                {lastReceiptRef}
+              </span>
+              <IconChevronRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
+            </button>
+          )}
+
+          {onResetAlgorithm && (
+            <button
+              type="button"
+              className="zf-group-row"
+              onClick={() => {
+                triggerHaptic('medium');
+                onResetAlgorithm();
+              }}
+            >
+              <IconLayers size={15.5} style={{ color: 'var(--signal)', flexShrink: 0 }} />
+              <span style={{ flex: '1 1 auto', fontSize: 14, fontWeight: 600, color: 'var(--signal)' }}>
+                {ui === 'am' ? 'አልጎሪዝሜን ዳግም አስጀምር' : 'Reset my algorithm'}
+              </span>
+              <span style={{ fontSize: 11.5, color: 'var(--mute)' }}>
+                {tasteProfile ? `${tasteProfile.signalCount} signals` : 'Local'}
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </div>

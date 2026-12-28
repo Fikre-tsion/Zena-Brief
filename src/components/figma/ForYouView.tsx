@@ -1,6 +1,10 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import type {
+  RankedStory,
+  RegulatorWarning,
+} from '@/lib/adaptive-ranker';
 import {
   getWatchlistOption,
   matchesWatchlist,
@@ -35,6 +39,7 @@ import {
   IconLayers,
   IconSearch,
   IconShare,
+  IconShield,
   IconSparkle,
   IconVolume,
 } from './ModernIcons';
@@ -67,6 +72,10 @@ interface ForYouViewProps {
   proPreview?: boolean;
   onOpenPlans?: () => void;
   onAskAbout?: (question: string) => void;
+  rankedStories?: readonly RankedStory[];
+  regulatorWarnings?: readonly RegulatorWarning[];
+  onExpandBrief?: (story: Story) => void;
+  onAudioSignal?: (story: Story) => void;
 }
 
 function getRingShortLabel(story: Story, ui: Lang): string {
@@ -110,12 +119,34 @@ export function ForYouView({
   proPreview = false,
   onOpenPlans,
   onAskAbout,
+  rankedStories,
+  regulatorWarnings,
+  onExpandBrief,
+  onAudioSignal,
 }: ForYouViewProps) {
   const [aiBriefOpen, setAiBriefOpen] = useState(false);
+  const [whyOpenId, setWhyOpenId] = useState<string | null>(null);
   const [watchlist, setWatchlist] = useState<WatchlistFilter>('all');
   const audio = useAudioBriefing();
 
-  const stories = feed?.stories ?? [];
+  const stories = useMemo(
+    () => (rankedStories && rankedStories.length > 0 ? rankedStories.map((r) => r.story) : (feed?.stories ?? [])),
+    [feed?.stories, rankedStories],
+  );
+  const rankMetaById = useMemo(() => {
+    const map = new Map<string, RankedStory>();
+    if (rankedStories) {
+      for (const r of rankedStories) map.set(r.story.id, r);
+    }
+    return map;
+  }, [rankedStories]);
+  const getBucketLabel = (bucket: RankedStory['bucket']) => {
+    if (bucket === 'pinned') return ui === 'am' ? 'አስፈላጊ' : 'Pinned';
+    if (bucket === 'consensus') return ui === 'am' ? 'ብዙ ምንጭ' : 'Consensus';
+    if (bucket === 'explore') return ui === 'am' ? 'አዲስ' : 'Explore';
+    if (bucket === 'serendipity') return ui === 'am' ? 'ግኝት' : 'Discovery';
+    return ui === 'am' ? 'ለእርስዎ' : 'For you';
+  };
   const filteredStories = useMemo(
     () => (watchlist === 'all' ? stories : stories.filter((s) => matchesWatchlist(s, watchlist))),
     [stories, watchlist],
@@ -423,6 +454,20 @@ export function ForYouView({
         </button>
       </div>
 
+      {/* Honest Regulator Mute/Pause Warning Banner */}
+      {!loading && !hardError && regulatorWarnings && regulatorWarnings.length > 0 && (
+        <div className="zf-reg-warn-banner" role="alert">
+          <IconShield size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {regulatorWarnings.map((w) => (
+              <span key={`${w.sourceId}-${w.regulator}`} lang={ui}>
+                {ui === 'am' ? w.messageAm : w.messageEn}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Regulatory Watchlist Filter Bar */}
       {!loading && !hardError && stories.length > 0 && (
         <div
@@ -687,7 +732,11 @@ export function ForYouView({
                   }}
                   onClick={() => {
                     triggerHaptic('select');
-                    setAiBriefOpen((v) => !v);
+                    setAiBriefOpen((v) => {
+                      const next = !v;
+                      if (next) onExpandBrief?.(lead);
+                      return next;
+                    });
                   }}
                 >
                   <IconSparkle size={13} />
@@ -700,6 +749,20 @@ export function ForYouView({
                     }}
                   />
                 </button>
+
+                {rankMetaById.has(lead.id) && (
+                  <button
+                    type="button"
+                    className={`zf-why-btn${whyOpenId === lead.id ? ' is-open' : ''}`}
+                    aria-expanded={whyOpenId === lead.id}
+                    onClick={() => {
+                      triggerHaptic('select');
+                      setWhyOpenId((prev) => (prev === lead.id ? null : lead.id));
+                    }}
+                  >
+                    <span>{ui === 'am' ? 'ለምን?' : 'Why?'}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -717,7 +780,10 @@ export function ForYouView({
                   style={{
                     color: audio.isPlayingTrack(`story:${lead.id}`) ? 'var(--signal)' : 'var(--ink)',
                   }}
-                  onClick={() => audio.playSingle(buildTrack(lead), false)}
+                  onClick={() => {
+                    if (!audio.isPlayingTrack(`story:${lead.id}`)) onAudioSignal?.(lead);
+                    audio.playSingle(buildTrack(lead), false);
+                  }}
                 >
                   {audio.isPlayingTrack(`story:${lead.id}`) ? (
                     <span className="zf-wave is-live is-compact" aria-hidden="true">
@@ -759,6 +825,16 @@ export function ForYouView({
               </div>
 
               {/* Smooth inline expandable AI brief */}
+              {whyOpenId === lead.id && (() => {
+                const meta = rankMetaById.get(lead.id);
+                if (!meta) return null;
+                return (
+                  <div className="zf-why-box" role="note">
+                    <span lang={ui}>{ui === 'am' ? meta.reasons.am : meta.reasons.en}</span>
+                    <span className="zf-why-badge">{getBucketLabel(meta.bucket)}</span>
+                  </div>
+                );
+              })()}
               {aiBriefOpen && (
                 <div className="zf-ai-brief-inline">
                   {ui === 'am' ? (
@@ -950,6 +1026,20 @@ export function ForYouView({
 
                       <span style={{ flex: '1 1 auto' }} />
 
+                      {rankMetaById.has(story.id) && (
+                        <button
+                          type="button"
+                          className={`zf-why-btn${whyOpenId === story.id ? ' is-open' : ''}`}
+                          aria-expanded={whyOpenId === story.id}
+                          onClick={() => {
+                            triggerHaptic('select');
+                            setWhyOpenId((prev) => (prev === story.id ? null : story.id));
+                          }}
+                        >
+                          <span>{ui === 'am' ? 'ለምን?' : 'Why?'}</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         className={`zf-tap-44${audio.isPlayingTrack(`story:${story.id}`) ? ' is-audio-active' : ''}`}
@@ -966,7 +1056,10 @@ export function ForYouView({
                         style={{
                           color: audio.isPlayingTrack(`story:${story.id}`) ? 'var(--signal)' : 'var(--ink)',
                         }}
-                        onClick={() => audio.playSingle(buildTrack(story), false)}
+                        onClick={() => {
+                          if (!audio.isPlayingTrack(`story:${story.id}`)) onAudioSignal?.(story);
+                          audio.playSingle(buildTrack(story), false);
+                        }}
                       >
                         {audio.isPlayingTrack(`story:${story.id}`) ? (
                           <span className="zf-wave is-live is-compact" aria-hidden="true">
@@ -1006,6 +1099,17 @@ export function ForYouView({
                         <IconShare size={16} />
                       </button>
                     </div>
+
+                    {whyOpenId === story.id && (() => {
+                      const meta = rankMetaById.get(story.id);
+                      if (!meta) return null;
+                      return (
+                        <div className="zf-why-box" role="note">
+                          <span lang={ui}>{ui === 'am' ? meta.reasons.am : meta.reasons.en}</span>
+                          <span className="zf-why-badge">{getBucketLabel(meta.bucket)}</span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </article>
               );
