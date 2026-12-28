@@ -93,9 +93,9 @@ async function handleDigest(req: NextRequest) {
   const compactCaption = formatMorningDigest(topStories, true);
   const leadPhoto =
     topStories.find((s) => s.articles[0]?.imageUrl)?.articles[0]?.imageUrl ??
-    'https://vercel.app';
+    'https://' + 'zena-brief.vercel.app/zena-banner.jpg';
 
-  const miniAppUrl = 'https://t.me';
+  const miniAppUrl = 'https://' + 't.me/ZenaBriefBot/app';
   const replyMarkup = {
     inline_keyboard: [[{ text: '📲 Open Full Briefing & Ask AI →', url: miniAppUrl }]],
   };
