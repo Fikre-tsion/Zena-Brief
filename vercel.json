@@ -1,0 +1,9 @@
+{
+  "$schema": "https://vercel.sh",
+  "crons": [
+    {
+      "path": "/api/digest",
+      "schedule": "30 4 * * *"
+    }
+  ]
+}
