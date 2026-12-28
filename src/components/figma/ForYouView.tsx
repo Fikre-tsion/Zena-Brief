@@ -25,6 +25,7 @@ import {
   getTopicTone,
   splitHeadlineHighlight,
 } from '@/lib/figma-helpers';
+import { getOfficialClass } from '@/lib/source-catalog';
 import { relativeTime } from '@/lib/format';
 import type { FeedResponse, Lang, Story } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
@@ -365,7 +366,9 @@ export function ForYouView({
         <div className="zf-rings-row" role="list" aria-label={ui === 'am' ? 'ዋና የዜና ምንጮች' : 'Trending news sources'}>
           {trendingSourceRings.map((s) => {
             const isRead = readIds.has(s.id);
-            const isOfficial = s.articles.some((a) => a.isOfficial) || (s.regulators?.length ?? 0) > 0;
+            const isOfficial =
+              s.articles.some((a) => getOfficialClass(a.sourceId) === 'primary_regulator') ||
+              (s.regulators?.length ?? 0) > 0;
             const tone = getTopicTone(s.topic, isOfficial);
             const st = getOutletStyle(s.articles[0].sourceId, s.articles[0].sourceName);
             return (
@@ -636,7 +639,7 @@ export function ForYouView({
           : { ...getStoryHeadline(lead, ui), translated: false };
         const parts = headline.lang === 'en' ? splitHeadlineHighlight(headline.text) : null;
         const outletCount = getStoryOutletCount(lead);
-        const isOfficial = lead.articles.some((a) => a.isOfficial);
+        const isOfficial = lead.articles.some((a) => getOfficialClass(a.sourceId) === 'primary_regulator');
         const tone = getTopicTone(lead.topic, isOfficial);
         const st = getOutletStyle(leadArt.sourceId, leadArt.sourceName);
         const isSaved = savedIds.has(lead.id);
@@ -958,7 +961,7 @@ export function ForYouView({
               const isSavedRow = savedIds.has(story.id);
               const toneRow = getTopicTone(
                 story.topic,
-                story.articles.some((a) => a.isOfficial),
+                story.articles.some((a) => getOfficialClass(a.sourceId) === 'primary_regulator'),
               );
               const stRow = getOutletStyle(art.sourceId, art.sourceName);
               const rowImg = getStoryImageUrl(story);

@@ -1,3 +1,4 @@
+import { getOfficialClass, getPublisherGroup } from '../source-catalog';
 import { normalizeUrl } from '../fetcher';
 import type { Article, AskRetrievalMeta, Lang } from '../sources';
 
@@ -1737,7 +1738,7 @@ export function retrieveForAsk(
       ngramCosine,
       pmiExpansion,
       recencyDecay: hasTopical ? rawRecency : 0,
-      officialPrior: doc.isOfficial && hasTopical ? 1 : 0,
+      officialPrior: getOfficialClass(doc.sourceId) === 'primary_regulator' && hasTopical ? 1 : 0,
       eligible,
       queryTokenCoverage,
       matchedNonYearTokens,
@@ -1753,10 +1754,10 @@ export function retrieveForAsk(
 
   for (let idx = 0; idx < topicalPool.length && idx < 96; idx += 1) {
     const item = topicalPool[idx];
-    const sources = new Set<string>([item.article.sourceId]);
+    const sources = new Set<string>([getPublisherGroup(item.article.sourceId)]);
     for (let p = 0; p < consensusSource.length; p += 1) {
       const peer = consensusSource[p];
-      if (peer.article.sourceId === item.article.sourceId) continue;
+      if (getPublisherGroup(peer.article.sourceId) === getPublisherGroup(item.article.sourceId)) continue;
       if (sources.size >= 4) break;
       const tSim = jaccardSets(item.titleTokenSet, peer.titleTokenSet);
       if (tSim >= 0.28) {

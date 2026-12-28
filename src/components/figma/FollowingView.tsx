@@ -6,6 +6,7 @@ import type {
   SourceControlAction,
   TasteProfile,
 } from '@/lib/adaptive-ranker';
+import { getOfficialClass } from '@/lib/source-catalog';
 import { getOutletStyle, getStoryImageUrl, getTopicTone } from '@/lib/figma-helpers';
 import { SOURCES, type FeedResponse, type Lang, type SourceVertical } from '@/lib/sources';
 import { triggerHaptic } from '@/lib/telegram';
@@ -67,11 +68,11 @@ const PUB_FILTERS: ReadonlyArray<{ id: PublisherFilter; en: string; am: string }
 ];
 
 function matchesPublisherFilter(
-  src: { isOfficial: boolean; vertical?: SourceVertical },
+  src: { id: string; isOfficial: boolean; vertical?: SourceVertical },
   filter: PublisherFilter,
 ): boolean {
   if (filter === 'all') return true;
-  if (filter === 'official') return src.isOfficial || src.vertical === 'regulators';
+  if (filter === 'official') return getOfficialClass(src.id) === 'primary_regulator' || src.vertical === 'regulators';
   if (filter === 'tech') return src.vertical === 'tech';
   if (filter === 'business') return src.vertical === 'business';
   return (
@@ -191,7 +192,9 @@ export function FollowingView({
         if (a.isBoosted !== b.isBoosted) return a.isBoosted ? -1 : 1;
         if (b.reads !== a.reads) return b.reads - a.reads;
         if (a.sortFollowed !== b.sortFollowed) return a.sortFollowed ? -1 : 1;
-        if (a.isOfficial !== b.isOfficial) return a.isOfficial ? -1 : 1;
+        const aReg = getOfficialClass(a.id) === 'primary_regulator';
+        const bReg = getOfficialClass(b.id) === 'primary_regulator';
+        if (aReg !== bReg) return aReg ? -1 : 1;
         return b.liveStories - a.liveStories;
       });
   }, [followedOutlets, initialFollowedOrder, outletReads, pubFilter, stories, tasteProfile]);
@@ -307,7 +310,10 @@ export function FollowingView({
 
           <div className="zf-fan-stack" aria-hidden="true">
             {fanItems.map((s, idx) => {
-              const tone = getTopicTone(s.topic, s.articles.some((a) => a.isOfficial));
+              const tone = getTopicTone(
+                s.topic,
+                s.articles.some((a) => getOfficialClass(a.sourceId) === 'primary_regulator'),
+              );
               const st = getOutletStyle(s.articles[0].sourceId);
               return (
                 <span
@@ -476,12 +482,12 @@ export function FollowingView({
                       >
                         {ui === 'am' ? st.shortLabel : pub.name}
                       </span>
-                      {pub.isOfficial && (
+                      {getOfficialClass(pub.id) === 'primary_regulator' && (
                         <span className="zf-official-chip" style={{ fontSize: 10, padding: '1px 6px' }}>
                           {ui === 'am' ? 'ይፋዊ' : 'Official'}
                         </span>
                       )}
-                      {pub.vertical === 'tech' && !pub.isOfficial && (
+                      {pub.vertical === 'tech' && getOfficialClass(pub.id) !== 'primary_regulator' && (
                         <span className="zf-pub-tier-chip is-tech">Tech</span>
                       )}
                       {pub.isBoosted && (
@@ -598,7 +604,7 @@ export function FollowingView({
                         onSourceControl(pub.id, pub.isMuted ? 'clear' : 'mute');
                       }}
                     >
-                      {ui === 'am' ? 'ዝም አድርግ' : pub.isOfficial ? 'Downgrade' : 'Mute'}
+                      {ui === 'am' ? 'ዝም አድርግ' : getOfficialClass(pub.id) === 'primary_regulator' ? 'Downgrade' : 'Mute'}
                     </button>
                     {(pub.isBoosted || pub.isMuted || pub.isPaused || pub.isFollowed) && (
                       <button
