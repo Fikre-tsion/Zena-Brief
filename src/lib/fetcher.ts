@@ -695,27 +695,57 @@ const OG_ARTICLE_HOSTS = new Set([
   'www.techcabal.com',
 ]);
 
-async function fetchOgImage(articleUrl: string, timeoutMs = 3500): Promise<string | undefined> {
+export function isAllowedOgArticleUrl(raw: string): URL | null {
   let parsed: URL;
   try {
-    parsed = new URL(articleUrl);
+    parsed = new URL(raw);
   } catch {
-    return undefined;
+    return null;
   }
-  if (parsed.protocol !== 'https:' || !OG_ARTICLE_HOSTS.has(parsed.hostname.toLowerCase())) {
-    return undefined;
+  if (parsed.protocol !== 'https:') return null;
+  if (parsed.username || parsed.password) return null;
+  if (parsed.port !== '' && parsed.port !== '443') return null;
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  if (!host || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':') || host.startsWith('[')) {
+    return null;
   }
+  if (!OG_ARTICLE_HOSTS.has(host)) return null;
+  return parsed;
+}
+
+const MAX_OG_REDIRECTS = 2;
+
+async function fetchOgImage(articleUrl: string, timeoutMs = 3500): Promise<string | undefined> {
+  let currentUrl = articleUrl;
+  let res: Response | null = null;
 
   try {
-    const res = await fetch(parsed.toString(), {
-      redirect: 'follow',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; ZenaBrief/1.0)',
-        Accept: 'text/html',
-      },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!res.ok) return undefined;
+    for (let hop = 0; hop <= MAX_OG_REDIRECTS; hop += 1) {
+      const parsed = isAllowedOgArticleUrl(currentUrl);
+      if (!parsed) return undefined;
+
+      res = await fetch(parsed.toString(), {
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; ZenaBrief/1.0)',
+          Accept: 'text/html',
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get('location');
+        if (!location || hop === MAX_OG_REDIRECTS) return undefined;
+        try {
+          currentUrl = new URL(location, parsed).toString();
+        } catch {
+          return undefined;
+        }
+        continue;
+      }
+      break;
+    }
+    if (!res || !res.ok) return undefined;
     const ct = (res.headers.get('content-type') ?? '').toLowerCase();
     if (!ct.includes('text/html')) return undefined;
 

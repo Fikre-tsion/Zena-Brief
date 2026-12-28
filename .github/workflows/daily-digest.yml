@@ -25,9 +25,13 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: read
+
 jobs:
   broadcast:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Trigger Zena Brief Channel Digest
         env:
@@ -37,6 +41,11 @@ jobs:
           INPUT_COUNT: ${{ inputs.count }}
           INPUT_DRY_RUN: ${{ inputs.dryRun }}
         run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ]; then
+            echo "CRON_SECRET is not set" >&2
+            exit 1
+          fi
           slot="${INPUT_SLOT:-}"
           count="${INPUT_COUNT:-}"
           if [ -z "$slot" ]; then
@@ -47,11 +56,18 @@ jobs:
               *) slot="morning"; count="5" ;;
             esac
           fi
+          case "$slot" in
+            morning|afternoon|evening) ;;
+            *) echo "Invalid slot: $slot" >&2; exit 1 ;;
+          esac
+          case "$count" in
+            5|7|10) ;;
+            *) echo "Invalid count: $count" >&2; exit 1 ;;
+          esac
           extra=""
-          if [ "$INPUT_DRY_RUN" = "true" ]; then
+          if [ "${INPUT_DRY_RUN:-false}" = "true" ]; then
             extra="&dryRun=1"
           fi
           endpoint="https://zena-brief.vercel.app/api/digest?slot=${slot}&count=${count}${extra}"
-          curl --fail --silent --show-error \
-            -H "Authorization: Bearer $CRON_SECRET" \
-            "$endpoint"
+          printf 'header = "Authorization: Bearer %s"\n' "$CRON_SECRET" | \
+            curl --config - --fail --silent --show-error --proto '=https' --max-time 30 "$endpoint"

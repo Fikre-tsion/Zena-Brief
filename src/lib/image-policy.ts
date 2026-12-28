@@ -119,8 +119,26 @@ export function isAllowedImageUrl(raw: unknown): string | null {
   if (!isAllowedHost(parsed.hostname)) return null;
   const normalizedHost = parsed.hostname.toLowerCase().replace(/\.$/, '');
   const scopedPrefixes = SCOPED_HOST_PREFIXES[normalizedHost];
-  if (scopedPrefixes && !scopedPrefixes.some((prefix) => parsed.pathname.startsWith(prefix))) {
-    return null;
+  if (scopedPrefixes) {
+    // Block percent-encoded path traversal / slash smuggling before and after decoding (M-2).
+    const rawPath = parsed.pathname;
+    if (/(?:%2e|%2f|%5c|\\|\.\.)/i.test(rawPath)) {
+      return null;
+    }
+    let decodedPath = rawPath;
+    try {
+      decodedPath = decodeURIComponent(rawPath);
+    } catch {
+      return null;
+    }
+    if (/(?:\\|\.\.|%2e|%2f|%5c)/i.test(decodedPath)) {
+      return null;
+    }
+    const matchesRaw = scopedPrefixes.some((prefix) => rawPath.startsWith(prefix));
+    const matchesDecoded = scopedPrefixes.some((prefix) => decodedPath.startsWith(prefix));
+    if (!matchesRaw || !matchesDecoded) {
+      return null;
+    }
   }
   // Signed Telegram CDN /file/<base64> tokens can randomly contain substrings like "1X1".
   if (!isTelegramFileCdn(parsed) && SKIP_IMAGE_RE.test(trimmed)) return null;

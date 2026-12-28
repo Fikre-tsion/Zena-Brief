@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { hasGeminiKey } from './gemini';
 import type { Lang } from './sources';
 import { getCachedTtsAudio, saveCachedTtsAudio } from './store';
@@ -44,13 +45,8 @@ export type SynthesizeResult =
 
 const audioCache = new Map<string, CachedAudio>();
 
-function hashKey(value: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < value.length; i += 1) {
-    h ^= value.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(36);
+export function hashTtsCacheKey(value: string): string {
+  return createHash('sha256').update(value, 'utf8').digest('hex').slice(0, 32);
 }
 
 function writeMemCache(key: string, entry: CachedAudio): void {
@@ -181,15 +177,20 @@ export async function synthesizeSpeechAudio(args: {
   lang: Lang;
   voice: 'female' | 'male';
   geminiBudgetMs?: number;
+  persistToRedis?: boolean;
 }): Promise<SynthesizeResult> {
   const { lang, voice } = args;
-  const cleaned = cleanTextForSpeech(args.text).slice(0, TTS_MAX_INPUT_CHARS).trim();
+  // Reject oversized payloads BEFORE executing regex cleaning or normalization (H-2).
+  if (args.text.length > TTS_MAX_INPUT_CHARS) {
+    return { ok: false, status: 400, error: `Text must be at most ${TTS_MAX_INPUT_CHARS} characters.` };
+  }
+  const cleaned = cleanTextForSpeech(args.text).trim();
   if (!cleaned) {
     return { ok: false, status: 400, error: 'Empty text' };
   }
 
   const spoken = normalizeForBroadcastSpeech(cleaned, lang).slice(0, TTS_MAX_NORMALIZED_CHARS).trim();
-  const key = hashKey(`v2:${lang}:${voice}:${spoken}`);
+  const key = hashTtsCacheKey(`v3:${lang}:${voice}:${spoken}`);
 
   const memHit = audioCache.get(key);
   if (memHit) {
@@ -227,8 +228,8 @@ export async function synthesizeSpeechAudio(args: {
   }
 
   writeMemCache(key, synthesized);
-  // Persists compact MP3s (<=180 KB) to Upstash Redis without blocking the response on failure.
-  if (synthesized.contentType === 'audio/mpeg') {
+  // Only trusted prewarm jobs persist compact MP3s to shared Upstash Redis (prevents unauth L2 exhaustion/poisoning).
+  if (args.persistToRedis && synthesized.contentType === 'audio/mpeg') {
     await saveCachedTtsAudio(key, synthesized);
   }
 

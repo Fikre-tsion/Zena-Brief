@@ -101,6 +101,7 @@ async function handlePrewarm(req: NextRequest): Promise<NextResponse> {
         lang,
         voice,
         geminiBudgetMs: Math.min(9000, remaining),
+        persistToRedis: true,
       });
       if (res.ok) {
         if (res.cache === 'miss') warmed += 1;
