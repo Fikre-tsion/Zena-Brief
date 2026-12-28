@@ -38,6 +38,29 @@ interface MarketsViewProps {
 
 const CHART_W = 332;
 const CHART_H = 178;
+const MARKETS_CACHE_KEY = 'zb:markets:last:v1';
+
+function readCachedMarkets(): MarketsApiResponse | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(MARKETS_CACHE_KEY);
+    if (!raw || raw.length > 100_000) return null;
+    const parsed = JSON.parse(raw) as MarketsApiResponse;
+    if (parsed?.ok && parsed.pairs && parsed.pairs['USD/ETB']) return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedMarkets(data: MarketsApiResponse): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(MARKETS_CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // Non-fatal in restricted WebViews.
+  }
+}
 
 function formatAsOfShort(iso: string): string {
   const m = iso.match(/^\d{4}-(\d{2})-(\d{2})$/);
@@ -82,10 +105,10 @@ export function MarketsView({
     setRole(readUserRole());
   }, []);
 
-  const fetchLiveMarkets = useCallback(async () => {
+  const fetchLiveMarkets = useCallback(async (allowRetry = true) => {
     setLoadingMarkets(true);
     setMarketsError(null);
-    try {
+    const attempt = async (): Promise<MarketsApiResponse> => {
       const res = await fetch('/api/markets', { cache: 'no-store' });
       const data = (await res.json().catch(() => null)) as
         | (MarketsApiResponse & { error?: string })
@@ -94,18 +117,45 @@ export function MarketsView({
       if (!res.ok || !data || !data.ok) {
         throw new Error((data && 'error' in data && data.error) || 'Live FX feeds unavailable.');
       }
-      setMarkets(data as MarketsApiResponse);
-    } catch (err) {
-      setMarketsError(
-        err instanceof Error ? err.message : 'Could not load live FX data right now.',
-      );
+      return data as MarketsApiResponse;
+    };
+
+    try {
+      const payload = await attempt();
+      setMarkets(payload);
+      writeCachedMarkets(payload);
+    } catch {
+      if (allowRetry) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1200));
+        try {
+          const retried = await attempt();
+          setMarkets(retried);
+          writeCachedMarkets(retried);
+          return;
+        } catch {
+          // Fall through to cached fallback / clean error copy.
+        }
+      }
+      const cached = readCachedMarkets();
+      if (cached) {
+        setMarkets(cached);
+        setMarketsError(null);
+      } else {
+        setMarketsError(
+          isAm
+            ? 'የቀጥታ FX ምንጭ ለጊዜው አይገኝም። ግንኙነትዎን ያረጋግጡና እንደገና ይሞክሩ።'
+            : 'Live FX feed is temporarily unreachable. Please retry in a moment.',
+        );
+      }
     } finally {
       setLoadingMarkets(false);
     }
-  }, []);
+  }, [isAm]);
 
   useEffect(() => {
-    void fetchLiveMarkets();
+    const cached = readCachedMarkets();
+    if (cached) setMarkets(cached);
+    void fetchLiveMarkets(true);
   }, [fetchLiveMarkets]);
 
   const access = useMemo(
