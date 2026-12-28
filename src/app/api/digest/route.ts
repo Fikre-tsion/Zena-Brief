@@ -31,11 +31,17 @@ function isAuthorized(req: NextRequest): boolean {
   return secrets.includes(bearer) || secrets.includes(querySecret);
 }
 
-function getEditionInfo(slotParam: string | null): { title: string; time: string } {
+function getEditionInfo(slotParam: string | null): { slot: string; title: string; enTitle: string; time: string } {
   const slot = (slotParam ?? '').toLowerCase();
-  if (slot === 'morning') return { title: 'Morning Briefing • የጠዋት ዜና', time: '7:30 AM EAT' };
-  if (slot === 'afternoon') return { title: 'Afternoon Briefing • የከሰዓት ዜና', time: '1:00 PM EAT' };
-  if (slot === 'evening') return { title: 'Evening Briefing • የምሽት ዜና', time: '7:30 PM EAT' };
+  if (slot === 'morning') {
+    return { slot: 'morning', title: 'Morning Briefing • የጠዋት ዜና', enTitle: 'Morning Briefing', time: '7:30 AM EAT' };
+  }
+  if (slot === 'afternoon') {
+    return { slot: 'afternoon', title: 'Afternoon Briefing • የከሰዓት ዜና', enTitle: 'Afternoon Briefing', time: '1:00 PM EAT' };
+  }
+  if (slot === 'evening') {
+    return { slot: 'evening', title: 'Evening Briefing • የምሽት ዜና', enTitle: 'Evening Briefing', time: '7:30 PM EAT' };
+  }
 
   const hourStr = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Africa/Addis_Ababa',
@@ -44,9 +50,49 @@ function getEditionInfo(slotParam: string | null): { title: string; time: string
   }).format(new Date());
   const hour = Number.parseInt(hourStr, 10) || 7;
 
-  if (hour < 11) return { title: 'Morning Briefing • የጠዋት ዜና', time: '7:30 AM EAT' };
-  if (hour < 17) return { title: 'Afternoon Briefing • የከሰዓት ዜና', time: '1:00 PM EAT' };
-  return { title: 'Evening Briefing • የምሽት ዜና', time: '7:30 PM EAT' };
+  if (hour < 11) {
+    return { slot: 'morning', title: 'Morning Briefing • የጠዋት ዜና', enTitle: 'Morning Briefing', time: '7:30 AM EAT' };
+  }
+  if (hour < 17) {
+    return { slot: 'afternoon', title: 'Afternoon Briefing • የከሰዓት ዜና', enTitle: 'Afternoon Briefing', time: '1:00 PM EAT' };
+  }
+  return { slot: 'evening', title: 'Evening Briefing • የምሽት ዜና', enTitle: 'Evening Briefing', time: '7:30 PM EAT' };
+}
+
+function getOfficialPublicImage(stories: Story[]): string | undefined {
+  // Only re-host images from official public institutions (NBE, ECMA, ESX, ENA)
+  const officialIds = new Set(['nbe', 'ecma', 'esx', 'ena']);
+  for (const story of stories) {
+    for (const art of story.articles) {
+      if (!officialIds.has(art.sourceId) || !art.imageUrl) continue;
+      if (art.imageUrl.startsWith('https://')) return art.imageUrl;
+    }
+  }
+  return undefined;
+}
+
+async function fetchImageBlob(url: string): Promise<{ blob: Blob; filename: string } | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; ZenaBriefBot/1.0)',
+        Accept: 'image/png,image/jpeg,image/webp,image/*',
+      },
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const contentType = res.headers.get('content-type') ?? '';
+    if (!contentType.startsWith('image/')) return null;
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength < 1024 || buf.byteLength > 8 * 1024 * 1024) return null;
+    const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
+    return { blob: new Blob([buf], { type: contentType }), filename: `card.${ext}` };
+  } catch {
+    return null;
+  }
 }
 
 function formatDigestCaption(
@@ -94,7 +140,6 @@ async function handleDigest(req: NextRequest) {
     );
   }
 
-  // Always refresh feeds before scheduled broadcasts so Afternoon & Evening have the latest stories
   await runIngest(null);
   const snapshot = await getLatest();
 
@@ -113,26 +158,55 @@ async function handleDigest(req: NextRequest) {
 
   const edition = getEditionInfo(req.nextUrl.searchParams.get('slot'));
   const caption = formatDigestCaption(topStories, dateLabel, edition);
-  const brandBanner = ['https://zena-brief', '.vercel.app/zena-banner.jpg'].join('');
+
+  // Pick a Latin/English headline for clean Edge font rendering on the dynamic OG card
+  const leadStory = topStories[0];
+  const cardHeadline =
+    leadStory.summary?.en ||
+    leadStory.articles.find((a) => a.lang === 'en')?.title ||
+    cleanHeadline(leadStory.articles[0].title);
+  const cardSource = leadStory.articles[0].sourceName;
+
+  const baseAppUrl = ['https://zena-brief', '.vercel.app'].join('');
+  const ogParams = new URLSearchParams({
+    slot: edition.slot,
+    edition: `${edition.enTitle} · ${edition.time}`,
+    date: dateLabel,
+    headline: cardHeadline,
+    source: cardSource,
+  });
+  const dynamicCardUrl = `${baseAppUrl}/api/og/digest?${ogParams.toString()}`;
+  const officialPhotoUrl = getOfficialPublicImage(topStories);
+  const chosenImageUrl = officialPhotoUrl ?? dynamicCardUrl;
+
   const miniAppUrl = ['https://t.me', '/ZenaBriefBot/app'].join('');
   const botBase = ['https://api.telegram', '.org/bot', token].join('');
 
   if (req.nextUrl.searchParams.get('dryRun') === '1') {
-    return NextResponse.json({ ok: true, dryRun: true, edition, chatId, caption });
+    return NextResponse.json({ ok: true, dryRun: true, edition, chosenImageUrl, caption });
+  }
+
+  const form = new FormData();
+  form.append('chat_id', chatId);
+  form.append('caption', caption);
+  form.append('parse_mode', 'HTML');
+  form.append(
+    'reply_markup',
+    JSON.stringify({
+      inline_keyboard: [[{ text: '📲 Open Full Briefing & Ask AI →', url: miniAppUrl }]],
+    }),
+  );
+
+  const blobData = await fetchImageBlob(chosenImageUrl);
+  if (blobData) {
+    form.append('photo', blobData.blob, blobData.filename);
+  } else {
+    form.append('photo', `${baseAppUrl}/zena-banner.jpg`);
   }
 
   const photoRes = await fetch(`${botBase}/sendPhoto`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: chatId,
-      photo: brandBanner,
-      caption,
-      parse_mode: 'HTML',
-      reply_markup: {
-        inline_keyboard: [[{ text: '📲 Open Full Briefing & Ask AI →', url: miniAppUrl }]],
-      },
-    }),
+    body: form,
   });
 
   const photoJson = await photoRes.json();
@@ -143,6 +217,7 @@ async function handleDigest(req: NextRequest) {
   return NextResponse.json({
     ok: true,
     edition: edition.title,
+    imageSource: officialPhotoUrl ? 'official_public_press' : 'dynamic_headline_card',
     sentTo: chatId,
     messageId: photoJson.result?.message_id,
     storiesSent: topStories.length,
