@@ -8,7 +8,8 @@ export async function GET(req: NextRequest) {
   const edition = searchParams.get('edition') || 'Morning Briefing';
   const date = searchParams.get('date') || 'Addis Ababa · EAT';
   const headline = (searchParams.get('headline') || 'Ethiopian Market & Policy Briefing').slice(0, 120);
-  const source = searchParams.get('source') || '13 Verified Sources';
+  const source = searchParams.get('source') || 'Zena Brief';
+  const sourcesCount = (searchParams.get('sourcesCount') || '38').replace(/[^\d]/g, '').slice(0, 3) || '38';
   const slot = (searchParams.get('slot') || 'morning').toLowerCase();
 
   // Distinct color palette for Morning, Afternoon, and Evening editions
@@ -118,7 +119,7 @@ export async function GET(req: NextRequest) {
         >
           <span>{date}</span>
           <span style={{ color: theme.accent, fontWeight: 700 }}>
-            13 Verified Sources · Grounded AI Q&amp;A · @ZenaBriefBot
+            {sourcesCount} Verified Sources · Grounded AI Q&amp;A · @ZenaBriefBot
           </span>
         </div>
       </div>

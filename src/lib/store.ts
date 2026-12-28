@@ -19,6 +19,7 @@ const HISTORY_KEY = 'zena:history';
 const ML_CORPUS_KEY = 'zena:ml:corpus';
 const ML_WEIGHTS_KEY = 'zena:ml:weights';
 const CHAPA_TX_PREFIX = 'zena:chapa:tx:';
+const DIGEST_SLOT_PREFIX = 'zena:digest:sent:';
 const INGEST_LOCK_KEY = 'zena:ingest:lock';
 const RATE_LIMIT_PREFIX = 'zena:rl:';
 const HISTORY_MAX = 600;
@@ -80,6 +81,7 @@ interface MemoryStore {
   mlCorpus?: CorpusModel | null;
   mlReranker?: OnlineRerankerState | null;
   chapaTxs?: Map<string, ChapaPaymentRecord>;
+  digestSlots?: Map<string, number>;
 }
 
 // globalThis survives hot reloads and warm serverless invocations.
@@ -92,8 +94,10 @@ const memory: MemoryStore = (globalStore.zenaMemory ??= {
   mlCorpus: null,
   mlReranker: null,
   chapaTxs: new Map(),
+  digestSlots: new Map(),
 });
 memory.chapaTxs ??= new Map();
+memory.digestSlots ??= new Map();
 memory.rateLimits ??= new Map();
 memory.lock ??= null;
 memory.mlCorpus ??= null;
@@ -454,4 +458,40 @@ export async function saveChapaPayment(record: ChapaPaymentRecord): Promise<void
   memory.chapaTxs.set(record.paymentReference, record);
   const key = `${CHAPA_TX_PREFIX}${record.paymentReference.slice(0, 80)}`;
   await redis(['SET', key, JSON.stringify(record), 'EX', KEEP_SECONDS]);
+}
+
+/**
+ * Idempotently claims a Telegram digest slot (e.g. `2026-12-28:morning`) so
+ * overlapping Vercel Cron + GitHub Actions triggers never double-post.
+ */
+export async function claimDigestSlot(slotKey: string, ttlSeconds = 12 * 60 * 60): Promise<boolean> {
+  const safeKey = slotKey.replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 64);
+  if (!safeKey) return false;
+  const safeTtl = Math.max(60, Math.floor(ttlSeconds));
+  const now = Date.now();
+
+  if (persistence === 'upstash') {
+    const res = await redis<string | null>([
+      'SET',
+      `${DIGEST_SLOT_PREFIX}${safeKey}`,
+      String(now),
+      'NX',
+      'EX',
+      safeTtl,
+    ]);
+    if (res.ok) {
+      if (res.result === 'OK') {
+        memory.digestSlots ??= new Map();
+        memory.digestSlots.set(safeKey, now + safeTtl * 1000);
+        return true;
+      }
+      return false;
+    }
+  }
+
+  memory.digestSlots ??= new Map();
+  const existingExp = memory.digestSlots.get(safeKey);
+  if (existingExp && existingExp > now) return false;
+  memory.digestSlots.set(safeKey, now + safeTtl * 1000);
+  return true;
 }

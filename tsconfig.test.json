@@ -17,6 +17,7 @@
     "src/lib/ask-guard.ts",
     "src/lib/chapa.ts",
     "src/lib/cluster.ts",
+    "src/lib/digest.ts",
     "src/lib/fetcher.ts",
     "src/lib/figma-helpers.ts",
     "src/lib/format.ts",
