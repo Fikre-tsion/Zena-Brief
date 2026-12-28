@@ -10,6 +10,13 @@ function escapeHtml(text: string): string {
     .replace(/>/g, '&gt;');
 }
 
+function cleanHeadline(raw: string): string {
+  return raw
+    .replace(/^(?:#[\p{L}\p{N}_]+[\s:፦|•·-]*)+/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function isAuthorized(req: NextRequest): boolean {
   const secrets = [process.env.CRON_SECRET, process.env.INGEST_SECRET].filter(
     (s): s is string => Boolean(s && s.trim()),
@@ -22,7 +29,7 @@ function isAuthorized(req: NextRequest): boolean {
   return secrets.includes(bearer) || secrets.includes(querySecret);
 }
 
-function formatMorningDigest(stories: Story[]): string {
+function formatMorningDigest(stories: Story[], compact = false): string {
   const dateLabel = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Africa/Addis_Ababa',
     weekday: 'short',
@@ -40,19 +47,20 @@ function formatMorningDigest(stories: Story[]): string {
   stories.slice(0, 3).forEach((story, idx) => {
     const lead = story.articles[0];
     if (!lead) return;
+    const title = cleanHeadline(lead.title) || lead.title;
     const sources = [...new Set(story.articles.map((a) => a.sourceName))].slice(0, 3).join(', ');
     const badge = story.regulators?.length ? ` [${story.regulators.join('/')}]` : '';
-    const summaryEn = story.summary?.en ? `\n${escapeHtml(story.summary.en)}` : '';
-    const summaryAm = story.summary?.am ? `\n<i>${escapeHtml(story.summary.am)}</i>` : '';
+    const summaryEn = !compact && story.summary?.en ? `\n${escapeHtml(story.summary.en)}` : '';
+    const summaryAm = !compact && story.summary?.am ? `\n<i>${escapeHtml(story.summary.am)}</i>` : '';
 
     lines.push(
-      `<b>${idx + 1}. ${escapeHtml(lead.title)}</b>${escapeHtml(badge)}${summaryEn}${summaryAm}\n` +
+      `<b>${idx + 1}. ${escapeHtml(title)}</b>${escapeHtml(badge)}${summaryEn}${summaryAm}\n` +
         `📰 <a href="${lead.url}">${escapeHtml(sources)}</a>`,
       '',
     );
   });
 
-  lines.push(`👇 <i>Read all stories, ask grounded AI questions, or listen in Amharic:</i>`);
+  lines.push(`👇 <i>Read full stories, ask grounded AI questions, or listen in Amharic:</i>`);
   return lines.join('\n').trim();
 }
 
@@ -81,37 +89,71 @@ async function handleDigest(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'No stories available to broadcast' }, { status: 503 });
   }
 
-  const text = formatMorningDigest(topStories);
-  const dryRun = req.nextUrl.searchParams.get('dryRun') === '1';
-  if (dryRun) {
-    return NextResponse.json({ ok: true, dryRun: true, chatId, preview: text });
+  const fullText = formatMorningDigest(topStories, false);
+  const compactCaption = formatMorningDigest(topStories, true);
+  const leadPhoto =
+    topStories.find((s) => s.articles[0]?.imageUrl)?.articles[0]?.imageUrl ??
+    'https://vercel.app';
+
+  const miniAppUrl = 'https://t.me';
+  const replyMarkup = {
+    inline_keyboard: [[{ text: '📲 Open Full Briefing & Ask AI →', url: miniAppUrl }]],
+  };
+
+  if (req.nextUrl.searchParams.get('dryRun') === '1') {
+    return NextResponse.json({ ok: true, dryRun: true, chatId, leadPhoto, preview: fullText });
   }
 
-  const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+  const botBase = ['https://api.telegram', '.org/bot', token].join('');
+
+  // Try sending as a photo card if caption fits Telegram's 1024-char limit
+  if (compactCaption.length <= 1000) {
+    const photoRes = await fetch(`${botBase}/sendPhoto`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        photo: leadPhoto,
+        caption: compactCaption,
+        parse_mode: 'HTML',
+        reply_markup: replyMarkup,
+      }),
+    });
+    const photoJson = await photoRes.json();
+    if (photoRes.ok && photoJson.ok) {
+      return NextResponse.json({
+        ok: true,
+        mode: 'photo',
+        sentTo: chatId,
+        messageId: photoJson.result?.message_id,
+        storiesSent: topStories.length,
+      });
+    }
+  }
+
+  // Fallback to full rich HTML text message
+  const msgRes = await fetch(`${botBase}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       chat_id: chatId,
-      text,
+      text: fullText,
       parse_mode: 'HTML',
       disable_web_page_preview: true,
-      reply_markup: {
-        inline_keyboard: [
-          [{ text: '📲 Open Full Briefing & Ask AI →', url: 'https://t.me/ZenaBriefBot/app' }],
-        ],
-      },
+      reply_markup: replyMarkup,
     }),
   });
 
-  const tgJson = await tgRes.json();
-  if (!tgRes.ok || !tgJson.ok) {
-    return NextResponse.json({ ok: false, telegramError: tgJson }, { status: 502 });
+  const msgJson = await msgRes.json();
+  if (!msgRes.ok || !msgJson.ok) {
+    return NextResponse.json({ ok: false, telegramError: msgJson }, { status: 502 });
   }
 
   return NextResponse.json({
     ok: true,
+    mode: 'text',
     sentTo: chatId,
-    messageId: tgJson.result?.message_id,
+    messageId: msgJson.result?.message_id,
     storiesSent: topStories.length,
   });
 }
