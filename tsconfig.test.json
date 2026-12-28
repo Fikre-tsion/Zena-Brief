@@ -27,6 +27,7 @@
     "src/lib/gemini.ts",
     "src/lib/global-intel.ts",
     "src/lib/image-policy.ts",
+    "src/lib/ingest.ts",
     "src/lib/markets-data.ts",
     "src/lib/markets-parse.ts",
     "src/lib/markets-service.ts",
@@ -38,6 +39,7 @@
     "src/lib/story-helpers.ts",
     "src/lib/telegram.ts",
     "src/lib/tts.ts",
+    "src/lib/tts-server.ts",
     "src/lib/wav.ts"
   ]
 }

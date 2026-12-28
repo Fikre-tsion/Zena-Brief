@@ -187,7 +187,68 @@ describe('Deterministic FX tools, stale/missing data & math safety (copilot-tool
     assert.equal(calcFx({ kind: 'sbb96_exposure', tier1CapitalEtb: 100, netOpenFxEtb: Number.POSITIVE_INFINITY }).ok, false);
 
     assert.deepEqual(parseCalcQuery('/calc 1000 USD'), { kind: 'convert', amount: 1000, currency: 'USD', toEtb: true });
-    assert.deepEqual(parseCalcQuery('/calc SBB/96 20B tier 1 4.5B'), { kind: 'sbb96_exposure', tier1B: 20, openFxB: 4.5 });
+    assert.deepEqual(parseCalcQuery('/calc 1.5B USD'), { kind: 'convert', amount: 1_500_000_000, currency: 'USD', toEtb: true });
+    assert.deepEqual(parseCalcQuery('/calc SBB/96 20B tier 1 4.5B'), {
+      kind: 'sbb96_exposure',
+      tier1Etb: 20_000_000_000,
+      openFxEtb: 4_500_000_000,
+    });
+    // C-1 regressions: M vs B scaling, raw ETB, directive code 96 not parsed as Tier 1!
+    assert.deepEqual(parseCalcQuery('SBB/96 20B tier 1 500M open'), {
+      kind: 'sbb96_exposure',
+      tier1Etb: 20_000_000_000,
+      openFxEtb: 500_000_000,
+    });
+    assert.deepEqual(parseCalcQuery('SBB/96 20,000,000,000 tier 1 4,500,000,000'), {
+      kind: 'sbb96_exposure',
+      tier1Etb: 20_000_000_000,
+      openFxEtb: 4_500_000_000,
+    });
+    assert.deepEqual(parseCalcQuery('SBB/96 tier 1 20B open 4.5B'), {
+      kind: 'sbb96_exposure',
+      tier1Etb: 20_000_000_000,
+      openFxEtb: 4_500_000_000,
+    });
+    assert.deepEqual(parseCalcQuery('SBB/96 20000M tier 1 4500M'), {
+      kind: 'sbb96_exposure',
+      tier1Etb: 20_000_000_000,
+      openFxEtb: 4_500_000_000,
+    });
+    // H-1 regressions: negative conversions rejected, signed SBB/96 short preserved, FX->FX rejected!
+    assert.equal(parseCalcQuery('/calc -100 USD')?.kind, 'invalid');
+    assert.equal(parseCalcQuery('/calc 1000 USD to EUR')?.kind, 'invalid');
+    assert.equal(parseCalcQuery('/calc 1000 EUR to USD')?.kind, 'invalid');
+    assert.deepEqual(parseCalcQuery('SBB/96 20B tier 1 -4.5B open'), {
+      kind: 'sbb96_exposure',
+      tier1Etb: 20_000_000_000,
+      openFxEtb: -4_500_000_000,
+    });
+    // Residual edge cases verified by fresh independent audit:
+    assert.deepEqual(parseCalcQuery('/calc SBB/96 500M open 20B tier 1'), {
+      kind: 'sbb96_exposure',
+      tier1Etb: 20_000_000_000,
+      openFxEtb: 500_000_000,
+    });
+    assert.deepEqual(parseCalcQuery('/calc SBB/96 4.5B open FX 20B tier 1'), {
+      kind: 'sbb96_exposure',
+      tier1Etb: 20_000_000_000,
+      openFxEtb: 4_500_000_000,
+    });
+    assert.deepEqual(parseCalcQuery('/calc SBB/96 net open FX 4.5B tier 1 20B'), {
+      kind: 'sbb96_exposure',
+      tier1Etb: 20_000_000_000,
+      openFxEtb: 4_500_000_000,
+    });
+    assert.deepEqual(parseCalcQuery('/calc SBB/96 20b tier-1 4.5b open'), {
+      kind: 'sbb96_exposure',
+      tier1Etb: 20_000_000_000,
+      openFxEtb: 4_500_000_000,
+    });
+    assert.equal(parseCalcQuery('/calc 1e9 USD')?.kind, 'invalid');
+    assert.equal(parseCalcQuery('/calc 1000 USD -> EUR')?.kind, 'invalid');
+    assert.equal(parseCalcQuery('/calc 1000 USD → EUR')?.kind, 'invalid');
+    assert.equal(parseCalcQuery('/calc 1000 USD to 500 EUR')?.kind, 'invalid');
+    assert.equal(parseCalcQuery('/calc 1000 USD EUR')?.kind, 'invalid');
 
     const cap = getBankCapitalTool(true);
     assert.equal(cap.activeUniversalFloorB, ACTIVE_UNIVERSAL_BANK_CAPITAL_FLOOR_B);
