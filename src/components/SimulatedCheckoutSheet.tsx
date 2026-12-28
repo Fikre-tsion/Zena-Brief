@@ -2,12 +2,36 @@
 
 import { useEffect, useState } from 'react';
 import type { ProProvider } from '@/lib/prefs';
+import {
+  buildReceiptFromVerify,
+  loadLastReceipt,
+  saveLastReceipt,
+  type ChapaVerifyPayload,
+  type TransactionReceipt,
+} from '@/lib/receipt';
 import type { Lang } from '@/lib/sources';
 import { getTelegram, isTelegramContext, openExternal, triggerHaptic } from '@/lib/telegram';
 import { IconArrowRight, IconBuilding, IconCheck, IconShield } from './figma/ModernIcons';
 import { IconX } from './Icons';
 
 export const PENDING_CHAPA_KEY = 'zb:chapa:pending';
+const ALLOWED_CHAPA_HOSTS = new Set(['checkout.chapa.global', 'checkout.chapa.co']);
+
+function isAllowedChapaCheckoutUrl(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false;
+  try {
+    const parsed = new URL(raw.trim());
+    return (
+      parsed.protocol === 'https:' &&
+      !parsed.username &&
+      !parsed.password &&
+      (parsed.port === '' || parsed.port === '443') &&
+      ALLOWED_CHAPA_HOSTS.has(parsed.hostname.toLowerCase())
+    );
+  } catch {
+    return false;
+  }
+}
 
 export interface PendingChapaTx {
   paymentReference: string;
@@ -15,6 +39,7 @@ export interface PendingChapaTx {
   checkoutUrl: string;
   planTier: 'pro' | 'enterprise';
   amount: number;
+  testMode?: boolean;
   createdAt: string;
 }
 
@@ -25,7 +50,8 @@ interface SimulatedCheckoutSheetProps {
   planTier?: 'pro' | 'enterprise';
   userId?: string;
   firstName?: string | null;
-  onConfirm: (provider: ProProvider) => void;
+  onConfirm: (provider: ProProvider, receipt?: TransactionReceipt) => void;
+  onViewReceipt?: (receipt: TransactionReceipt) => void;
   onClose: () => void;
   onRequestTeamAccess?: () => void;
 }
@@ -37,6 +63,7 @@ export function SimulatedCheckoutSheet({
   userId,
   firstName,
   onConfirm,
+  onViewReceipt,
   onClose,
   onRequestTeamAccess,
 }: SimulatedCheckoutSheetProps) {
@@ -47,6 +74,7 @@ export function SimulatedCheckoutSheet({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [pendingTx, setPendingTx] = useState<PendingChapaTx | null>(null);
+  const [savedReceipt, setSavedReceipt] = useState<TransactionReceipt | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -55,14 +83,26 @@ export function SimulatedCheckoutSheet({
     setVerifying(false);
     setErrorMsg(null);
     setStatusNote(null);
+    setSavedReceipt(loadLastReceipt());
 
     try {
       const raw = window.localStorage.getItem(PENDING_CHAPA_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as PendingChapaTx;
-        if (parsed?.paymentReference && parsed?.checkoutUrl && parsed.planTier === planTier) {
+        if (
+          parsed?.paymentReference &&
+          isAllowedChapaCheckoutUrl(parsed.checkoutUrl) &&
+          parsed.planTier === planTier
+        ) {
           setPendingTx(parsed);
         } else {
+          if (!isAllowedChapaCheckoutUrl(parsed?.checkoutUrl)) {
+            try {
+              window.localStorage.removeItem(PENDING_CHAPA_KEY);
+            } catch {
+              // Non-fatal.
+            }
+          }
           setPendingTx(null);
         }
       } else {
@@ -98,6 +138,7 @@ export function SimulatedCheckoutSheet({
     setSubmitting(true);
     setErrorMsg(null);
     setStatusNote(null);
+    setSavedReceipt(loadLastReceipt());
     triggerHaptic('medium');
 
     const trimmed = contact.trim();
@@ -121,19 +162,26 @@ export function SimulatedCheckoutSheet({
         paymentReference?: string;
         merchantReference?: string;
         amount?: number;
+        testMode?: boolean;
         error?: string;
       } | null;
 
-      if (!res.ok || !data?.ok || !data.checkoutUrl || !data.paymentReference) {
+      if (
+        !res.ok ||
+        !data?.ok ||
+        !isAllowedChapaCheckoutUrl(data.checkoutUrl) ||
+        !data.paymentReference
+      ) {
         throw new Error(data?.error || 'Could not start Chapa checkout.');
       }
 
       const nextTx: PendingChapaTx = {
         paymentReference: data.paymentReference,
         merchantReference: data.merchantReference ?? data.paymentReference,
-        checkoutUrl: data.checkoutUrl,
+        checkoutUrl: data.checkoutUrl.trim(),
         planTier,
         amount: data.amount ?? (isEnterprise ? 9999 : 199),
+        testMode: data.testMode !== false,
         createdAt: new Date().toISOString(),
       };
 
@@ -174,6 +222,7 @@ export function SimulatedCheckoutSheet({
     setVerifying(true);
     setErrorMsg(null);
     setStatusNote(null);
+    setSavedReceipt(loadLastReceipt());
     triggerHaptic('light');
 
     try {
@@ -181,18 +230,34 @@ export function SimulatedCheckoutSheet({
         `/api/chapa/verify?ref=${encodeURIComponent(pendingTx.paymentReference)}`,
         { cache: 'no-store' },
       );
-      const data = (await res.json().catch(() => null)) as {
-        ok?: boolean;
-        paid?: boolean;
-        status?: string;
-        error?: string;
-      } | null;
+      const data = (await res.json().catch(() => null)) as (ChapaVerifyPayload & { error?: string }) | null;
 
       if (!res.ok || !data?.ok) {
         throw new Error(data?.error || 'Could not verify Chapa payment right now.');
       }
 
       if (data.paid) {
+        if (
+          data.amountValid !== true ||
+          data.currency !== 'ETB' ||
+          data.planTier !== pendingTx.planTier
+        ) {
+          throw new Error(
+            isAm
+              ? 'የክፍያው እቅድ ወይም መጠን ከተጠበቀው ጋር አይመሳሰልም።'
+              : 'Verified payment plan or amount does not match this checkout.',
+          );
+        }
+        const receipt = buildReceiptFromVerify(data, {
+          planTier: pendingTx.planTier,
+          amount: pendingTx.amount,
+          paymentReference: pendingTx.paymentReference,
+          merchantReference: pendingTx.merchantReference,
+          payerName: firstName,
+          payerContact: contact.trim() || null,
+        });
+        saveLastReceipt(receipt);
+        setSavedReceipt(receipt);
         try {
           window.localStorage.removeItem(PENDING_CHAPA_KEY);
         } catch {
@@ -200,7 +265,7 @@ export function SimulatedCheckoutSheet({
         }
         setPendingTx(null);
         triggerHaptic('success');
-        onConfirm('chapa');
+        onConfirm('chapa', receipt);
         return;
       }
 
@@ -365,7 +430,11 @@ export function SimulatedCheckoutSheet({
                   type="button"
                   className="zf-checkout-rail"
                   style={{ flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', fontSize: 12.5, fontWeight: 700 }}
-                  onClick={() => openExternal(pendingTx.checkoutUrl)}
+                  onClick={() => {
+                    if (isAllowedChapaCheckoutUrl(pendingTx.checkoutUrl)) {
+                      openExternal(pendingTx.checkoutUrl);
+                    }
+                  }}
                 >
                   {isAm ? 'እንደገና ክፈት' : 'Reopen checkout'}
                 </button>
@@ -430,15 +499,43 @@ export function SimulatedCheckoutSheet({
             </div>
           )}
 
-          {/* Honest disclosure */}
+          {/* Honest disclosure driven by server testMode when known */}
           <div className="zf-checkout-note" role="note">
             <IconShield size={15} style={{ flexShrink: 0, color: 'var(--mute)' }} />
             <span lang={ui}>
-              {isAm
-                ? 'የሙከራ ሁኔታ — ምንም እውነተኛ ገንዘብ አይቀነስም። ክፍያው በሰርቨር በኩል ይረጋገጣል።'
-                : 'Test mode — no real money leaves any account. Payment status is verified server-side.'}
+              {pendingTx?.testMode === false
+                ? isAm
+                  ? 'ቀጥታ የቻፓ ክፍያ — ከክፍያ በኋላ የግብይት ሪፖርት / PNG ደረሰኝ ይዘጋጃል።'
+                  : 'Live Chapa checkout — verified payments generate a downloadable transaction report & PNG receipt.'
+                : isAm
+                  ? 'የሙከራ ሁኔታ — ምንም እውነተኛ ገንዘብ አይቀነስም። ከክፍያ በኋላ የግብይት ሪፖርት / PNG ደረሰኝ ይዘጋጃል።'
+                  : 'Test mode — no real money leaves any account. Verified payments generate a downloadable transaction report & PNG receipt.'}
             </span>
           </div>
+
+          {savedReceipt && onViewReceipt && (
+            <button
+              type="button"
+              className="zf-checkout-rail"
+              style={{
+                width: '100%',
+                minHeight: 38,
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 12.5,
+                fontWeight: 600,
+                color: 'var(--link)',
+              }}
+              onClick={() => {
+                triggerHaptic('light');
+                onViewReceipt(savedReceipt);
+              }}
+            >
+              {isAm
+                ? `የመጨረሻውን የግብይት ሪፖርት ይመልከቱ (${savedReceipt.merchantReference})`
+                : `View last transaction report (${savedReceipt.merchantReference})`}
+            </button>
+          )}
         </div>
 
         <div className="zb-sheet-footer" style={{ backgroundColor: 'var(--paper)', borderTopColor: 'var(--line)', flexDirection: 'column', gap: 10 }}>
@@ -499,7 +596,7 @@ export function SimulatedCheckoutSheet({
                   {isAm ? 'ለባንኮች፣ የሕግ ቢሮዎች እና ቡድኖች' : 'For Banks, Law Firms & Teams'}
                 </div>
                 <div style={{ fontSize: 11.5, color: 'var(--mute)', lineHeight: '16px' }} lang={ui}>
-                  {isAm ? 'ብዙ መቀመጫዎች እና ብጁ ክትትል' : 'Bulk seats & custom regulatory watchlists'}
+                  {isAm ? 'ብዙ መቀመጫዎች · ስክሪንሾት ወይም ማጣቀሻ ለ@ZenaBriefBot ይላኩ' : 'Bulk seats · Send receipt or screenshot to @ZenaBriefBot'}
                 </div>
               </div>
             </div>
