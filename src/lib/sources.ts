@@ -147,6 +147,31 @@ export interface AskResponse {
   modelUsed?: string;
   corpusCount?: number;
   retrieval?: AskRetrievalMeta;
+  modeUsed?: 'brief' | 'simple' | 'analogy' | 'diagram' | 'quant';
+  slash?: '/fx' | '/compare' | '/calc' | '/diagram' | '/directive' | '/simple' | '/analogy';
+  visuals?: unknown[];
+  trace?: {
+    toolsRun: string[];
+    sourcesCount: number;
+    calcUsed: boolean;
+    guardrailMs: number;
+    totalMs: number;
+    abstainedLocally: boolean;
+    zeroLlm: boolean;
+    regulatoryConflicts?: string[];
+    staleData?: boolean;
+    missingBanks?: string[];
+  };
+  disclaimer?: string;
+  droppedVisuals?: number;
+  regulatoryRefs?: Array<{
+    code: string;
+    status: 'active' | 'amended' | 'repealed' | 'proposed_draft';
+    effectiveDate: string;
+    article: string;
+    verificationStatus: string;
+    url: string;
+  }>;
 }
 
 /**

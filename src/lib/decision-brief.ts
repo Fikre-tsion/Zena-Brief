@@ -161,6 +161,7 @@ export function formatDecisionBriefCopy(
   answer: string,
   citations: ReadonlyArray<Pick<AskCitation, 'sourceName' | 'title' | 'url'>>,
   ui: Lang = 'en',
+  disclaimer?: string,
 ): string {
   const cleanQ = question.trim();
   const parsed = parseDecisionBrief(answer);
@@ -189,6 +190,11 @@ export function formatDecisionBriefCopy(
       lines.push(`[${i + 1}] ${c.title} (${c.sourceName})`);
       lines.push(`    ${c.url}`);
     });
+  }
+
+  if (disclaimer && disclaimer.trim()) {
+    lines.push('');
+    lines.push(disclaimer.trim());
   }
 
   lines.push('');
