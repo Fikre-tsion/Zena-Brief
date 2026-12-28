@@ -277,7 +277,7 @@ const EN_COPY: Copy = {
     submit: 'Ask',
     thinking: 'Checking today’s sources…',
     quotaLeft: (left, limit) => `${left}/${limit} free asks today`,
-    quotaReached: 'Daily free limit reached. Activate Pro Preview for unlimited asks.',
+    quotaReached: 'Daily free limit reached. Upgrade to Pro for 150 AI narrative turns/month.',
     quotaReachedCta: 'Open Pro Preview',
     examplesTitle: 'Try asking',
     examples: [

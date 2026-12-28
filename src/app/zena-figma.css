@@ -7102,6 +7102,383 @@ html[data-theme='dark'] .zf-pub-tier-chip.is-muted {
   line-height: 1;
 }
 
+/* Specialized FX Copilot controls (strictly bounded for 390x844 mobile WebViews) */
+.zf-cp-mode-bar {
+  display: flex;
+  gap: 6px;
+  padding: 2px 18px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.zf-cp-mode-bar::-webkit-scrollbar {
+  display: none;
+}
+.zf-cp-mode-chip {
+  appearance: none;
+  border: 1px solid var(--line);
+  background-color: var(--card);
+  color: var(--mute);
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.zf-cp-mode-chip.is-active {
+  background-color: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+.zf-cp-trace-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.zf-cp-trace-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--line);
+  background-color: var(--soft);
+  color: var(--mute);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  align-self: flex-start;
+  max-width: 100%;
+}
+.zf-cp-trace-detail {
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background-color: var(--paper);
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--body);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.zf-cp-reg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.zf-cp-reg-chip {
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  padding: 7px 10px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  background-color: var(--soft);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.zf-cp-reg-chip.is-active {
+  border-color: rgba(22, 163, 74, 0.35);
+  background-color: rgba(22, 163, 74, 0.06);
+}
+.zf-cp-reg-chip.is-proposed_draft,
+.zf-cp-reg-chip.is-amended {
+  border-color: rgba(217, 119, 6, 0.4);
+  background-color: rgba(217, 119, 6, 0.08);
+}
+.zf-cp-reg-chip.is-repealed {
+  border-color: rgba(185, 28, 28, 0.35);
+  background-color: rgba(185, 28, 28, 0.07);
+}
+.zf-cp-reg-sub {
+  font-size: 10.5px;
+  color: var(--mute);
+  margin-top: 2px;
+}
+
+.zf-cp-visuals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.zf-cp-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.zf-cp-kpi-cell {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 10px;
+  background-color: var(--paper);
+  min-width: 0;
+}
+.zf-cp-kpi-label {
+  font-size: 10.5px;
+  color: var(--mute);
+  font-weight: 600;
+}
+.zf-cp-kpi-value {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.zf-cp-kpi-src {
+  font-size: 10px;
+  color: var(--mute);
+  margin-top: 2px;
+}
+
+.zf-cp-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  background-color: var(--paper);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.zf-cp-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.zf-cp-card-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.zf-cp-card-src {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mute);
+  white-space: nowrap;
+}
+.zf-cp-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--mute);
+  flex-wrap: wrap;
+}
+
+.zf-cp-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.zf-cp-bar-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 40px;
+  align-items: center;
+  gap: 7px;
+}
+.zf-cp-bar-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zf-cp-bar-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background-color: var(--soft);
+  overflow: hidden;
+}
+.zf-cp-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+.zf-cp-bar-target {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  border-left: 1.5px dashed #92400e;
+  z-index: 2;
+}
+.zf-cp-bar-num {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: right;
+}
+
+.zf-cp-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.zf-cp-flow-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.zf-cp-flow-node {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+.zf-cp-flow-label {
+  font-size: 12px;
+  font-weight: 700;
+}
+.zf-cp-flow-detail {
+  font-size: 11px;
+  color: var(--body);
+  margin-top: 2px;
+}
+.zf-cp-flow-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--mute);
+  padding: 1px 0;
+}
+.zf-cp-flow-edge {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.zf-cp-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.zf-cp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  min-width: 260px;
+}
+.zf-cp-table th,
+.zf-cp-table td {
+  padding: 6px 6px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.zf-cp-table th {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--mute);
+}
+.zf-cp-table tr:last-child td {
+  border-bottom: none;
+}
+
+.zf-cp-disclaimer {
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--mute);
+  padding: 6px 9px;
+  border-radius: 8px;
+  background-color: var(--soft);
+  border: 1px solid var(--line);
+}
+
+.zf-cp-mini-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background-color: var(--paper);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.zf-cp-reexplain-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.zf-cp-reexplain-chip {
+  appearance: none;
+  border: 1px solid var(--line);
+  background-color: var(--soft);
+  color: var(--body);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.zf-cp-slash-tray {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background-color: var(--card);
+  overflow: hidden;
+}
+.zf-cp-slash-item {
+  appearance: none;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  cursor: pointer;
+  text-align: left;
+}
+.zf-cp-slash-item:last-child {
+  border-bottom: none;
+}
+.zf-cp-slash-cmd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--link);
+}
+.zf-cp-slash-desc {
+  font-size: 12px;
+  color: var(--mute);
+}
+.zf-cp-slash-toggle {
+  appearance: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background-color: var(--soft);
+  color: var(--link);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .zf-view-enter,
   .zf-detail-enter,

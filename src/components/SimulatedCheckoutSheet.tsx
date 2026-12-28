@@ -364,16 +364,16 @@ export function SimulatedCheckoutSheet({
                 <IconCheck size={14} style={{ color: 'var(--green-ink)', flexShrink: 0 }} />
                 <span>
                   {isAm
-                    ? 'ሙሉ FX ምት፣ የNBE መመሪያ ራዳር እና ካፒታል ገበታዎች'
-                    : 'Full FX Pulse, Compliance Radar & 15B Capital charts'}
+                    ? 'ሙሉ FX ምት፣ የNBE መመሪያ ራዳር እና ካፒታል (15B ረቂቅ) ገበታዎች'
+                    : 'Full FX Pulse, Compliance Radar & Bank Capital (15B draft) charts'}
                 </span>
               </li>
               <li lang={ui}>
                 <IconCheck size={14} style={{ color: 'var(--green-ink)', flexShrink: 0 }} />
                 <span>
                   {isAm
-                    ? 'ያልተገደበ Ask AI በምንጭ ማገናኛዎች እና የውሳኔ ቅጂ'
-                    : 'Unlimited grounded Ask AI & Decision Brief copy'}
+                    ? 'በወር 150 የAsk AI ትንታኔ + ፈጣን FX/ካልክ መሣሪያዎች'
+                    : '150 grounded Ask AI narrative turns/mo + FX tools'}
                 </span>
               </li>
               <li lang={ui}>

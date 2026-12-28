@@ -163,8 +163,8 @@ export function ProPreviewView({
             <IconCheck size={15} className="zb-tier-check" />
             <span>
               {ui === 'am'
-                ? 'ያልተገደበ የAI ዜና ጥያቄ (በእንግሊዝኛ እና አማርኛ)'
-                : 'Unlimited grounded Ask News in English & Amharic'}
+                ? 'በወር 150 የAI ዜና ጥያቄዎች (በእንግሊዝኛ እና አማርኛ)'
+                : '150 grounded Ask News narrative turns/mo (EN & AM)'}
             </span>
           </li>
           <li>
