@@ -24,6 +24,7 @@
     "src/lib/image-policy.ts",
     "src/lib/ml/retrieval.ts",
     "src/lib/prefs.ts",
+    "src/lib/receipt.ts",
     "src/lib/sources.ts",
     "src/lib/story-helpers.ts",
     "src/lib/telegram.ts",
