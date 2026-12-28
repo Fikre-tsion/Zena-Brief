@@ -28,6 +28,50 @@ export const DIGEST_MAX_STORIES = 10;
 
 const OFFICIAL_IMAGE_SOURCE_IDS = new Set(['nbe', 'ecma', 'esx', 'ena']);
 
+const CONSTRUCTIVE_EN_RE =
+  /\b(launch(?:es|ed)?|inaugurat(?:es|ed)|open(?:s|ed)?|milestone|expansion|expands|invest(?:s|ed|ment)|grant|funding|raises?\s+\$|approves?\s+\$|solar|hydro|renewable|milestone|export(?:s)?\s+(?:rise|grow|surpass|reach)|graduates?|scholarships?|digital\s+payment|fiber|5g|commission(?:ed|s)?|breakthrough|award(?:ed|s)?|new\s+factory|new\s+hub|data\s+center)\b/i;
+
+const CONSTRUCTIVE_AM_RE =
+  /(ተመረቀ|ተከፈተ|ጀመረ|ማስፋፊያ|ኢንቨስትመንት|ድጋፍ|ስምምነት|እድገት|ስኬት|ሽልማት|ፋብሪካ|ታዳሽ|ሃይል|ሶላር)/;
+
+const CRISIS_EXCLUSION_EN_RE =
+  /\b(kill(?:s|ed|ing)?|death(?:s)?|dead|war|attack(?:s|ed)?|airstrike|bomb|crash(?:es|ed)?|flood(?:s|ing)?|drought|famine|penalty|penalties|fine(?:s|d)?|blacklist|fraud|scam|arrest(?:s|ed)?|detain(?:s|ed)?|conflict|clashes?|crisis|default(?:s|ed)?|bankrupt|shortage|devalu(?:e|ation)|suspend(?:s|ed)?|shutdown|outage)\b/i;
+
+const CRISIS_EXCLUSION_AM_RE =
+  /(ተገደለ|ሞት|ጦርነት|ጥቃት|ግጭት|አደጋ|ጎርፍ|ድርቅ|ረሃብ|ቅጣት|እስር|ኪሳራ|ቀውስ|እጥረት|ማጭበርበር|እግድ)/;
+
+const TOPIC_CUE_LABELS: Readonly<Record<string, string>> = {
+  markets: 'Markets & policy',
+  business: 'Business & trade',
+  tech: 'Tech & AI',
+  policy: 'Policy & governance',
+  diplomacy: 'Diplomacy',
+  humanitarian: 'Humanitarian',
+  sports: 'Sports',
+  health: 'Health',
+};
+
+/**
+ * Honestly selects 1 constructive / progress signal from stories NOT already in Top N.
+ * Returns null if no remaining story qualifies (never forces a negative story as positive).
+ */
+export function pickConstructiveSignal(
+  allStories: readonly Story[],
+  alreadyPicked: readonly Story[],
+): Story | null {
+  const pickedIds = new Set(alreadyPicked.map((s) => s.id));
+  for (const story of allStories) {
+    if (pickedIds.has(story.id) || story.articles.length === 0) continue;
+    const lead = story.articles[0];
+    const combined = `${lead.title} ${lead.snippet ?? ''} ${story.summary?.en ?? ''} ${story.summary?.am ?? ''}`;
+    if (CRISIS_EXCLUSION_EN_RE.test(combined) || CRISIS_EXCLUSION_AM_RE.test(combined)) continue;
+    if (CONSTRUCTIVE_EN_RE.test(combined) || CONSTRUCTIVE_AM_RE.test(combined)) {
+      return story;
+    }
+  }
+  return null;
+}
+
 export const DIGEST_EDITIONS: Readonly<Record<DigestSlot, DigestEdition>> = {
   morning: {
     slot: 'morning',
@@ -218,7 +262,27 @@ export function formatAlbumCaptionHtml(
   return text.length <= TELEGRAM_CAPTION_LIMIT ? text : `${text.slice(0, TELEGRAM_CAPTION_LIMIT - 3)}...`;
 }
 
-function formatEntry(story: Story, idx: number, includeSummary: boolean, maxSummaryLen: number): string {
+function buildFactualContextCue(story: Story): string {
+  const outlets = new Set(story.articles.map((a) => a.sourceId)).size;
+  const parts: string[] = [];
+  if (story.regulators?.length) {
+    parts.push(`Official · ${story.regulators.join('/')}`);
+  } else if (story.topic && TOPIC_CUE_LABELS[story.topic]) {
+    parts.push(TOPIC_CUE_LABELS[story.topic]);
+  }
+  if (outlets >= 2) {
+    parts.push(`${outlets} outlets`);
+  }
+  return parts.join(' · ');
+}
+
+function formatEntry(
+  story: Story,
+  idx: number,
+  includeSummary: boolean,
+  maxSummaryLen: number,
+  includeCue = true,
+): string {
   const lead = story.articles[0];
   if (!lead) return '';
   const title = cleanHeadline(lead.title) || lead.title;
@@ -231,26 +295,46 @@ function formatEntry(story: Story, idx: number, includeSummary: boolean, maxSumm
     const cleanSum = story.summary.en.replace(/\s+/g, ' ').trim();
     const clippedSum =
       cleanSum.length > maxSummaryLen ? `${cleanSum.slice(0, maxSummaryLen - 1).trimEnd()}…` : cleanSum;
-    summaryLine = `\n${escapeHtml(clippedSum)}`;
+    summaryLine = `\n<b>Why it matters:</b> ${escapeHtml(clippedSum)}`;
   }
 
+  const cue = includeCue ? buildFactualContextCue(story) : '';
   const href = safeTelegramHref(lead.url);
+  const sourceLabel = cue ? `${escapeHtml(sources)} · <i>${escapeHtml(cue)}</i>` : escapeHtml(sources);
   const sourceLine = href
-    ? `📰 <a href="${escapeHtmlAttr(href)}">${escapeHtml(sources)}</a>`
-    : `📰 ${escapeHtml(sources)}`;
+    ? `📰 <a href="${escapeHtmlAttr(href)}">${escapeHtml(sources)}</a>${cue ? ` · <i>${escapeHtml(cue)}</i>` : ''}`
+    : `📰 ${sourceLabel}`;
 
   return `<b>${idx + 1}. ${escapeHtml(clippedTitle)}</b>${escapeHtml(badge)}${summaryLine}\n${sourceLine}`;
 }
 
+function formatConstructiveBlock(story: Story | null | undefined, includeSummary: boolean): string {
+  if (!story || story.articles.length === 0) return '';
+  const lead = story.articles[0];
+  const title = cleanHeadline(lead.title) || lead.title;
+  const clippedTitle = title.length > 120 ? `${title.slice(0, 117).trimEnd()}…` : title;
+  const source = lead.sourceName;
+  const href = safeTelegramHref(lead.url);
+  const summary =
+    includeSummary && story.summary?.en
+      ? `\n${escapeHtml(story.summary.en.replace(/\s+/g, ' ').trim().slice(0, 120))}`
+      : '';
+  const linkLine = href
+    ? `🔗 <a href="${escapeHtmlAttr(href)}">${escapeHtml(source)}</a>`
+    : `🔗 ${escapeHtml(source)}`;
+  return `\n\n<b>🌱 Progress Signal:</b> ${escapeHtml(clippedTitle)}${summary}\n${linkLine}`;
+}
+
 /**
- * Formats all 1..10 stories safely within Telegram's 4,096-character sendMessage limit.
- * Automatically compacts or omits summaries when needed so later stories are never chopped off.
+ * Formats 1..10 stories in Smart Brevity layout + optional Progress Signal +
+ * Verification Stamp strictly within Telegram's 4,096-character sendMessage limit.
  */
 export function formatDigestMessageHtml(
   stories: readonly Story[],
   dateLabel: string,
   edition: DigestEdition,
   photoCount = 0,
+  constructiveSignal: Story | null = null,
 ): string {
   const header = [
     `🇪🇹 <b>Zena Brief — ${escapeHtml(edition.title)}</b>`,
@@ -258,20 +342,25 @@ export function formatDigestMessageHtml(
     '',
   ].join('\n');
   const footer =
-    `\n\n👇 <i>Open the Mini App for full EN/አማ briefings, grounded Ask AI, and audio read-aloud:</i>`;
+    `\n\n✅ <i>Sources linked · Cross-checked · Spot an error? Forward with "correction" to @ZenaBriefBot</i>\n👇 <i>Open the Mini App for full EN/አማ briefings, grounded Ask AI &amp; audio.</i>`;
 
-  const attempts: Array<{ includeSummary: boolean; maxSummaryLen: number }> = [
-    { includeSummary: true, maxSummaryLen: 165 },
-    { includeSummary: true, maxSummaryLen: 100 },
-    { includeSummary: false, maxSummaryLen: 0 },
+  const attempts: Array<{ includeSummary: boolean; maxSummaryLen: number; includeCue: boolean; includeSignal: boolean }> = [
+    { includeSummary: true, maxSummaryLen: 150, includeCue: true, includeSignal: true },
+    { includeSummary: true, maxSummaryLen: 95, includeCue: true, includeSignal: true },
+    { includeSummary: true, maxSummaryLen: 80, includeCue: false, includeSignal: false },
+    { includeSummary: false, maxSummaryLen: 0, includeCue: false, includeSignal: true },
+    { includeSummary: false, maxSummaryLen: 0, includeCue: false, includeSignal: false },
   ];
 
   for (const attempt of attempts) {
     const body = stories
-      .map((s, i) => formatEntry(s, i, attempt.includeSummary, attempt.maxSummaryLen))
+      .map((s, i) => formatEntry(s, i, attempt.includeSummary, attempt.maxSummaryLen, attempt.includeCue))
       .filter(Boolean)
       .join('\n\n');
-    const candidate = `${header}${body}${footer}`;
+    const signalBlock = attempt.includeSignal
+      ? formatConstructiveBlock(constructiveSignal, attempt.includeSummary)
+      : '';
+    const candidate = `${header}${body}${signalBlock}${footer}`;
     if (candidate.length <= TELEGRAM_MESSAGE_LIMIT) {
       return candidate;
     }
@@ -279,7 +368,7 @@ export function formatDigestMessageHtml(
 
   // Last-resort hard cap (only reached if titles alone are extraordinarily verbose).
   const compactBody = stories
-    .map((s, i) => formatEntry(s, i, false, 0))
+    .map((s, i) => formatEntry(s, i, false, 0, false))
     .filter(Boolean)
     .join('\n\n');
   const full = `${header}${compactBody}${footer}`;

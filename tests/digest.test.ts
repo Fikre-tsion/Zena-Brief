@@ -4,6 +4,7 @@ import {
   buildDigestSlotKey,
   formatAlbumCaptionHtml,
   formatDigestMessageHtml,
+  pickConstructiveSignal,
   pickStoryMedia,
   resolveDigestCount,
   resolveDigestEdition,
@@ -118,6 +119,8 @@ describe('Telegram 3x daily digest helpers (digest.ts)', () => {
     assert.match(msg, /Shega &lt;Tech&gt;/);
     assert.match(msg, /\[NBE\]/);
     assert.match(msg, /https:\/\/shega\.co\/post\/1\?a=1&amp;b=2/);
+    assert.match(msg, /correction/i);
+    assert.match(msg, /@ZenaBriefBot/);
 
     const media = pickStoryMedia(
       stories.map((s, i) => ({
@@ -128,5 +131,34 @@ describe('Telegram 3x daily digest helpers (digest.ts)', () => {
     const caption = formatAlbumCaptionHtml(edition, 'Mon, Dec 28, 2026', 10, media);
     assert.ok(caption.length <= TELEGRAM_CAPTION_LIMIT, `caption too long: ${caption.length}`);
     assert.match(caption, /Photos: Shega &lt;Tech&gt;/);
+  });
+
+  it('picks a genuine constructive progress signal excluding already-picked and crisis stories', () => {
+    const picked = [
+      makeStory('top-1', 'shega', {
+        title: 'Startup launches solar microgrid expansion',
+        summaryEn: 'Adds off-grid power for 12 rural health clinics in Oromia.',
+      }),
+    ];
+    const crisis = makeStory('bad-1', 'reporter', {
+      title: 'Solar plant launch delayed amid flood crisis and penalties',
+    });
+    const good = makeStory('good-1', 'capital', {
+      sourceName: 'Capital Ethiopia',
+      title: 'Ethiopia inaugurates new industrial solar hub for textile exporters',
+      summaryEn: 'The facility reduces grid outages for local manufacturers.',
+    });
+
+    const chosen = pickConstructiveSignal([...picked, crisis, good], picked);
+    assert.equal(chosen?.id, 'good-1');
+
+    assert.equal(pickConstructiveSignal([...picked, crisis], picked), null);
+
+    const edition = resolveDigestEdition('morning');
+    const html = formatDigestMessageHtml(picked, 'Mon, Dec 28, 2026', edition, 1, chosen);
+    assert.match(html, /Progress Signal:/);
+    assert.match(html, /Why it matters:/);
+    assert.match(html, /Sources linked/);
+    assert.ok(html.length <= TELEGRAM_MESSAGE_LIMIT);
   });
 });

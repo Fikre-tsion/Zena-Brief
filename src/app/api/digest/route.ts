@@ -5,6 +5,7 @@ import {
   cleanHeadline,
   formatAlbumCaptionHtml,
   formatDigestMessageHtml,
+  pickConstructiveSignal,
   pickStoryMedia,
   resolveDigestCount,
   resolveDigestEdition,
@@ -208,13 +209,15 @@ async function handleDigest(req: NextRequest): Promise<NextResponse> {
     snapshot = await runIngest(existing);
   }
 
-  const topStories = selectDigestStories(snapshot?.stories ?? [], count);
+  const allStories = snapshot?.stories ?? [];
+  const topStories = selectDigestStories(allStories, count);
   if (topStories.length === 0) {
     return NextResponse.json(
       { ok: false, error: 'No stories available to broadcast.' },
       { status: 503, headers: NO_STORE },
     );
   }
+  const constructiveSignal = pickConstructiveSignal(allStories, topStories);
 
   if (!dryRun && !force) {
     const claimed = await claimDigestSlot(slotKey);
@@ -254,7 +257,13 @@ async function handleDigest(req: NextRequest): Promise<NextResponse> {
     ),
   });
   const dynamicCardUrl = `${baseAppUrl}/api/og/digest?${ogParams.toString()}`;
-  const fullMessage = formatDigestMessageHtml(topStories, dateLabel, edition, mediaCandidates.length);
+  const fullMessage = formatDigestMessageHtml(
+    topStories,
+    dateLabel,
+    edition,
+    mediaCandidates.length,
+    constructiveSignal,
+  );
   const albumCaption = formatAlbumCaptionHtml(edition, dateLabel, topStories.length, mediaCandidates);
 
   if (dryRun) {
@@ -265,6 +274,7 @@ async function handleDigest(req: NextRequest): Promise<NextResponse> {
         slotKey,
         edition,
         count: topStories.length,
+        constructiveSignalId: constructiveSignal?.id ?? null,
         imageMode,
         mediaCount: mediaCandidates.length,
         mediaUrls: mediaCandidates.map((m) => ({ source: m.sourceName, url: m.url })),
@@ -368,7 +378,7 @@ async function handleDigest(req: NextRequest): Promise<NextResponse> {
   const textRes = await sendTextBrief(
     botBase,
     chatId,
-    formatDigestMessageHtml(topStories, dateLabel, edition, downloaded.length),
+    formatDigestMessageHtml(topStories, dateLabel, edition, downloaded.length, constructiveSignal),
     miniAppUrl,
   );
 

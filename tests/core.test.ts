@@ -37,9 +37,11 @@ import { CURRENT_ONBOARDING_VERSION, defaultPrefs, hasCompletedOnboarding } from
 import { SOURCES, type Article } from '../src/lib/sources';
 import { sanitizeTelegramPhotoUrl } from '../src/lib/telegram';
 import {
+  buildAzureSsml,
   chunkForSpeech,
   cleanTextForSpeech,
   formatStorySpeechScript,
+  normalizeForBroadcastSpeech,
   SPEECH_MAX_CHUNK,
 } from '../src/lib/tts';
 import { ensureWavBytes, isWavBytes, parseSampleRateFromMime } from '../src/lib/wav';
@@ -404,6 +406,24 @@ describe('Accessible TTS speech chunker & sanitizer (tts.ts)', () => {
       position: { index: 0, total: 5 },
     });
     assert.equal(amScript, 'ዜና 1 ከ5፣ ከኢዜአ። የኢኮኖሚ ማሻሻያ ሪፖርት። ዝርዝር መግለጫ ተሰጥቷል።');
+  });
+
+  it('normalizes Ethiopian acronyms/currency for radio TTS and escapes Azure SSML pauses', () => {
+    assert.equal(
+      normalizeForBroadcastSpeech('NBE issued FXD/04/2026 on ETB 161.63 FX rates.', 'en'),
+      'National Bank of Ethiopia issued F X D 04 of 2026 on 161 birr 63 foreign exchange rates.',
+    );
+    assert.equal(
+      normalizeForBroadcastSpeech('NBE 150 ETB እና FX መረጃ', 'am'),
+      'የኢትዮጵያ ብሔራዊ ባንክ 150 ብር እና የውጭ ምንዛሬ መረጃ',
+    );
+
+    const ssml = buildAzureSsml('A & B update. Next line!', 'en', 'en-US-AvaNeural');
+    assert.match(ssml, /A &amp; B update\.<break time="280ms"\/> Next line!/);
+    const amSsml = buildAzureSsml('የመጀመሪያ ዜና። ሁለተኛ ዜና።', 'am', 'am-ET-MekdesNeural');
+    assert.match(amSsml, /xml:lang="am-ET"/);
+    assert.match(amSsml, /am-ET-MekdesNeural/);
+    assert.match(amSsml, /።<break time="280ms"\/> ሁለተኛ/);
   });
 
   it('wraps raw L16 PCM as valid RIFF/WAVE and preserves existing WAV bytes', () => {
