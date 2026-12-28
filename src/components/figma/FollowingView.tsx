@@ -400,13 +400,16 @@ export function FollowingView({
               {ui === 'am' ? 'የዜና ምንጮች' : 'Publishers'}
             </h2>
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)' }}>
-              {hasAnyReads
-                ? ui === 'am'
-                  ? `እንደ ንባብዎ · ${SOURCES.length} ምንጮች`
-                  : `Ranked · ${SOURCES.length} verified`
-                : ui === 'am'
-                  ? `${SOURCES.length} የተረጋገጡ ምንጮች`
-                  : `${SOURCES.length} verified sources`}
+              {(() => {
+                const activeTotal = SOURCES.filter((s) => (s.tier ?? 'core') === 'core' || s.defaultEnabled !== false).length;
+                return hasAnyReads
+                  ? ui === 'am'
+                    ? `እንደ ንባብዎ · ${activeTotal} ንቁ (${SOURCES.length})`
+                    : `Ranked · ${activeTotal} active (${SOURCES.length} catalog)`
+                  : ui === 'am'
+                    ? `${activeTotal} ንቁ (${SOURCES.length} በዝርዝር)`
+                    : `${activeTotal} active (${SOURCES.length} catalog)`;
+              })()}
             </span>
           </div>
 
@@ -497,7 +500,9 @@ export function FollowingView({
                         </span>
                       )}
                       {pub.defaultEnabled === false && !pub.isFollowed && !pub.isBoosted && (
-                        <span className="zf-pub-tier-chip">{ui === 'am' ? 'አማራጭ' : 'Opt-in'}</span>
+                        <span className="zf-pub-tier-chip">
+                          {ui === 'am' ? 'አማራጭ (ያልተበራ)' : 'Opt-in (inactive)'}
+                        </span>
                       )}
                     </div>
                     <span style={{ fontSize: 11.5, color: 'var(--mute)' }}>
@@ -514,8 +519,22 @@ export function FollowingView({
                   <button
                     type="button"
                     aria-pressed={pub.isFollowed}
+                    disabled={pub.defaultEnabled === false && pub.liveStories === 0 && !pub.isFollowed}
+                    title={
+                      pub.defaultEnabled === false && pub.liveStories === 0 && !pub.isFollowed
+                        ? ui === 'am'
+                          ? 'አማራጭ ምንጭ — በአሁኑ ጊዜ በቀጥታ አይሰበሰብም'
+                          : 'Opt-in source — not polled in default ingest yet'
+                        : undefined
+                    }
                     className={`zf-follow-pill-btn${pub.isFollowed ? ' is-following' : ''}`}
-                    style={{ minHeight: 32, minWidth: 78, fontSize: 12, padding: '0 10px' }}
+                    style={{
+                      minHeight: 32,
+                      minWidth: 78,
+                      fontSize: 12,
+                      padding: '0 10px',
+                      opacity: pub.defaultEnabled === false && pub.liveStories === 0 && !pub.isFollowed ? 0.5 : 1,
+                    }}
                     onClick={() => {
                       triggerHaptic('select');
                       onToggleOutlet(pub.id);

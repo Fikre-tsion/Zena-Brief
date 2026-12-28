@@ -467,7 +467,7 @@ const AM_COPY: Copy = {
     submit: 'ጠይቅ',
     thinking: 'የዛሬ ምንጮችን በመፈተሽ ላይ…',
     quotaLeft: (left, limit) => `ዛሬ ${left}/${limit} ነጻ ጥያቄ ቀርቷል`,
-    quotaReached: 'የዛሬው ነጻ ገደብ ተጠናቋል። ፕሮ ማሳያን በማንቃት ይቀጥሉ።',
+    quotaReached: 'የዛሬው ነጻ ገደብ ተጠናቋል። በወር 150 የAI ትንታኔዎችን ለማግኘት ወደ ፕሮ ያድጉ።',
     quotaReachedCta: 'ፕሮ ማሳያ ክፈት',
     examplesTitle: 'ምሳሌ ጥያቄዎች',
     examples: [

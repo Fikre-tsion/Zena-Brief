@@ -107,7 +107,7 @@ Wire new test files into `package.json` `test` script (`tsconfig.test.json` + `n
 
 ## 7. Dual-Market Monetization Fit & Open Decisions
 
-- **Tiers (`PlansView.tsx`, `chapa.ts`):** Free (adaptive feed, source controls, 3 Ask/day); **Pro (`199 ETB/mo`, Chapa v2)** — unlimited Ask, FX Pulse, Compliance Radar, audio, plus custom watchlists & multi-preset profiles; **Enterprise (`9,999 ETB/mo`)** — bulk seats, Telegram team pushes, custom watchlists, issuer updates.
+- **Tiers (`PlansView.tsx`, `chapa.ts`):** Free (adaptive feed, source controls, 3 Ask/day); **Pro (`199 ETB/mo`, Chapa v2)** — 150 AI narrative turns/mo + deterministic FX tools, FX Pulse, Compliance Radar, audio, plus custom watchlists & multi-preset profiles; **Enterprise (`9,999 ETB/mo` starting)** — bulk seats, Telegram team pushes, custom watchlists, issuer updates.
 - **Future USD/Stripe:** Unified provider interface (`stripe|chapa|telebirr`), integer minor units (`santim`/`cents`), explicit `currency`, constant-time raw-body HMAC webhooks, server-side pricing, `UNIQUE(provider,provider_event_id)` ledger. (`chapa.ts` passes whole-ETB `number`; migrate before USD.) NBE/VAT `[needs legal verification]`.
 
 **Approved Decisions (Human Gate Resolved — Stage 2 Executing on `feat/adaptive-feed-and-receipts`)**

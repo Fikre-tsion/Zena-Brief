@@ -211,7 +211,7 @@ const STATUS_BADGE: Record<RegulatoryStatus, string> = {
 export const REGULATORY_REFERENCE_DOCS: readonly Article[] = REGULATORY_RECORDS.map((r) => ({
   id: r.id,
   sourceId: r.regulator === 'ECMA' ? 'ecma' : 'nbe',
-  sourceName: `${r.regulator} (${STATUS_BADGE[r.status]})`,
+  sourceName: `${r.code} · ${r.regulator} (${STATUS_BADGE[r.status]})`,
   isOfficial: true,
   badge: `${r.regulator} · ${STATUS_BADGE[r.status]}`,
   regulator: r.regulator,

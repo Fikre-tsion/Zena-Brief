@@ -138,17 +138,75 @@ function toRegulatorySummaryRefs(records: readonly RegulatoryRecord[]) {
 
 function formatZeroLlmAnswer(args: {
   slash: CopilotSlash | null;
+  mode: CopilotMode;
+  manualOverride?: boolean;
   lang: Lang;
   fx: FxToolSnapshot | null;
   calc: CalcFxResult | null;
   regulatory: readonly RegulatoryRecord[];
   conflicts: readonly string[];
 }): string {
-  const { slash, lang, fx, calc, regulatory, conflicts } = args;
+  const { slash, mode, manualOverride, lang, fx, calc, regulatory, conflicts } = args;
   const parts: string[] = [];
 
   if (calc && !calc.ok) {
     return lang === 'am' ? `ስሌት ስህተት፡ ${calc.error}` : `Calculation error: ${calc.error}`;
+  }
+
+  // Distinct Simple / Analogy plain-language modes when manually re-explaining deterministic slashes (UX-1).
+  if (manualOverride && mode === 'simple') {
+    if (calc?.ok && calc.kind === 'convert') {
+      return lang === 'am'
+        ? `በቀላል አማርኛ፡ በ${calc.bank} ${calc.amountIn.toLocaleString('en-US')} ${calc.from} ሲቀይሩ በመካከለኛ ተመን ወደ ${calc.midValue.toLocaleString('en-US')} ${calc.to} ይደርሳል (የባንክ ግዢ/ሽያጭ ልዩነት ${calc.spreadPct.toFixed(2)}%)።`
+        : `In plain English: Using ${calc.bank}'s rates, ${calc.amountIn.toLocaleString('en-US')} ${calc.from} is roughly ${calc.midValue.toLocaleString('en-US')} ${calc.to} at the middle rate — you get less when selling FX to the bank and pay more when buying FX (a ${calc.spreadPct.toFixed(2)}% gap).`;
+    }
+    if (calc?.ok && calc.kind === 'sbb96_exposure') {
+      const side = calc.netOpenFxEtb < 0 ? 'short' : 'long';
+      return lang === 'am'
+        ? `በቀላል አማርኛ (SBB/96/2025)፡ ባንኩ ${calc.exposurePct.toFixed(2)}% (${side}) ተጋላጭነት አለው። ገደቡ ±18% (${calc.maxAllowedEtb.toLocaleString('en-US')} ብር) ነው። ${calc.breached ? `ከገደቡ ${calc.excessEtb.toLocaleString('en-US')} ብር አልፏል፤ እስከ ነገ ካልተስተካከለ በቀን ~${calc.dailyPenaltyEtb.toLocaleString('en-US')} ብር ቅጣት (10%/ዓመት ACT/365) ይኖራል።` : 'በገደቡ ውስጥ ነው፣ ቅጣት የለም።'}`
+        : `In plain English: Under SBB/96/2025, the bank's net FX gap is ${calc.exposurePct.toFixed(2)}% (${side}), vs the allowed ±18% limit (${calc.maxAllowedEtb.toLocaleString('en-US')} ETB). ${calc.breached ? `It is over by ${calc.excessEtb.toLocaleString('en-US')} ETB — if not fixed by tomorrow's close, the estimated penalty is ${calc.dailyPenaltyEtb.toLocaleString('en-US')} ETB/day (10% p.a. ACT/365).` : 'It is safely inside the limit, so no penalty applies.'}`;
+    }
+    if (fx && (slash === '/fx' || slash === '/compare')) {
+      const lead = fx.spreads[0];
+      const leadNote = lead
+        ? `${lead.bank} pays ${lead.buy.toFixed(2)} ETB when you sell 1 ${fx.pair.split('/')[0]} and charges ${lead.sell.toFixed(2)} ETB when you buy it (a ${lead.spreadPct.toFixed(2)}% gap).`
+        : `Live bank buy/sell quotes for ${fx.pair} are temporarily unavailable.`;
+      return lang === 'am'
+        ? `በቀላል አማርኛ፡ ${lead ? `${lead.bank} 1 ${fx.pair.split('/')[0]} ሲሸጡ ${lead.buy.toFixed(2)} ብር ይከፍላል፣ ሲገዙ ደግሞ ${lead.sell.toFixed(2)} ብር ያስከፍላል (ልዩነቱ ${lead.spreadPct.toFixed(2)}% ነው)።` : 'ለጊዜው የቀጥታ ባንክ ተመኖች አይገኙም።'} ባንኮች ያላቸው የካፒታል መጠን አሁን ካለው 5B ብር ዝቅተኛ ወለል እና ከረቂቁ 15B ብር ግብ ጋር ይነጻጸራል።`
+        : `In plain English: ${leadNote} The higher the bank's capital compared to the current 5B ETB active floor (and the proposed 15B ETB draft), the stronger its buffer for big FX and trade deals.`;
+    }
+    if (regulatory.length > 0) {
+      const first = regulatory[0];
+      return lang === 'am'
+        ? `በቀላል አማርኛ (${first.code})፡ ${first.status === 'proposed_draft' ? 'ይህ ገና ረቂቅ ነው፣ አሁን ዓለም አቀፍ ግዴታ አይደለም።' : first.status === 'repealed' ? 'ይህ መመሪያ ተሽሯል፣ በአዲሱ መመሪያ ተተክቷል።' : 'ይህ አሁን በሥራ ላይ ያለ መመሪያ ነው።'} ${conflicts.join(' ')}`.trim()
+        : `In plain English: ${first.code} is currently ${first.status.replace('_', ' ').toUpperCase()}. ${first.summary}${conflicts.length ? ` Note: ${conflicts.join(' ')}` : ''}`;
+    }
+  }
+
+  if (manualOverride && mode === 'analogy') {
+    if (calc?.ok && calc.kind === 'convert') {
+      return lang === 'am'
+        ? `ምሳሌ፡ ${calc.bank} እንደ ገንዘብ መለወጫ ሱቅ ነው — ${calc.amountIn.toLocaleString('en-US')} ${calc.from} ሲያመጡ በ${calc.buyUsed.toFixed(2)} ይገዛል፣ ሲፈልጉ በ${calc.sellUsed.toFixed(2)} ይሸጣል። መካከለኛው ዋጋ ${calc.midValue.toLocaleString('en-US')} ${calc.to} ነው።`
+        : `Analogy: Think of ${calc.bank} like a market stall with a buy price and a sell price. Bringing ${calc.amountIn.toLocaleString('en-US')} ${calc.from} lands near ${calc.midValue.toLocaleString('en-US')} ${calc.to} at midpoint; the ${calc.spreadPct.toFixed(2)}% gap is the bank's handling cushion.`;
+    }
+    if (calc?.ok && calc.kind === 'sbb96_exposure') {
+      const side = calc.netOpenFxEtb < 0 ? 'SHORT' : 'LONG';
+      return lang === 'am'
+        ? `ምሳሌ (SBB/96/2025)፡ የ±18% ገደቡ እንደ መኪና ፍጥነት ገደብ ነው — የባንኩ ፍጥነት ${calc.exposurePct.toFixed(2)}% (${side}) ሲሆን ገደቡ ${calc.maxAllowedEtb.toLocaleString('en-US')} ብር ነው። ${calc.breached ? `ትርፍ፡ ${calc.excessEtb.toLocaleString('en-US')} ብር · ግምታዊ ቅጣት፡ ${calc.dailyPenaltyEtb.toLocaleString('en-US')} ብር/ቀን።` : 'በገደቡ ውስጥ ነው።'}`
+        : `Analogy: Think of SBB/96/2025's ±18% cap like a bank guardrail on a highway. Your exposure (${calc.exposurePct.toFixed(2)}% ${side}) is measured against ${calc.maxAllowedEtb.toLocaleString('en-US')} ETB max allowed. ${calc.breached ? `You are ${calc.excessEtb.toLocaleString('en-US')} ETB past the rail (~${calc.dailyPenaltyEtb.toLocaleString('en-US')} ETB/day penalty estimate if left past next business day).` : 'You are safely inside the guardrail.'}`;
+    }
+    if (fx && (slash === '/fx' || slash === '/compare')) {
+      const lead = fx.spreads[0];
+      return lang === 'am'
+        ? `ምሳሌ (የገበያ ንጽጽር)፡ የባንክ የምንዛሬ ልዩነት እንደ ቡና ወይም ሸቀጥ መደብር የግዢና ሽያጭ ዋጋ ነው — ባንኩ በትንሹ (${lead ? `${lead.buy.toFixed(2)} ብር` : 'ዝቅ'}) ገዝቶ በትንሹ (${lead ? `${lead.sell.toFixed(2)} ብር` : 'ከፍ'}) ይሸጣል (ልዩነት ${lead ? `${lead.spreadPct.toFixed(2)}%` : '—'})።`
+        : `Analogy: Think of bank FX quotes like a coffee roaster buying green beans and selling roasted bags. ${lead ? `${lead.bank} buys ${fx.pair.split('/')[0]} at ${lead.buy.toFixed(2)} ETB and sells it at ${lead.sell.toFixed(2)} ETB — keeping a ${lead.spreadPct.toFixed(2)}% spread to cover risk and handling.` : 'The spread between buy and sell covers risk and handling.'} Fact: Active bank capital floor is 5B ETB (15B ETB is a draft proposal).`;
+    }
+    if (regulatory.length > 0) {
+      const first = regulatory[0];
+      return lang === 'am'
+        ? `ምሳሌ (${first.code})፡ የNBE መመሪያ ማሻሻያ እንደ አዲስ የተሻሻለ የትራፊክ ሕግ ነው — ሁልጊዜ የመጨረሻውን እትም (${regulatory.map((r) => r.code).join(' → ')}) መከተል አለብዎት።`
+        : `Analogy: Think of NBE directives like updated traffic rules on the same road. Always drive by the latest active edition (${regulatory.map((r) => `${r.code} [${r.status.toUpperCase()}]`).join(' · ')}).${conflicts.length ? ` ${conflicts.join(' ')}` : ''}`;
+    }
   }
 
   if (calc?.ok && calc.kind === 'convert') {
@@ -163,10 +221,11 @@ function formatZeroLlmAnswer(args: {
   }
 
   if (calc?.ok && calc.kind === 'sbb96_exposure') {
+    const side = calc.netOpenFxEtb < 0 ? 'SHORT' : 'LONG';
     parts.push(
       calc.breached
-        ? `SBB/96/2025 Art. 5(5.1) BREACH: ${calc.exposurePct.toFixed(2)}% exceeds ±18% Tier-1 limit (${calc.maxAllowedEtb.toLocaleString('en-US')} ETB). Excess: ${calc.excessEtb.toLocaleString('en-US')} ETB → ${calc.dailyPenaltyEtb.toLocaleString('en-US')} ETB/day (10% p.a. if uncorrected after next business day).`
-        : `SBB/96/2025 Art. 5(5.1) COMPLIANT: ${calc.exposurePct.toFixed(2)}% is within ±18% Tier-1 limit (${calc.maxAllowedEtb.toLocaleString('en-US')} ETB).`,
+        ? `SBB/96/2025 Art. 5(5.1) BREACH (${side}): ${calc.exposurePct.toFixed(2)}% exceeds ±18% Tier-1 limit (${calc.maxAllowedEtb.toLocaleString('en-US')} ETB). Excess: ${calc.excessEtb.toLocaleString('en-US')} ETB → ${calc.dailyPenaltyEtb.toLocaleString('en-US')} ETB/day (10% p.a. est. ACT/365 if uncorrected after next business day).`
+        : `SBB/96/2025 Art. 5(5.1) COMPLIANT (${side}): ${calc.exposurePct.toFixed(2)}% is within ±18% Tier-1 limit (${calc.maxAllowedEtb.toLocaleString('en-US')} ETB).`,
     );
   }
 
@@ -174,10 +233,23 @@ function formatZeroLlmAnswer(args: {
     if (fx.spot !== null) {
       const staleNote = fx.stale ? (lang === 'am' ? ' [ያረጀ መረጃ >24 ሰዓት]' : ' [STALE >24h]') : '';
       const missingNote = fx.missingBanks.length > 0 ? ` Unavailable: ${fx.missingBanks.join(', ')}.` : '';
+      const refLatest = fx.series.length > 0 ? fx.series[fx.series.length - 1].value : null;
+      const leadBank = fx.spreads[0];
+      let spotSrc = fx.seriesSource;
+      if (leadBank) {
+        const leadMid = (leadBank.buy + leadBank.sell) / 2;
+        if (Math.abs(fx.spot - leadMid) < 0.02) spotSrc = `${leadBank.bank} mid`;
+        else if (Math.abs(fx.spot - leadBank.buy) < 0.02) spotSrc = `${leadBank.bank} buy`;
+        else spotSrc = `${leadBank.bank} quote`;
+      }
+      const refDiffNote =
+        leadBank && refLatest !== null && Math.abs(refLatest - fx.spot) >= 0.01
+          ? ` (${fx.seriesSource}: ${refLatest.toFixed(2)} ETB)`
+          : '';
       parts.push(
         lang === 'am'
-          ? `${fx.pair} ወቅታዊ ተመን፡ ${fx.spot.toFixed(2)} ETB (${fx.asOf ?? 'n/a'})${staleNote}።${missingNote}`
-          : `${fx.pair} spot: ${fx.spot.toFixed(2)} ETB (as of ${fx.asOf ?? 'n/a'})${staleNote}. Spreads from ${fx.spreads.length} live bank${fx.spreads.length === 1 ? '' : 's'}.${missingNote}`,
+          ? `${fx.pair} ወቅታዊ ተመን (${spotSrc})፡ ${fx.spot.toFixed(2)} ETB (${fx.asOf ?? 'n/a'})${staleNote}${refDiffNote}።${missingNote}`
+          : `${fx.pair} spot (${spotSrc}): ${fx.spot.toFixed(2)} ETB (as of ${fx.asOf ?? 'n/a'})${staleNote}${refDiffNote}. Spreads from ${fx.spreads.length} live bank${fx.spreads.length === 1 ? '' : 's'}.${missingNote}`,
       );
     } else {
       parts.push(
@@ -316,13 +388,22 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       toolsRun.push('get_bank_capital');
     }
 
-    const parsedCalc = parseCalcQuery(effectiveQuestion);
+    const defaultParsedCmd = parseCopilotCommand(rawQuestion);
+    const manualOverride =
+      typeof parsedBody.mode === 'string' && parsedBody.mode !== defaultParsedCmd.mode;
+    const parsedCalc =
+      command.slash === '/calc' || command.slash === null
+        ? parseCalcQuery(effectiveQuestion)
+        : null;
     if (parsedCalc) {
-      if (parsedCalc.kind === 'sbb96_exposure') {
+      if (parsedCalc.kind === 'invalid') {
+        calcResult = { ok: false, error: parsedCalc.error };
+        toolsRun.push('calc_fx:invalid');
+      } else if (parsedCalc.kind === 'sbb96_exposure') {
         calcResult = calcFx({
           kind: 'sbb96_exposure',
-          tier1CapitalEtb: parsedCalc.tier1B * 1_000_000_000,
-          netOpenFxEtb: parsedCalc.openFxB * 1_000_000_000,
+          tier1CapitalEtb: parsedCalc.tier1Etb,
+          netOpenFxEtb: parsedCalc.openFxEtb,
         });
         toolsRun.push('calc_fx:sbb96');
       } else {
@@ -356,7 +437,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     } else if (command.slash === '/calc') {
       calcResult = {
         ok: false,
-        error: 'Include an amount and currency (e.g. "/calc 1000 USD" or "/calc SBB/96 20B tier 1 4.5B").',
+        error: 'Include an amount and currency (e.g. "/calc 1000 USD" or "/calc SBB/96 20B tier 1 500M open").',
       };
     }
 
@@ -371,6 +452,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const rawVisuals = buildDeterministicVisuals({
         slash: command.slash,
         mode: command.mode,
+        manualOverride,
         fx: fxSnapshot,
         calc: calcResult,
         capital: capitalResult,
@@ -381,7 +463,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const citations = regResolved.records.slice(0, 4).map((r) => ({
         id: r.id,
         title: r.title,
-        sourceName: `${r.regulator} (${r.status.toUpperCase()})`,
+        sourceName: `${r.code} · ${r.regulator} (${r.status.toUpperCase()})`,
         url: r.url,
         publishedAt: /^\d{4}-\d{2}-\d{2}$/.test(r.effectiveDate)
           ? `${r.effectiveDate}T00:00:00.000Z`
@@ -392,6 +474,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       }));
       const answer = formatZeroLlmAnswer({
         slash: command.slash,
+        mode: command.mode,
+        manualOverride,
         lang,
         fx: fxSnapshot,
         calc: calcResult,

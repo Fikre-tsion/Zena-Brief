@@ -7283,17 +7283,22 @@ html[data-theme='dark'] .zf-pub-tier-chip.is-muted {
 }
 .zf-cp-bar-row {
   display: grid;
-  grid-template-columns: 64px 1fr 40px;
+  grid-template-columns: 88px 1fr 40px;
   align-items: center;
   gap: 7px;
 }
 .zf-cp-bar-label {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.zf-cp-bar-note {
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--mute);
 }
 .zf-cp-bar-track {
   position: relative;
@@ -7306,13 +7311,23 @@ html[data-theme='dark'] .zf-pub-tier-chip.is-muted {
   height: 100%;
   border-radius: 999px;
 }
+.zf-cp-bar-baseline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background-color: #0f172a;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+  z-index: 3;
+}
 .zf-cp-bar-target {
   position: absolute;
   top: 0;
   bottom: 0;
   width: 2px;
-  border-left: 1.5px dashed #92400e;
-  z-index: 2;
+  border-left: 2px dashed #f59e0b;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85);
+  z-index: 3;
 }
 .zf-cp-bar-num {
   font-size: 11px;
@@ -7427,13 +7442,24 @@ html[data-theme='dark'] .zf-pub-tier-chip.is-muted {
   cursor: pointer;
 }
 
+.zf-cp-composer-wrap {
+  position: relative;
+  z-index: 25;
+}
 .zf-cp-slash-tray {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 30;
   display: flex;
   flex-direction: column;
+  max-height: 252px;
+  overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: 14px;
   background-color: var(--card);
-  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
 }
 .zf-cp-slash-item {
   appearance: none;

@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   const date = searchParams.get('date') || 'Addis Ababa · EAT';
   const headline = (searchParams.get('headline') || 'Ethiopian Market & Policy Briefing').slice(0, 120);
   const source = searchParams.get('source') || 'Zena Brief';
-  const sourcesCount = (searchParams.get('sourcesCount') || '38').replace(/[^\d]/g, '').slice(0, 3) || '38';
+  const sourcesCount = (searchParams.get('sourcesCount') || '32').replace(/[^\d]/g, '').slice(0, 3) || '32';
   const slot = (searchParams.get('slot') || 'morning').toLowerCase();
 
   // Distinct color palette for Morning, Afternoon, and Evening editions

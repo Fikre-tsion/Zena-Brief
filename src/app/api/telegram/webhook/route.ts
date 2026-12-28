@@ -65,9 +65,10 @@ export async function POST(req: NextRequest) {
 
   // 2. Send the personalized welcome card with working full links
   const name = (targetUser.first_name ?? 'there').replace(/[<>&]/g, '');
+  const activeCount = SOURCES.filter((s) => (s.tier ?? 'core') === 'core' || s.defaultEnabled !== false).length;
   const welcomeText =
     `👋 <b>Welcome to Zena Brief • ዜና ብሪፍ, ${name}!</b>\n\n` +
-    `Your daily Ethiopian banking, FX, and market briefing—deduplicated across ${SOURCES.length} verified sources in English & አማርኛ, with source-cited AI Q&A and audio read-aloud.\n\n` +
+    `Your daily Ethiopian banking, FX, and market briefing—deduplicated across ${activeCount} active verified sources (${SOURCES.length} catalog) in English & አማርኛ, with source-cited AI Q&A and audio read-aloud.\n\n` +
     `👇 Tap below to open your personal briefing or join our daily channel:`;
 
   await fetch(`${botBase}/sendMessage`, {

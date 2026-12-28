@@ -292,34 +292,153 @@ export function getBankCapitalTool(includeCbe = true): BankCapitalToolResult {
   };
 }
 
-/**
- * Parses common FX conversion or SBB/96/2025 exposure inputs from natural text or `/calc`.
- * Returns null if no numeric calculation was explicitly requested.
- */
-export function parseCalcQuery(raw: string):
+function parseScaledAmount(numStr: string, unitRaw?: string): number | null {
+  const base = Number.parseFloat(numStr);
+  if (!Number.isFinite(base)) return null;
+  const unit = (unitRaw ?? '').toLowerCase();
+  if (unit === 'b' || unit === 'bn' || unit === 'billion') return base * 1_000_000_000;
+  if (unit === 'm' || unit === 'mn' || unit === 'million') return base * 1_000_000;
+  if (unit === 'k' || unit === 'thousand') return base * 1_000;
+  // Reject ambiguous unitless small numbers in capital/exposure calculations.
+  if (Math.abs(base) >= 1_000_000) return base;
+  return null;
+}
+
+export type ParsedCalcQuery =
   | { kind: 'convert'; amount: number; currency: 'USD' | 'EUR' | 'GBP'; toEtb: boolean }
-  | { kind: 'sbb96_exposure'; tier1B: number; openFxB: number }
-  | null {
-  const text = raw.replace(/,/g, '').trim();
-  const sbbMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:b|bn|billion)?\s*(?:tier\s*1|cap(?:ital)?)\D+(\d+(?:\.\d+)?)\s*(?:b|bn|billion)?/i);
-  if (/sbb\/?96|exposure|penalt/i.test(text) && sbbMatch) {
-    const tier1B = Number.parseFloat(sbbMatch[1]);
-    const openFxB = Number.parseFloat(sbbMatch[2]);
-    if (Number.isFinite(tier1B) && Number.isFinite(openFxB)) {
-      return { kind: 'sbb96_exposure', tier1B, openFxB };
-    }
+  | { kind: 'sbb96_exposure'; tier1Etb: number; openFxEtb: number }
+  | { kind: 'invalid'; error: string };
+
+/**
+ * Parses FX conversion or SBB/96/2025 exposure inputs from natural text or `/calc`.
+ * Fixes C-1 & H-1: strips directive codes before reading numbers, scales M/B/K/raw ETB
+ * per operand, preserves signed short positions, and rejects negative conversions or
+ * unsupported FX->FX cross conversions explicitly instead of silently coercing them.
+ */
+export function parseCalcQuery(raw: string): ParsedCalcQuery | null {
+  const text = raw.replace(/\u2212/g, '-').replace(/,/g, '').trim();
+  const withoutDirectives = text
+    .replace(/\b(?:sbb|fxd)\s*\/\s*\d{1,3}(?:\s*\/\s*\d{4})?\b/gi, ' ')
+    .replace(/\btier[-\s]*1\b/gi, ' tier_one ');
+
+  // Reject scientific notation explicitly instead of misparsing mantissa/exponent (C-1).
+  if (/(?:^|\s)[-+]?\d+(?:\.\d+)?e[-+]?\d+/i.test(withoutDirectives)) {
+    return { kind: 'invalid', error: 'Scientific notation is not supported; use B, M, K, or plain numbers.' };
   }
 
-  const fxMatch = text.match(/(\d+(?:\.\d+)?)\s*(usd|eur|gbp|etb|birr)\b/i);
+  if (/sbb\/?96|exposure|penalt/i.test(text)) {
+    const tokenRe = /([-+]?\d+(?:\.\d+)?)\s*(billion|bn|b|million|mn|m|thousand|k)?\b/gi;
+    const tokens = [...withoutDirectives.matchAll(tokenRe)].map((m, idx) => ({
+      idx,
+      start: m.index ?? 0,
+      end: (m.index ?? 0) + m[0].length,
+      num: m[1],
+      unit: m[2],
+      scaled: parseScaledAmount(m[1], m[2]),
+    }));
+
+    if (tokens.length < 2) {
+      return {
+        kind: 'invalid',
+        error: 'Include both Tier 1 capital and net open FX with units (e.g. "/calc SBB/96 20B tier 1 500M open").',
+      };
+    }
+
+    const distToAnchor = (t: (typeof tokens)[number], am: RegExpExecArray | null): number => {
+      if (!am) return 9999;
+      const anchorStart = am.index;
+      const anchorEnd = anchorStart + am[0].length;
+      return t.end <= anchorStart ? anchorStart - t.end : t.start >= anchorEnd ? t.start - anchorEnd : 0;
+    };
+
+    const tierAnchor = /\b(?:tier_one|cap(?:ital)?)\b/i.exec(withoutDirectives);
+    const openAnchor = /\b(?:open(?:\s+fx|\s+position)?|fx\s+position)\b/i.exec(withoutDirectives);
+
+    let resolvedTier = tokens[0];
+    let resolvedOpen = tokens[1];
+    if (tierAnchor || openAnchor) {
+      let bestCost = Number.POSITIVE_INFINITY;
+      for (const t of tokens) {
+        for (const o of tokens) {
+          if (t.idx === o.idx) continue;
+          const cost =
+            (tierAnchor ? distToAnchor(t, tierAnchor) : 0) +
+            (openAnchor ? distToAnchor(o, openAnchor) : 0);
+          if (cost < bestCost) {
+            bestCost = cost;
+            resolvedTier = t;
+            resolvedOpen = o;
+          }
+        }
+      }
+    }
+
+    if (!resolvedTier || !resolvedOpen) {
+      return {
+        kind: 'invalid',
+        error: 'Include both Tier 1 capital and net open FX with units (e.g. "/calc SBB/96 20B tier 1 500M open").',
+      };
+    }
+    if (resolvedTier.scaled === null || resolvedOpen.scaled === null) {
+      return {
+        kind: 'invalid',
+        error: 'Use explicit units (B, M, K) or full ETB amounts >= 1,000,000 for SBB/96 exposure checks.',
+      };
+    }
+    if (resolvedTier.scaled <= 0) {
+      return { kind: 'invalid', error: 'Tier 1 capital must be greater than zero.' };
+    }
+    return { kind: 'sbb96_exposure', tier1Etb: resolvedTier.scaled, openFxEtb: resolvedOpen.scaled };
+  }
+
+  // Match optional signed amount + optional B/M/K unit + currency token.
+  const fxMatch = withoutDirectives.match(/([-+]?\d+(?:\.\d+)?)\s*(billion|bn|b|million|mn|m|thousand|k)?\s*(usd|eur|gbp|etb|birr)\b/i);
   if (fxMatch) {
-    const amount = Number.parseFloat(fxMatch[1]);
-    const unit = fxMatch[2].toUpperCase();
-    if (!Number.isFinite(amount)) return null;
-    if (unit === 'ETB' || unit === 'BIRR') {
-      const target = /\beur\b/i.test(text) ? 'EUR' : /\bgbp\b/i.test(text) ? 'GBP' : 'USD';
+    const rawNum = Number.parseFloat(fxMatch[1]);
+    if (!Number.isFinite(rawNum)) return { kind: 'invalid', error: 'Amount must be a finite number.' };
+    if (rawNum <= 0) {
+      return { kind: 'invalid', error: 'Conversion amount must be greater than zero.' };
+    }
+    const unit = (fxMatch[2] ?? '').toLowerCase();
+    const mult =
+      unit === 'b' || unit === 'bn' || unit === 'billion'
+        ? 1_000_000_000
+        : unit === 'm' || unit === 'mn' || unit === 'million'
+          ? 1_000_000
+          : unit === 'k' || unit === 'thousand'
+            ? 1_000
+            : 1;
+    const amount = rawNum * mult;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return { kind: 'invalid', error: 'Conversion amount overflowed or is invalid.' };
+    }
+
+    const src = fxMatch[3].toUpperCase();
+    const rest = withoutDirectives.slice((fxMatch.index ?? 0) + fxMatch[0].length);
+    // Match word transitions (`to`/`in`/`into`), ASCII/Unicode arrows (`->`/`→`), or trailing second currency (H-1).
+    const toMatch =
+      rest.match(/(?:\b(?:to|in|into)\b|->|→)\s*(?:\d+(?:\.\d+)?\s*)?(usd|eur|gbp|etb|birr)\b/i) ??
+      rest.match(/^\s*(usd|eur|gbp|etb|birr)\b/i);
+    const dst = toMatch ? toMatch[1].toUpperCase() : null;
+
+    const srcNorm = src === 'BIRR' ? 'ETB' : src;
+    const dstNorm = dst === 'BIRR' ? 'ETB' : dst;
+
+    if (dstNorm && dstNorm === srcNorm) {
+      return { kind: 'invalid', error: `Source and target currencies must differ (${srcNorm}).` };
+    }
+    if (srcNorm !== 'ETB' && dstNorm && dstNorm !== 'ETB') {
+      return {
+        kind: 'invalid',
+        error: `Direct cross-currency conversion (${srcNorm} to ${dstNorm}) is unsupported; conversions must include ETB.`,
+      };
+    }
+
+    if (srcNorm === 'ETB') {
+      const target = (dstNorm === 'EUR' || dstNorm === 'GBP' ? dstNorm : 'USD') as 'USD' | 'EUR' | 'GBP';
       return { kind: 'convert', amount, currency: target, toEtb: false };
     }
-    return { kind: 'convert', amount, currency: unit as 'USD' | 'EUR' | 'GBP', toEtb: true };
+    return { kind: 'convert', amount, currency: srcNorm as 'USD' | 'EUR' | 'GBP', toEtb: true };
   }
 
   return null;

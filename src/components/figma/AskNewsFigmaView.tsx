@@ -158,6 +158,7 @@ export function AskNewsFigmaView({
   const [turnVotes, setTurnVotes] = useState<Record<string, 'helpful' | 'needs_work'>>({});
   const [expandedTrace, setExpandedTrace] = useState<Record<string, boolean>>({});
   const [proMonthUsed, setProMonthUsed] = useState<number>(0);
+  const [proHydrated, setProHydrated] = useState<boolean>(false);
   const [promptPage, setPromptPage] = useState(0);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -167,6 +168,7 @@ export function AskNewsFigmaView({
 
   useEffect(() => {
     setProMonthUsed(readProMonthUsed());
+    setProHydrated(true);
   }, []);
 
   useEffect(() => {
@@ -208,8 +210,10 @@ export function AskNewsFigmaView({
 
       const parsedCmd = parseCopilotCommand(question, overrideMode);
       const isDeterministicTool = isDeterministicSlashQuestion(question);
+      const currentProUsed = readProMonthUsed();
+      const liveAiExhausted = proPreview ? currentProUsed >= PRO_MONTHLY_AI_CAP : remainingAsks <= 0;
 
-      if (aiExhausted && !isDeterministicTool) {
+      if (liveAiExhausted && !isDeterministicTool) {
         triggerHaptic('error');
         onToast?.(
           ui === 'am'
@@ -277,7 +281,7 @@ export function AskNewsFigmaView({
         const usedLlm = data.trace ? !data.trace.zeroLlm : data.mode === 'gemini';
         if (usedLlm) {
           if (proPreview) {
-            const nextUsed = proMonthUsed + 1;
+            const nextUsed = readProMonthUsed() + 1;
             setProMonthUsed(nextUsed);
             writeProMonthUsed(nextUsed);
           } else {
@@ -311,17 +315,17 @@ export function AskNewsFigmaView({
         setAsking(false);
       }
     },
-    [aiExhausted, asking, onAskSucceeded, onToast, proMonthUsed, proPreview, selectedMode, turns, ui],
+    [asking, onAskSucceeded, onToast, proPreview, remainingAsks, selectedMode, turns, ui],
   );
 
   useEffect(() => {
-    if (!seededQuestion) return;
+    if (!seededQuestion || !proHydrated || asking) return;
     const clean = seededQuestion.trim();
     onConsumeSeed();
-    if (clean && !asking) {
+    if (clean) {
       void submitQuestion(clean);
     }
-  }, [asking, onConsumeSeed, seededQuestion, submitQuestion]);
+  }, [asking, onConsumeSeed, proHydrated, seededQuestion, submitQuestion]);
 
   const jumpToCite = (turnId: string, idx: number) => {
     const key = `${turnId}:${idx}`;
@@ -540,8 +544,8 @@ export function AskNewsFigmaView({
                 lang={ui}
               >
                 {ui === 'am'
-                  ? '38 ታማኝ ምንጮች + ቀጥተኛ የFX/NBE መሣሪያዎች (`/fx`, `/compare`, `/calc`, `/directive`)።'
-                  : '38 verified feeds + deterministic FX & NBE tools (`/fx`, `/compare`, `/calc`, `/directive`).'}
+                  ? '32 ንቁ ምንጮች (38 በዝርዝር) + ቀጥተኛ የFX/NBE መሣሪያዎች (/fx, /compare, /calc, /directive)።'
+                  : '32 active feeds (38 catalog) + deterministic FX & NBE tools (/fx, /compare, /calc, /directive).'}
               </p>
             </div>
 
@@ -880,22 +884,24 @@ export function AskNewsFigmaView({
                         </button>
                       </div>
 
-                      {/* 1-tap Re-explain pills */}
+                      {/* 1-tap Re-explain pills — omit currently active mode so row stays clean on 390px */}
                       <div className="zf-cp-reexplain-row">
                         <span style={{ fontSize: 11, color: 'var(--mute)' }}>
                           {ui === 'am' ? 'እንደገና፡' : 'Re-explain:'}
                         </span>
-                        {(['simple', 'analogy', 'diagram', 'quant'] as const).map((rm) => (
-                          <button
-                            key={rm}
-                            type="button"
-                            className="zf-cp-reexplain-chip"
-                            disabled={asking}
-                            onClick={() => void submitQuestion(turn.question, rm)}
-                          >
-                            {MODE_LABELS[rm][ui]}
-                          </button>
-                        ))}
+                        {(['simple', 'analogy', 'diagram', 'quant'] as const)
+                          .filter((rm) => rm !== (res.modeUsed ?? turn.modeRequested))
+                          .map((rm) => (
+                            <button
+                              key={rm}
+                              type="button"
+                              className="zf-cp-reexplain-chip"
+                              disabled={asking}
+                              onClick={() => void submitQuestion(turn.question, rm)}
+                            >
+                              {MODE_LABELS[rm][ui]}
+                            </button>
+                          ))}
                       </div>
 
                       {res.citations.length > 0 && (
@@ -1034,100 +1040,101 @@ export function AskNewsFigmaView({
           </div>
         )}
 
-        {/* Slash Autocomplete Tray */}
-        {showSlashTray && (
-          <div className="zf-cp-slash-tray" role="listbox" aria-label="Copilot commands">
-            {SLASH_HINTS.map((item) => (
-              <button
-                key={item.cmd}
-                type="button"
-                className="zf-cp-slash-item"
-                onClick={() => {
-                  triggerHaptic('select');
-                  setInput(item.sample);
-                  setSlashTrayOpen(false);
-                }}
-              >
-                <span className="zf-cp-slash-cmd">{item.cmd}</span>
-                <span className="zf-cp-slash-desc">{ui === 'am' ? item.labelAm : item.labelEn}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        {/* Composer Wrapper with Upward-Anchored Slash Autocomplete Tray (never behind BottomDock) */}
+        <div className="zf-cp-composer-wrap">
+          {showSlashTray && (
+            <div className="zf-cp-slash-tray" role="listbox" aria-label="Copilot commands">
+              {SLASH_HINTS.map((item) => (
+                <button
+                  key={item.cmd}
+                  type="button"
+                  className="zf-cp-slash-item"
+                  onClick={() => {
+                    triggerHaptic('select');
+                    setInput(item.sample);
+                    setSlashTrayOpen(false);
+                  }}
+                >
+                  <span className="zf-cp-slash-cmd">{item.cmd}</span>
+                  <span className="zf-cp-slash-desc">{ui === 'am' ? item.labelAm : item.labelEn}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
-        {/* Bottom Pill Composer */}
-        <form
-          className="zf-ask-composer-v2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submitQuestion(input);
-          }}
-        >
-          <button
-            type="button"
-            className="zf-cp-slash-toggle"
-            aria-label={ui === 'am' ? 'ትእዛዞች' : 'Show slash commands'}
-            aria-expanded={showSlashTray}
-            onClick={() => setSlashTrayOpen((v) => !v)}
+          <form
+            className="zf-ask-composer-v2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitQuestion(input);
+            }}
           >
-            /
-          </button>
-          <input
-            type="text"
-            className="zf-ask-input-v2"
-            value={input}
-            maxLength={280}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={ui === 'am' ? 'ዜና ወይም /fx ይጠይቁ…' : 'Ask news or try /fx, /calc…'}
-            aria-label={ui === 'am' ? 'ስለ ዜና ወይም FX ጥያቄ ያስገቡ' : 'Ask a question'}
-            disabled={asking}
-            enterKeyHint="send"
-          />
-          {asking ? (
             <button
               type="button"
-              onClick={cancelActiveAsk}
-              aria-label={ui === 'am' ? 'አቁም' : 'Cancel request'}
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 999,
-                border: '1px solid var(--line)',
-                backgroundColor: 'var(--paper)',
-                color: 'var(--ink)',
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: 'pointer',
-                flexShrink: 0,
-              }}
+              className="zf-cp-slash-toggle"
+              aria-label={ui === 'am' ? 'ትእዛዞች' : 'Show slash commands'}
+              aria-expanded={showSlashTray}
+              onClick={() => setSlashTrayOpen((v) => !v)}
             >
-              ■
+              /
             </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={!input.trim()}
-              aria-label={ui === 'am' ? 'ላክ' : 'Submit question'}
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: 999,
-                border: 'none',
-                backgroundColor: 'var(--action)',
-                color: '#171717',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-                cursor: !input.trim() ? 'default' : 'pointer',
-                opacity: !input.trim() ? 0.52 : 1,
-                transition: 'opacity 0.16s ease, transform 0.16s var(--ease-spring)',
-              }}
-            >
-              <IconArrowUp size={17.5} />
-            </button>
-          )}
-        </form>
+            <input
+              type="text"
+              className="zf-ask-input-v2"
+              value={input}
+              maxLength={280}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={ui === 'am' ? 'ዜና ወይም /fx ይጠይቁ…' : 'Ask news or try /fx, /calc…'}
+              aria-label={ui === 'am' ? 'ስለ ዜና ወይም FX ጥያቄ ያስገቡ' : 'Ask a question'}
+              disabled={asking}
+              enterKeyHint="send"
+            />
+            {asking ? (
+              <button
+                type="button"
+                onClick={cancelActiveAsk}
+                aria-label={ui === 'am' ? 'አቁም' : 'Cancel request'}
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 999,
+                  border: '1px solid var(--line)',
+                  backgroundColor: 'var(--paper)',
+                  color: 'var(--ink)',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                ■
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim()}
+                aria-label={ui === 'am' ? 'ላክ' : 'Submit question'}
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 999,
+                  border: 'none',
+                  backgroundColor: 'var(--action)',
+                  color: '#171717',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  cursor: !input.trim() ? 'default' : 'pointer',
+                  opacity: !input.trim() ? 0.52 : 1,
+                  transition: 'opacity 0.16s ease, transform 0.16s var(--ease-spring)',
+                }}
+              >
+                <IconArrowUp size={17.5} />
+              </button>
+            )}
+          </form>
+        </div>
       </div>
     </div>
   );

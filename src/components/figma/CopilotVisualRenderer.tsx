@@ -95,8 +95,9 @@ export function CopilotVisualRenderer({ visuals }: CopilotVisualRendererProps) {
         }
 
         if (v.type === 'bar_chart') {
-          const maxVal = Math.max(v.target?.value ?? 0, ...v.bars.map((b) => b.value), 1);
+          const maxVal = Math.max(v.target?.value ?? 0, v.baselineTarget?.value ?? 0, ...v.bars.map((b) => b.value), 1);
           const targetPct = v.target ? Math.min(96, (v.target.value / maxVal) * 100) : null;
+          const baselinePct = v.baselineTarget ? Math.min(96, (v.baselineTarget.value / maxVal) * 100) : null;
 
           return (
             <div key={`bar-${idx}`} className="zf-cp-card">
@@ -110,8 +111,14 @@ export function CopilotVisualRenderer({ visuals }: CopilotVisualRendererProps) {
                   const meetsTarget = v.target ? bar.value >= v.target.value : true;
                   return (
                     <div key={`${bar.label}-${bi}`} className="zf-cp-bar-row">
-                      <span className="zf-cp-bar-label">{bar.label}</span>
+                      <span className="zf-cp-bar-label" title={bar.note ? `${bar.label} (${bar.note})` : bar.label}>
+                        {bar.label}
+                        {bar.note ? <small className="zf-cp-bar-note"> · {bar.note.replace(/^FY/i, '')}</small> : null}
+                      </span>
                       <div className="zf-cp-bar-track">
+                        {baselinePct !== null && (
+                          <span className="zf-cp-bar-baseline" style={{ left: `${baselinePct}%` }} aria-hidden="true" />
+                        )}
                         {targetPct !== null && (
                           <span className="zf-cp-bar-target" style={{ left: `${targetPct}%` }} aria-hidden="true" />
                         )}
@@ -130,7 +137,14 @@ export function CopilotVisualRenderer({ visuals }: CopilotVisualRendererProps) {
               </div>
               <div className="zf-cp-card-foot">
                 <span>{v.source}</span>
-                {v.target && <span>Dashed line: {v.target.label}</span>}
+                {(v.baselineTarget || v.target) && (
+                  <span>
+                    {[
+                      v.baselineTarget ? `Solid: ${v.baselineTarget.label}` : null,
+                      v.target ? `Dashed: ${v.target.label}` : null,
+                    ].filter(Boolean).join(' · ')}
+                  </span>
+                )}
               </div>
             </div>
           );
@@ -194,9 +208,19 @@ export function CopilotVisualRenderer({ visuals }: CopilotVisualRendererProps) {
                     <tr key={ri}>
                       {v.columns.map((col) => {
                         const cell = row[col.key];
+                        let formatted: string | number = cell;
+                        if (typeof cell === 'number') {
+                          if (col.key === 'spread' || /%/.test(col.label)) {
+                            formatted = `${cell.toFixed(2)}%`;
+                          } else if (col.key === 'buy' || col.key === 'sell') {
+                            formatted = cell.toFixed(2);
+                          } else {
+                            formatted = cell.toLocaleString('en-US', { maximumFractionDigits: 2 });
+                          }
+                        }
                         return (
                           <td key={col.key} style={{ textAlign: col.align }}>
-                            {typeof cell === 'number' ? cell.toLocaleString('en-US', { maximumFractionDigits: 2 }) : cell}
+                            {formatted}
                           </td>
                         );
                       })}

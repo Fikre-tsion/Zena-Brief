@@ -48,6 +48,7 @@ export type CopilotVisual =
       unit: string;
       source: string;
       target?: { label: string; value: number };
+      baselineTarget?: { label: string; value: number };
       bars: Array<{ label: string; value: number; note?: string }>;
     }
   | {
@@ -253,6 +254,16 @@ export function validateCopilotVisuals(
         }
         target = { label: tl, value: tv };
       }
+      let baselineTarget: { label: string; value: number } | undefined;
+      if (v.baselineTarget && typeof v.baselineTarget === 'object') {
+        const bl = sanitizeCopilotText((v.baselineTarget as Record<string, unknown>).label, 40);
+        const bv = (v.baselineTarget as Record<string, unknown>).value;
+        if (!bl || typeof bv !== 'number' || !isGroundedNumber(bv, factNumbers)) {
+          droppedVisuals += 1;
+          continue;
+        }
+        baselineTarget = { label: bl, value: bv };
+      }
       const bars: Array<{ label: string; value: number; note?: string }> = [];
       let grounded = true;
       for (const b of v.bars.slice(0, 10)) {
@@ -271,7 +282,15 @@ export function validateCopilotVisuals(
         droppedVisuals += 1;
         continue;
       }
-      visuals.push({ type: 'bar_chart', title, unit, source, ...(target ? { target } : {}), bars });
+      visuals.push({
+        type: 'bar_chart',
+        title,
+        unit,
+        source,
+        ...(target ? { target } : {}),
+        ...(baselineTarget ? { baselineTarget } : {}),
+        bars,
+      });
       continue;
     }
 
@@ -400,6 +419,7 @@ export function validateCopilotVisuals(
 export function buildDeterministicVisuals(args: {
   slash: CopilotSlash | null;
   mode: CopilotMode;
+  manualOverride?: boolean;
   fx?: FxToolSnapshot | null;
   calc?: CalcFxResult | null;
   capital?: BankCapitalToolResult | null;
@@ -407,7 +427,13 @@ export function buildDeterministicVisuals(args: {
   lang: Lang;
 }): CopilotVisual[] {
   const visuals: CopilotVisual[] = [];
-  const { fx, calc, capital, regulatory, slash, mode } = args;
+  const { fx, calc, capital, regulatory, slash, mode, manualOverride } = args;
+
+  // When a user explicitly re-explains a slash command in Simple or Analogy mode,
+  // keep the response cleanly text-first instead of duplicating Quant/Diagram visuals.
+  if (manualOverride && (mode === 'simple' || mode === 'analogy')) {
+    return [];
+  }
 
   if (calc?.ok && calc.kind === 'convert') {
     visuals.push({
@@ -469,10 +495,11 @@ export function buildDeterministicVisuals(args: {
   if (capital && (slash === '/compare' || mode === 'quant')) {
     visuals.push({
       type: 'bar_chart',
-      title: 'Bank Capital (Draft 15B vs 5B)',
+      title: 'Bank Capital (5B Active vs 15B Draft)',
       unit: 'B ETB',
       source: 'Audited FY24/25–25/26 filings',
-      target: { label: 'Draft 15B', value: capital.proposedFloorB },
+      baselineTarget: { label: '5B Active', value: capital.activeUniversalFloorB },
+      target: { label: '15B Draft', value: capital.proposedFloorB },
       bars: capital.banks.map((b) => ({
         label: b.name,
         value: b.capitalB,

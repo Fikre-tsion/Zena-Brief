@@ -86,8 +86,8 @@ const TIERS: Record<PlanTier, TierConfig> = {
         icon: <IconLayers size={15} />,
         title: { en: 'Markets & FX Preview', am: 'የገበያና FX ቅድመ-ዕይታ' },
         desc: {
-          en: 'Headline FX rate & FXD/04/2026 compliance preview.',
-          am: 'ዋናው የምንዛሬ ተመን እና የFXD/04/2026 መመሪያ ቅድመ-ዕይታ።',
+          en: 'Headline FX rate & FXD/04/2026 + FXD/05/2026 compliance preview.',
+          am: 'ዋናው የምንዛሬ ተመን እና የFXD/04/2026 + FXD/05/2026 መመሪያ ቅድመ-ዕይታ።',
         },
       },
     ],
@@ -107,24 +107,24 @@ const TIERS: Record<PlanTier, TierConfig> = {
         icon: <IconBarChart size={15} />,
         title: { en: 'Live FX Pulse & Bank Spreads', am: 'ቀጥታ FX ምትና የባንክ ልዩነቶች' },
         desc: {
-          en: 'Official CBE, Dashen & BoA rates with 30D interactive chart.',
-          am: 'ከCBE፣ Dashen እና BoA ይፋዊ ተመኖች ከ30 ቀን ገበታ ጋር።',
+          en: 'Public CBE, Dashen, Zemen & BoA quotes with 30D trend chart.',
+          am: 'ከCBE፣ Dashen፣ Zemen እና BoA ይፋዊ ተመኖች ከ30 ቀን ገበታ ጋር።',
         },
       },
       {
         icon: <IconShield size={15} />,
         title: { en: 'Compliance & Penalty Radar', am: 'የNBE መመሪያና ቅጣት ራዳር' },
         desc: {
-          en: 'FXD/04/2026, SBB/96/2025, SBB/95/2025 & 15B ETB capital chart.',
-          am: 'FXD/04/2026፣ SBB/96/2025፣ SBB/95/2025 እና የ15B ብር ካፒታል ገበታ።',
+          en: 'FXD/04/2026 + FXD/05/2026, SBB/96/2025, SBB/95/2025 & 15B ETB (draft) chart.',
+          am: 'FXD/04/2026 + FXD/05/2026፣ SBB/96/2025፣ SBB/95/2025 እና የ15B ብር (ረቂቅ) ገበታ።',
         },
       },
       {
         icon: <IconSparkle size={15} />,
-        title: { en: 'Unlimited Ask Zena', am: 'ያልተገደበ Ask Zena' },
+        title: { en: '150/mo Ask Zena AI Turns', am: '150/ወር Ask Zena AI ትንታኔ' },
         desc: {
-          en: 'Source-cited briefs protected by our ~3 ms local guardrail.',
-          am: 'በ~3 ms ጥበቃና በምንጭ የተረጋገጡ የAI ማጠቃለያዎች።',
+          en: 'Source-cited briefs + deterministic FX/calc tools with ~3 ms guardrail.',
+          am: 'በምንጭ የተረጋገጡ 150 የAI ማጠቃለያዎች እና ቀጥተኛ የFX/ስሌት መሣሪያዎች።',
         },
       },
       {
@@ -144,8 +144,8 @@ const TIERS: Record<PlanTier, TierConfig> = {
     cardTitle: { en: 'Team Intelligence', am: 'የቡድን ኢንተለጀንስ' },
     price: { en: '9,999 ETB / month', am: '9,999 ብር / ወር' },
     tagline: {
-      en: 'B2B plans (5,000–15,000 ETB/mo) for banks, law firms & teams.',
-      am: 'ለባንኮች፣ የሕግ ቢሮዎችና ቡድኖች (5,000–15,000 ብር/ወር)።',
+      en: 'B2B team intelligence for banks, law firms & organizations (starts at 9,999 ETB/mo).',
+      am: 'ለባንኮች፣ የሕግ ቢሮዎችና ድርጅቶች (መነሻ 9,999 ብር/ወር)።',
     },
     features: [
       {
@@ -193,14 +193,14 @@ const COMPARE_ROWS: Array<{
   {
     label: { en: 'Ask Zena AI briefs', am: 'Ask Zena AI ማጠቃለያ' },
     free: { en: '3/day', am: '3/ቀን' },
-    pro: { en: 'Unlimited', am: 'ያልተገደበ' },
+    pro: { en: '150/mo', am: '150/ወር' },
   },
   {
     label: { en: 'NBE Compliance Radar', am: 'የNBE መመሪያ ራዳር' },
     free: { en: '1 card', am: '1 ካርድ' },
     pro: { en: 'Full', am: 'ሙሉ' },
   },
-  { label: { en: 'FX Pulse & 15B Capital chart', am: 'FX ምትና 15B ካፒታል ገበታ' }, free: false, pro: true },
+  { label: { en: 'FX Pulse & 15B (draft) chart', am: 'FX ምትና 15B (ረቂቅ) ገበታ' }, free: false, pro: true },
   { label: { en: 'NBE/ECMA/ESX alerts & audio', am: 'ማንቂያና የእግር ጉዞ ድምፅ' }, free: false, pro: true },
   { label: { en: 'Multiple perspectives', am: 'ብዙ አመለካከቶች' }, free: true, pro: true },
 ];
@@ -448,8 +448,8 @@ export function PlansView({
             ) : (
               <div className="zf-ent-note-card" lang={ui}>
                 {isAm
-                  ? 'የB2B ቡድን እቅዶች፡ 5,000–15,000 ብር/ወር (መነሻ 9,999 ብር) · B2B2C የአቅራቢ መግለጫዎችም አሉ።'
-                  : 'B2B Team plans: 5,000–15,000 ETB/mo (starts at 9,999 ETB) · Issuer Updates (B2B2C) available.'}
+                  ? 'የB2B ቡድን እቅድ መነሻ ዋጋ፡ 9,999 ብር/ወር (ብጁ ዋጋ ለትላልቅ ቡድኖች) · B2B2C የአቅራቢ መግለጫዎችም አሉ።'
+                  : 'B2B Team plans start at 9,999 ETB/mo (custom pricing for larger teams) · Issuer Updates (B2B2C) available.'}
               </div>
             )}
           </div>
