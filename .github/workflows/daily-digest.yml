@@ -18,7 +18,7 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          endpoint="https://vercel.app"
+          endpoint="https://zena-brief.vercel.app/api/digest"
           curl --fail --silent --show-error \
             -H "Authorization: Bearer $CRON_SECRET" \
             "$endpoint"
