@@ -74,9 +74,12 @@ interface ForYouViewProps {
   onAskAbout?: (question: string) => void;
   rankedStories?: readonly RankedStory[];
   regulatorWarnings?: readonly RegulatorWarning[];
+  followedOutlets?: readonly string[];
   onExpandBrief?: (story: Story) => void;
   onAudioSignal?: (story: Story) => void;
 }
+
+const MAX_TRENDING_STORY_RINGS = 15;
 
 function getRingShortLabel(story: Story, ui: Lang): string {
   const art = story.articles[0];
@@ -85,14 +88,32 @@ function getRingShortLabel(story: Story, ui: Lang): string {
     if (art.sourceId === 'tikvah') return 'ቲክቫህ';
     if (art.sourceId === 'addis-standard-am' || art.sourceId === 'addis-standard') return 'አዲስ ስታ.';
     if (art.sourceId === 'ena') return 'ኢዜአ';
-    if (art.sourceId === 'fana') return 'ፋና';
+    if (art.sourceId === 'fana' || art.sourceId === 'fana-en') return 'ፋና';
     if (art.sourceId === 'ebc') return 'ኢቢሲ';
     if (art.sourceId === 'shega') return 'ሸጋ';
     if (art.sourceId === 'capital') return 'ካፒታል';
     if (art.sourceId === 'reporter') return 'ሪፖርተር';
     if (art.sourceId === 'addis-fortune') return 'ፎርቹን';
+    if (art.sourceId === 'borkena-am') return 'ቦርከና';
+    if (art.sourceId === 'wazema') return 'ዋዜማ';
   }
-  return st.shortLabel.replace('Addis Standard', 'Addis Std').slice(0, 10);
+  const map: Record<string, string> = {
+    'techcrunch-ai': 'TC AI',
+    'techcrunch-startups': 'TC Startup',
+    'deepmind-blog': 'DeepMind',
+    'openai-news': 'OpenAI',
+    'huggingface-blog': 'HF Blog',
+    'ars-technica': 'Ars Tech',
+    'rest-of-world': 'Rest World',
+    'new-business-ethiopia': 'NBE Biz',
+    'how-we-made-it': 'Made It',
+    'further-africa': 'Further AF',
+    'disrupt-africa': 'Disrupt',
+    'tech-in-africa': 'Tech Africa',
+    'addis-standard': 'Addis Std',
+    'addis-standard-am': 'Addis Std',
+  };
+  return (map[art.sourceId] ?? st.shortLabel).slice(0, 11);
 }
 
 export function ForYouView({
@@ -121,6 +142,7 @@ export function ForYouView({
   onAskAbout,
   rankedStories,
   regulatorWarnings,
+  followedOutlets = [],
   onExpandBrief,
   onAudioSignal,
 }: ForYouViewProps) {
@@ -196,27 +218,62 @@ export function ForYouView({
     }
     audio.playQueue(topFive.map((s) => buildTrack(s)), 0, true);
   };
-  // Diverse top trending publishers — prefer each outlet's latest photo-bearing story for the ring.
+  // Storyboard rings: ALL user-chosen/followed channels + up to 15 top & trending channels,
+  // ordered strictly by recency (newest post first), preferring photo-bearing stories per channel,
+  // and keeping unseen rings ahead of seen rings (Telegram Stories pattern).
   const trendingSourceRings = useMemo(() => {
-    const pickedBySource = new Map<string, Story>();
+    const bySource = new Map<string, { story: Story; latestMs: number; bestScore: number }>();
     for (const s of stories) {
       const sid = s.articles[0]?.sourceId;
       if (!sid) continue;
-      const existing = pickedBySource.get(sid);
+      const pubMs = Date.parse(s.articles[0]?.publishedAt || '') || 0;
+      const existing = bySource.get(sid);
       if (!existing) {
-        pickedBySource.set(sid, s);
+        bySource.set(sid, { story: s, latestMs: pubMs, bestScore: s.score });
         continue;
       }
-      if (!getStoryImageUrl(existing) && getStoryImageUrl(s)) {
-        pickedBySource.set(sid, s);
-      }
+      const latestMs = Math.max(existing.latestMs, pubMs);
+      const bestScore = Math.max(existing.bestScore, s.score);
+      const existingHasImg = Boolean(getStoryImageUrl(existing.story));
+      const candidateHasImg = Boolean(getStoryImageUrl(s));
+      const takeCandidate =
+        (!existingHasImg && candidateHasImg) ||
+        (existingHasImg === candidateHasImg && pubMs > existing.latestMs);
+      bySource.set(sid, {
+        story: takeCandidate ? s : existing.story,
+        latestMs,
+        bestScore,
+      });
     }
-    const picked = [...pickedBySource.values()].slice(0, 8);
-    const base = picked.length > 0 ? picked : topFive;
-    const unseen = base.filter((s) => !readIds.has(s.id));
-    const seen = base.filter((s) => readIds.has(s.id));
-    return [...unseen, ...seen];
-  }, [readIds, stories, topFive]);
+
+    const followedSet = new Set(followedOutlets);
+    const chosen: Array<{ story: Story; latestMs: number; bestScore: number }> = [];
+    const others: Array<{ story: Story; latestMs: number; bestScore: number }> = [];
+
+    for (const [sid, entry] of bySource.entries()) {
+      if (followedSet.has(sid)) chosen.push(entry);
+      else others.push(entry);
+    }
+
+    const byRecency = (
+      a: { latestMs: number; bestScore: number },
+      b: { latestMs: number; bestScore: number },
+    ) => b.latestMs - a.latestMs || b.bestScore - a.bestScore;
+
+    chosen.sort(byRecency);
+    others.sort(byRecency);
+
+    const chosenStories = chosen.map((e) => e.story);
+    const trendingStories = others.slice(0, MAX_TRENDING_STORY_RINGS).map((e) => e.story);
+
+    const splitRead = (list: Story[]) => [
+      ...list.filter((s) => !readIds.has(s.id)),
+      ...list.filter((s) => readIds.has(s.id)),
+    ];
+
+    const combined = [...splitRead(chosenStories), ...splitRead(trendingStories)];
+    return combined.length > 0 ? combined : topFive;
+  }, [followedOutlets, readIds, stories, topFive]);
   const lead = activeStories[0] ?? null;
   const rest = activeStories.slice(1);
   const readCount = topFive.filter((s) => readIds.has(s.id)).length;

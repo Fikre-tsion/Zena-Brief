@@ -1,5 +1,5 @@
 import { clusterStories, mergePreservedGeminiStories } from './cluster';
-import { fetchAll, normalizeUrl, rank } from './fetcher';
+import { enrichMissingImages, fetchAll, normalizeUrl, rank } from './fetcher';
 import { trainCorpusModel } from './ml/retrieval';
 import type { Article, FeedSnapshot, SourceTier } from './sources';
 import {
@@ -88,9 +88,10 @@ async function executeIngest(
     const failedSourceIds = new Set(sourceStatuses.filter((s) => !s.ok).map((s) => s.id));
 
     const merged = mergeWithRecentCarriedArticles(fetched, failedSourceIds, previous, now);
+    const enriched = await enrichMissingImages(merged, previous?.articles ?? []);
 
     // Never cache an empty outage snapshot as fresh if all sources failed.
-    if (merged.length === 0) {
+    if (enriched.length === 0) {
       console.warn('All news sources returned zero articles; refusing to overwrite cache.');
       if (previous && previous.articles.length > 0) {
         return { ...previous, sourceStatuses };
@@ -104,7 +105,7 @@ async function executeIngest(
       };
     }
 
-    const ranked = rank(merged, now);
+    const ranked = rank(enriched, now);
     const clustered = await clusterStories(ranked, now);
 
     let stories = clustered.stories;

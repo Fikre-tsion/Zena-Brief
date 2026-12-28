@@ -54,14 +54,21 @@ const ALLOWED_EXACT_HOSTS = new Set([
   'www.techcrunch.com',
   'images.euronews.com',
   'deepmind.google',
+  'lh3.googleusercontent.com',
   'openai.com',
+  'images.ctfassets.net',
   'cdn.arstechnica.net',
   'huggingface.co',
+  'i0.wp.com',
+  'substack-post-media.s3.amazonaws.com',
 ]);
 
-// Path-scoped publisher hosts that also serve unrelated UGC outside these prefixes.
+// Path-scoped publisher/CDN hosts that also serve unrelated UGC outside these prefixes.
 const SCOPED_HOST_PREFIXES: Readonly<Record<string, readonly string[]>> = {
   'huggingface.co': ['/blog/'],
+  'i0.wp.com': ['/furtherafrica.com/', '/disruptafrica.com/'],
+  'substack-post-media.s3.amazonaws.com': ['/public/images/'],
+  'images.ctfassets.net': ['/kftzwdyauwt9/'],
 };
 
 const SKIP_IMAGE_RE =

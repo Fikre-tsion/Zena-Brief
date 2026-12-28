@@ -756,6 +756,7 @@ export default function Home() {
               onAskAbout={handleAskSeed}
               rankedStories={adaptiveResult?.stories}
               regulatorWarnings={adaptiveResult?.warnings}
+              followedOutlets={prefs.followedOutlets ?? []}
               onExpandBrief={(story) => recordSignal({ type: 'brief_expand', ...storyToSignalFields(story) })}
               onAudioSignal={(story) => recordSignal({ type: 'audio_complete', ...storyToSignalFields(story) })}
               onOpenPlans={() => {

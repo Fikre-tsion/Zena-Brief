@@ -4,11 +4,13 @@ import {
   DEFAULT_CIRCUIT_BASE_COOLDOWN_MS,
   DEFAULT_CIRCUIT_MAX_COOLDOWN_MS,
   fetchAll,
+  parseRss,
   parseTelegram,
   recordSourceOutcome,
   shouldSkipSource,
   type SourceCircuitState,
 } from '../src/lib/fetcher';
+import { isAllowedImageUrl } from '../src/lib/image-policy';
 import {
   CORE_SOURCES,
   selectSourcesForTier,
@@ -261,5 +263,49 @@ describe('Circuit-breaker helpers & parser hygiene (fetcher.ts)', () => {
     const parsed = parseTelegram(html, tgSource);
     assert.equal(parsed.length, 1);
     assert.ok(!parsed[0].title.includes('911') && !parsed[0].fullText?.includes('dev@example.org'));
+  });
+
+  it('extracts upgraded Euronews HTTPS, unwrapped Substack S3, and scoped publisher CDN images while blocking unrelated paths', () => {
+    assert.ok(isAllowedImageUrl('https://i0.wp.com/furtherafrica.com/content-files/uploads/2026/12/a.jpg'));
+    assert.equal(isAllowedImageUrl('https://i0.wp.com/evil.example/tracker.png'), null);
+    assert.ok(isAllowedImageUrl('https://images.ctfassets.net/kftzwdyauwt9/abc/social.jpg'));
+    assert.equal(isAllowedImageUrl('https://images.ctfassets.net/other-space/abc/social.jpg'), null);
+    assert.ok(isAllowedImageUrl('https://substack-post-media.s3.amazonaws.com/public/images/demo.jpeg'));
+    assert.equal(isAllowedImageUrl('https://substack-post-media.s3.amazonaws.com/private/leak.png'), null);
+    assert.equal(isAllowedImageUrl('https://shega.co:8443/a.png'), null);
+
+    const afSource = SOURCES.find((s) => s.id === 'africanews')!;
+    const afXml = `
+      <rss><channel><item>
+        <title>Africanews test story headline</title>
+        <link>https://www.africanews.com/2026/12/28/test-story/</link>
+        <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+        <description>Short summary text for Africanews test.</description>
+        <enclosure url="http://images.euronews.com/articles/stories/10/05/08/41/640x360.jpg" type="image/jpeg" length="12345" />
+      </item></channel></rss>
+    `;
+    const afItems = parseRss(afXml, afSource);
+    assert.equal(afItems.length, 1);
+    assert.equal(
+      afItems[0].imageUrl,
+      'https://images.euronews.com/articles/stories/10/05/08/41/640x360.jpg',
+    );
+
+    const hwSource = SOURCES.find((s) => s.id === 'how-we-made-it')!;
+    const hwXml = `
+      <rss><channel><item>
+        <title>Substack test story headline</title>
+        <link>https://www.howwemadeitinafrica.com/p/test-story</link>
+        <pubDate>Mon, 28 Dec 2026 12:00:00 GMT</pubDate>
+        <description>Short summary text for How We Made It test.</description>
+        <enclosure url="https://substackcdn.com/image/fetch/$s_!6E5c!,f_auto/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F30a3014a.jpeg" type="image/jpeg" length="12345" />
+      </item></channel></rss>
+    `;
+    const hwItems = parseRss(hwXml, hwSource);
+    assert.equal(hwItems.length, 1);
+    assert.equal(
+      hwItems[0].imageUrl,
+      'https://substack-post-media.s3.amazonaws.com/public/images/30a3014a.jpeg',
+    );
   });
 });
