@@ -87,7 +87,7 @@ async function handleDigest(req: NextRequest) {
     return NextResponse.json({ ok: true, dryRun: true, chatId, preview: text });
   }
 
-  const tgRes = await fetch(`https://telegram.org${token}/sendMessage`, {
+  const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
