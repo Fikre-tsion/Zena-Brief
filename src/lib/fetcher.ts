@@ -1,4 +1,5 @@
 import { lookup } from 'node:dns/promises';
+import { smartTruncate } from './format';
 import { isAllowedImageUrl } from './image-policy';
 import {
   canStoreFullText,
@@ -325,8 +326,7 @@ function toText(raw: string): string {
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 function truncate(s: string, max: number): string {
-  const chars = Array.from(s);
-  return chars.length <= max ? s : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
+  return smartTruncate(s, max);
 }
 
 /**

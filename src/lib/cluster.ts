@@ -5,6 +5,7 @@ import {
   normalizeUrl,
   rank,
 } from './fetcher';
+import { smartTruncate } from './format';
 import { CLUSTER_MODEL_CHAIN, callGeminiJson, hasGeminiKey } from './gemini';
 import { canStoreFullText, getPublisherGroup } from './source-catalog';
 import {
@@ -23,7 +24,7 @@ import {
 
 const BATCH_SIZE = 22;
 const MAX_AI_BATCHES = 2;
-const SUMMARY_MAX_CHARS = 380;
+const SUMMARY_MAX_CHARS = 560;
 const CLUSTER_TOTAL_BUDGET_MS = 18_000;
 const PER_MODEL_CLUSTER_MS = 11_000;
 const PRESERVE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -150,8 +151,7 @@ function round2(value: number): number {
 
 function truncateUnicode(text: string, max = SUMMARY_MAX_CHARS): string {
   const cleaned = text.replace(/https?:\/\/\S+/gi, '').replace(/\s+/g, ' ').trim();
-  const chars = Array.from(cleaned);
-  return chars.length <= max ? cleaned : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
+  return smartTruncate(cleaned, max);
 }
 
 function cleanSummary(summary?: Story['summary']): Story['summary'] | undefined {
@@ -454,7 +454,7 @@ Rules:
 2. Group items ONLY when they report the exact same concrete event or announcement, including cross-script pairs (English + Amharic) on the same date window. Do NOT merge distinct recurring events from different dates.
 3. Every item index must appear in at most one group. Include singletons when helpful or omit them (the system keeps ungrouped items automatically).
 4. Assign one topic per group: "markets", "business", "politics", "society", or "other".
-5. Write summaryEn (English) and summaryAm (Amharic) as strictly 2 crisp factual sentences using ONLY facts explicitly stated in the grouped titles/snippets. Zero speculation, zero puffery, zero invented numbers, quotes, dates, or URLs. If a group has only 1 brief headline, keep the summary concise and strictly grounded in that text.
+5. Write summaryEn (English) and summaryAm (Amharic) as 2–3 complete, self-contained factual sentences covering all key facts stated in the grouped titles/snippets (who, what, numbers, dates, locations, practical impact), ending with full sentence punctuation. Zero speculation, zero puffery, zero invented numbers, quotes, dates, or URLs. If a group has only 1 brief headline, keep the summary concise and strictly grounded in that text.
 6. Return valid JSON matching: {"groups":[{"ids":[0,3],"topic":"markets","summaryEn":"...","summaryAm":"..."}]}`;
 
 function validateClusterOutput(raw: unknown, batchLength: number): RawGeminiGroup[] | null {

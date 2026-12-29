@@ -1,5 +1,6 @@
-import { getOfficialClass } from './source-catalog';
+import { getOfficialClass, getPublisherGroup } from './source-catalog';
 import { normalizeUrl } from './fetcher';
+import { cleanExcerptTail, smartTruncate } from './format';
 import type { RetrievalResult } from './ml/retrieval';
 import type { Article, AskCitation, AskResponse, Lang } from './sources';
 
@@ -81,8 +82,23 @@ function escapeRegex(value: string): string {
 }
 
 export function truncateUnicode(text: string, max: number): string {
-  const chars = Array.from(text);
-  return chars.length <= max ? text : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
+  const cleaned = text.replace(/\r\n/g, '\n').trim();
+  const chars = Array.from(cleaned);
+  if (chars.length <= max) return cleaned;
+  // Preserve multi-line bullet lists by dropping trailing overflow lines before falling back to word-safe trim.
+  const lines = cleaned.split('\n');
+  if (lines.length > 1) {
+    const kept: string[] = [];
+    let len = 0;
+    for (const line of lines) {
+      const next = len + Array.from(line).length + (kept.length > 0 ? 1 : 0);
+      if (kept.length > 0 && next > max) break;
+      kept.push(line);
+      len = next;
+    }
+    if (kept.length > 0 && len <= max) return kept.join('\n');
+  }
+  return smartTruncate(cleaned, max);
 }
 
 export function stripRawUrls(text: string): string {
@@ -254,7 +270,8 @@ export function finalizeGroundedAnswer(
     })
     .replace(/,\s*\./g, '.')
     .replace(/\.\s*\./g, '.')
-    .replace(/,\s*,+/g, ',');
+    .replace(/,\s*,+/g, ',')
+    .replace(/(\[\d+\])\s+([.,;:!?])/g, '$2 $1');
 
   let cleaned = truncateUnicode(stripRawUrls(remapped), MAX_ANSWER_LEN);
   if (!cleaned) {
@@ -266,6 +283,186 @@ export function finalizeGroundedAnswer(
   }
 
   return { covered: true, answer: cleaned, citations };
+}
+
+function stripInternalMeta(raw: string): string {
+  return raw
+    .replace(/^\s*\[(?:ACTIVE|DRAFT|PROPOSED|AMENDED|REPEALED)\b(?:[^[\]]|\[[^[\]]*\])*\]\s*/iu, '')
+    .replace(/\s*\[exact\s+sub-articles[^\]]*\]/giu, '')
+    .replace(/\s*\(pending\s+full\s+PDF[^)]*\)/giu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeSentence(raw: string, lang: Lang): string {
+  const cleaned = cleanExcerptTail(stripInternalMeta(raw))
+    .replace(/^\s*(?:breaking|urgent|update|news|alert|ሰበር(?:\s*ዜና)?)\s*[:\-|•·]*\s*/iu, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^[•\-–—:\s]+/, '')
+    .replace(/[;,\s]+$/, '')
+    .trim();
+  if (!cleaned) return '';
+  if (/[.!?።…]$/.test(cleaned)) return cleaned;
+  return lang === 'am' && ETHIOPIC_RE.test(cleaned) ? `${cleaned}።` : `${cleaned}.`;
+}
+
+function snippetAddsValue(title: string, snippet: string): boolean {
+  const s = snippet.trim();
+  if (s.length < 24) return false;
+  const tNorm = title.toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').trim();
+  const sNorm = s.toLowerCase().replace(/[^\p{L}\p{N}\s]+/gu, ' ').trim();
+  if (!sNorm || sNorm === tNorm || tNorm.includes(sNorm) || sNorm.startsWith(tNorm)) {
+    const remainder = sNorm.replace(tNorm, '').trim();
+    return remainder.length >= 24;
+  }
+  const tWords = new Set(tNorm.split(/\s+/).filter((w) => w.length >= 3));
+  const sWords = sNorm.split(/\s+/).filter((w) => w.length >= 3);
+  if (sWords.length === 0) return false;
+  let novel = 0;
+  for (const w of sWords) {
+    if (!tWords.has(w)) novel += 1;
+  }
+  return novel >= 4;
+}
+
+export interface BroadBriefIntent {
+  windowHours: number;
+  labelEn: string;
+  labelAm: string;
+}
+
+const OFF_TOPIC_RE =
+  /\b(nba|nfl|nhl|mlb|ufc|nba finals|premier league|champions league|la liga|serie a|arsenal|chelsea|liverpool|barcelona|real madrid|messi|ronaldo|recipe|pasta|pizza|cake|cook|cooking|baking|calories|taylor swift|drake|beyonce|movie|netflix|anime|lyrics|horoscope|zodiac|astrology|minecraft|fortnite|weather in paris|weather in london|weather in tokyo)\b/iu;
+
+const BROAD_EN_ACTION_RE =
+  /\b(what happened|what['’]s happening|what is happening|whats new|what['’]s new|top stories|biggest news|biggest stories|latest news|main news|key updates|top news|headlines|brief me|summarize|summary|catch me up|roundup|recap|highlights|update me|tell me the news|any news)\b/iu;
+
+const BROAD_EN_SCOPE_RE =
+  /\b(today|yesterday|this week|past week|last week|last\s*7\s*days?|past\s*7\s*days?|7\s*days?|week|ethiopia|ethiopian|addis|addis ababa|horn|recent|morning|evening|news|stories|updates|headlines)\b/iu;
+
+const BROAD_AM_ACTION_RE =
+  /(ምን\s*ተፈጠረ|ምን\s*ተሰማ|ምን\s*አዲስ|ዋና\s*ዋና|አጠቃልል|ማጠቃለያ|ዜናዎች|ዜና)/u;
+
+const BROAD_AM_SCOPE_RE =
+  /(ዛሬ|ትናንት|በዚህ\s*ሳምንት|የሳምንቱ|7\s*ቀን|7\s*ቀናት|ሰባት\s*ቀን|ያለፉት|በኢትዮጵያ|ኢትዮጵያ|አዲስ\s*አበባ|አዲስ)/u;
+
+/**
+ * Detects genuine bilingual newsroom roundup / 7-day digest questions
+ * (e.g. "What happened in Ethiopia today?", "Top stories from the last 7 days",
+ * "የሳምንቱ ዋና ዋና ዜናዎች") that fail token-overlap retrieval because nearly every
+ * word is a stopword/time word. Never fires on sports/recipes/entertainment queries.
+ */
+export function detectBroadBriefIntent(question: string): BroadBriefIntent | null {
+  const q = question.replace(/\s+/g, ' ').trim();
+  if (!q || OFF_TOPIC_RE.test(q)) return null;
+
+  const isEnBroad = BROAD_EN_ACTION_RE.test(q) && BROAD_EN_SCOPE_RE.test(q);
+  const isAmBroad = BROAD_AM_ACTION_RE.test(q) && BROAD_AM_SCOPE_RE.test(q);
+  if (!isEnBroad && !isAmBroad) return null;
+
+  // Keep topic-specific queries on normal semantic/BM25F retrieval when they ask about a narrow entity.
+  const hasNarrowEntity =
+    /\b(dashen|cbe|awash|zemen|boa|telebirr|safaricom|airlines|tigray|amhara|oromia|fxd|sbb|ecma|esx|nbe|cuba|nigeria|iran|ukraine|gaza|china|inflation|startup|startups|tech|ai)\b/iu.test(q) ||
+    /(ዳሸን|ንግድ\s*ባንክ|አዋሽ|ቴሌብር|ሳፋሪኮም|ኢትዮጵያ\s*አየር|ትግራይ|አማራ|ኦሮሚያ|ብሔራዊ\s*ባንክ|ግሽበት|ቴክኖሎጂ)/u.test(q);
+  if (hasNarrowEntity) return null;
+
+  if (/\b(today|morning|tonight|latest)\b/iu.test(q) || /ዛሬ/u.test(q)) {
+    return { windowHours: 36, labelEn: 'today', labelAm: 'የዛሬ' };
+  }
+  if (/\b(yesterday)\b/iu.test(q) || /ትናንት/u.test(q)) {
+    return { windowHours: 60, labelEn: 'the last 48 hours', labelAm: 'ያለፉት 48 ሰዓታት' };
+  }
+  if (/\b(7\s*days?|past week|this week|last week|week)\b/iu.test(q) || /(7\s*ቀን|7\s*ቀናት|ሰባት\s*ቀን|ሳምንት|የሳምንቱ|ያለፉት)/u.test(q)) {
+    return { windowHours: 168, labelEn: 'the last 7 days', labelAm: 'ያለፉት 7 ቀናት' };
+  }
+  return { windowHours: 168, labelEn: 'the last 7 days', labelAm: 'ያለፉት 7 ቀናት' };
+}
+
+/**
+ * Selects up to `limit` diverse real newsroom stories within `windowHours`
+ * (excluding static regulatory reference stubs), balanced by publisherGroup.
+ */
+export function selectTopRecentStories(
+  articles: readonly Article[],
+  windowHours: number = 168,
+  limit: number = MAX_CONTEXT_ARTICLES,
+  nowMs: number = Date.now(),
+): Article[] {
+  const cutoff = nowMs - Math.max(1, windowHours) * 3_600_000;
+  const fresh = articles.filter((a) => {
+    if (!normalizeUrl(a.url)) return false;
+    if (a.id.startsWith('reg-ref:') || a.sourceId.startsWith('reg-')) return false;
+    const ts = Date.parse(a.publishedAt);
+    return Number.isFinite(ts) && ts >= cutoff;
+  });
+
+  const pool = fresh.length >= 3 ? fresh : articles.filter((a) => Boolean(normalizeUrl(a.url)) && !a.id.startsWith('reg-ref:'));
+  const scored = [...pool].sort((a, b) => {
+    const aReg = getOfficialClass(a.sourceId) === 'primary_regulator' ? 18 : 0;
+    const bReg = getOfficialClass(b.sourceId) === 'primary_regulator' ? 18 : 0;
+    const aScore = (a.score ?? 0) + aReg;
+    const bScore = (b.score ?? 0) + bReg;
+    return bScore - aScore || b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id);
+  });
+
+  const picked: Article[] = [];
+  const pickedIds = new Set<string>();
+  const perPublisher = new Map<string, number>();
+
+  // Pass 1: maximize unique publisher diversity first.
+  for (const a of scored) {
+    if (picked.length >= limit) break;
+    const grp = getPublisherGroup(a.sourceId);
+    if ((perPublisher.get(grp) ?? 0) >= 1) continue;
+    picked.push(a);
+    pickedIds.add(a.id);
+    perPublisher.set(grp, 1);
+  }
+  // Pass 2: fill remaining budget cleanly (max 3 per publisher).
+  for (const a of scored) {
+    if (picked.length >= limit) break;
+    if (pickedIds.has(a.id)) continue;
+    const grp = getPublisherGroup(a.sourceId);
+    const cnt = perPublisher.get(grp) ?? 0;
+    if (cnt >= 3) continue;
+    picked.push(a);
+    pickedIds.add(a.id);
+    perPublisher.set(grp, cnt + 1);
+  }
+  return picked;
+}
+
+function formatJournalistFallback(
+  articles: readonly Article[],
+  lang: Lang,
+  windowLabel?: string,
+): string {
+  const selected = articles.slice(0, 3);
+  const perBulletDetailBudget = selected.length >= 3 ? 190 : 260;
+  const entries = selected.map((article, idx) => {
+    const title = normalizeSentence(smartTruncate(stripInternalMeta(article.title), 120), lang);
+    const cleanedRaw = stripInternalMeta(article.snippet || '');
+    const boundedDetail = smartTruncate(cleanExcerptTail(cleanedRaw), perBulletDetailBudget);
+    const detail = snippetAddsValue(article.title, boundedDetail)
+      ? normalizeSentence(boundedDetail, lang)
+      : '';
+    const line = detail ? `${title} ${detail}` : title;
+    return `${line} [${idx + 1}]`;
+  });
+
+  if (entries.length === 1) {
+    return truncateUnicode(stripRawUrls(entries[0]), MAX_ANSWER_LEN);
+  }
+
+  const lead = windowLabel
+    ? lang === 'am'
+      ? `${windowLabel} ዋና ዋና ዜናዎች፡`
+      : `Here are the top stories from ${windowLabel}:`
+    : lang === 'am'
+      ? 'ከቅርብ ጊዜ ዘገባዎች ዋና ዋና ነጥቦች፡'
+      : 'Here are the key updates from your latest feed:';
+  const bullets = entries.map((e) => `• ${e}`).join('\n');
+  return truncateUnicode(stripRawUrls(`${lead}\n${bullets}`), MAX_ANSWER_LEN);
 }
 
 export function fallbackAnswer(question: string, corpus: Article[], lang: Lang): AskResponse {
@@ -333,9 +530,12 @@ export function fallbackAnswer(question: string, corpus: Article[], lang: Lang):
       a.article.id.localeCompare(b.article.id),
   );
 
-  const citations = scored
+  const selectedArticles = scored
     .slice(0, 3)
-    .map((s) => toCitation(s.article))
+    .map((s) => s.article)
+    .filter((a) => toCitation(a) !== null);
+  const citations = selectedArticles
+    .map((a) => toCitation(a))
     .filter((c): c is AskCitation => c !== null);
 
   if (citations.length === 0) {
@@ -348,12 +548,7 @@ export function fallbackAnswer(question: string, corpus: Article[], lang: Lang):
     };
   }
 
-  const parts = citations.map((c, idx) => `${c.sourceName}: ${c.title} [${idx + 1}]`);
-  const lead =
-    lang === 'am'
-      ? 'ተዛማጅ ርዕሶች በቅርብ ጊዜ ከተሰበሰቡ ዜናዎች፡ '
-      : 'Related coverage in recent collected stories: ';
-  const answer = truncateUnicode(stripRawUrls(`${lead}${parts.join('; ')}.`), MAX_ANSWER_LEN);
+  const answer = formatJournalistFallback(selectedArticles, lang);
 
   return {
     answer,
@@ -365,7 +560,11 @@ export function fallbackAnswer(question: string, corpus: Article[], lang: Lang):
 }
 
 /** Formats a grounded fallback answer straight from the MMR-diversified hybrid retrieval result. */
-export function fallbackFromRetrieval(retrieval: RetrievalResult, lang: Lang): AskResponse {
+export function fallbackFromRetrieval(
+  retrieval: RetrievalResult,
+  lang: Lang,
+  windowLabel?: string,
+): AskResponse {
   if (retrieval.abstain || retrieval.articles.length === 0) {
     return {
       answer: NOT_COVERED[lang],
@@ -377,8 +576,10 @@ export function fallbackFromRetrieval(retrieval: RetrievalResult, lang: Lang): A
     };
   }
 
-  const citations = retrieval.articles
+  const selectedArticles = retrieval.articles
     .slice(0, 3)
+    .filter((a) => toCitation(a) !== null);
+  const citations = selectedArticles
     .map((a) => toCitation(a))
     .filter((c): c is AskCitation => c !== null);
 
@@ -393,12 +594,7 @@ export function fallbackFromRetrieval(retrieval: RetrievalResult, lang: Lang): A
     };
   }
 
-  const parts = citations.map((c, idx) => `${c.sourceName}: ${c.title} [${idx + 1}]`);
-  const lead =
-    lang === 'am'
-      ? 'ተዛማጅ ርዕሶች በቅርብ ጊዜ ከተሰበሰቡ ዜናዎች፡ '
-      : 'Related coverage in recent collected stories: ';
-  const answer = truncateUnicode(stripRawUrls(`${lead}${parts.join('; ')}.`), MAX_ANSWER_LEN);
+  const answer = formatJournalistFallback(selectedArticles, lang, windowLabel);
 
   return {
     answer,

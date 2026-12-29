@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   buildCorpus,
+  detectBroadBriefIntent,
   fallbackAnswer,
   finalizeGroundedAnswer,
   NOT_COVERED,
+  selectTopRecentStories,
   validateAskOutput,
 } from '../src/lib/ask-guard';
 import { basicGroups, inferTopic, toStories } from '../src/lib/cluster';
@@ -15,6 +17,7 @@ import {
 } from '../src/lib/decision-brief';
 import { detectLang, normalizeUrl, parseTelegram, scrubPii } from '../src/lib/fetcher';
 import { getTimeGreeting } from '../src/lib/figma-helpers';
+import { cleanExcerptTail, smartTruncate } from '../src/lib/format';
 import { isAllowedImageUrl } from '../src/lib/image-policy';
 import {
   BANK_CAPITAL_BARS,
@@ -641,5 +644,193 @@ describe('Live Markets parsers, audited filings, trial & role lens', () => {
     const invOrder = prioritizeDirectivesForRole(COMPLIANCE_DIRECTIVES, 'investor');
     assert.equal(invOrder[0].code, 'SBB/95/2025');
     assert.equal(invOrder[0].appliesToRole, true);
+  });
+});
+
+describe('Sentence-safe briefing truncation & excerpt cleanup (format.ts)', () => {
+  it('never slices mid-word or ends on dangling connectors within 180-char preview cap', () => {
+    const resort =
+      'The conglomerate plans to open a 30-room luxury resort in Dire Dawa in October 2027, preserving parts of the nine-decade-old industrial complex while converting it into a hospitality venue with heritage tours.';
+    const out1 = smartTruncate(resort, 180);
+    assert.ok(Array.from(out1).length <= 180, `exceeded 180: ${out1.length}`);
+    assert.ok(!out1.includes('hospital…'), `cut mid-word: ${out1}`);
+    assert.ok(!/\s(?:a|to|and|the|into)$/i.test(out1.replace(/…$/, '')), `dangling tail: ${out1}`);
+
+    const auction =
+      "The National Bank of Ethiopia's latest 840 million US dollar auction programme comes amid persistent demand for foreign currency, a widening parallel market premium and efforts to stabilize rates.";
+    const out2 = smartTruncate(auction, 180);
+    assert.ok(Array.from(out2).length <= 180, `exceeded 180: ${out2.length}`);
+    assert.ok(!/\s(?:to|and|of|the)$/i.test(out2.replace(/…$/, '')), `dangling connector: ${out2}`);
+  });
+
+  it('prefers complete English and Amharic sentence boundaries without adding ellipsis', () => {
+    const en = 'NBE held its latest FX auction in Addis Ababa with strong bank participation. Further settlement rules will take effect next month across licensed lenders and exporters nationwide.';
+    const trimmedEn = smartTruncate(en, 140);
+    assert.equal(trimmedEn, 'NBE held its latest FX auction in Addis Ababa with strong bank participation.');
+
+    const am = 'የኢትዮጵያ ብሔራዊ ባንክ አዲስ የውጭ ምንዛሬ ጨረታ አካሄደ። በጨረታውም በርካታ የንግድ ባንኮች ተሳትፈዋል። ዝርዝር ውጤቱም በሚቀጥሉት ቀናት ይፋ እንደሚሆን ተገልጿል።';
+    const trimmedAm = smartTruncate(am, 100);
+    assert.ok(trimmedAm.endsWith('።'), `expected Amharic sentence end: ${trimmedAm}`);
+    assert.ok(!trimmedAm.endsWith('…'));
+  });
+
+  it('repairs already-truncated upstream RSS snippets ending in mid-word fragments', () => {
+    const broken =
+      'The conglomerate plans to open a 30-room luxury resort in Dire Dawa in October 2027, preserving parts of the nine-decade-old industrial complex while converting it into a hospital…';
+    const fixed = cleanExcerptTail(broken);
+    assert.ok(!fixed.includes('hospital…'), `did not drop cut word: ${fixed}`);
+    assert.ok(!/\s(?:a|to|and|into)$/i.test(fixed.replace(/…$/, '')), `dangling tail after cleanup: ${fixed}`);
+
+    const cleanSentence = 'Complete statement with no truncation.';
+    assert.equal(cleanExcerptTail(cleanSentence), cleanSentence);
+  });
+
+  it('formats journalist-grade fallback Ask answers without semicolon soup or missing detail', () => {
+    const sample = [
+      makeArticle({
+        id: 'tigray-1',
+        sourceId: 'addis-standard',
+        sourceName: 'Addis Standard',
+        title: "Tigray's displacement crisis is deepening",
+        snippet: 'Aid agencies report rising shelter shortages across three camps as funding declines sharply.',
+        url: 'https://addisstandard.com/tigray-displacement',
+      }),
+      makeArticle({
+        id: 'cuba-2',
+        sourceId: 'africanews',
+        sourceName: 'Africanews',
+        title: 'US strike on Cuba raises questions over military justification, says expert',
+        snippet: 'Legal analysts cited international charter rules following the overnight operation.',
+        url: 'https://www.africanews.com/us-strike-cuba',
+      }),
+    ];
+    const reply = fallbackAnswer('crisis expert displacement military', sample, 'en');
+    assert.equal(reply.covered, true);
+    assert.ok(!reply.answer.includes('Related coverage in recent collected stories'), reply.answer);
+    assert.ok(!reply.answer.includes(';'), `should not use semicolon soup: ${reply.answer}`);
+    assert.ok(reply.answer.includes('• '), `should render scannable bullets: ${reply.answer}`);
+    assert.ok(reply.answer.includes('shelter shortages'), `should include key detail: ${reply.answer}`);
+    assert.match(reply.answer, /\[1\]/);
+    assert.match(reply.answer, /\[2\]/);
+
+    // Verify verbose regulatory metadata brackets are stripped and all 3 citations stay intact.
+    const regSample = [
+      makeArticle({
+        id: 'reg-1',
+        sourceId: 'nbe',
+        sourceName: 'NBE (DRAFT)',
+        title: 'PROPOSED DRAFT — 15 Billion ETB Minimum Paid-Up Capital Roadmap',
+        snippet:
+          '[DRAFT | Proposed (not enacted universally) | Draft minimum paid-up capital directive [exact sub-articles pending full PDF check]] Baseline paid-up floor remains 5B ETB. The draft proposes phased milestones for existing banks (7.5B/2029, 10B/2030, 12.5B/2031, 15B by June 30, 2032) if enacted.',
+        url: 'https://nbe.gov.et/directives/',
+      }),
+      makeArticle({
+        id: 'reg-2',
+        sourceId: 'nbe',
+        sourceName: 'NBE (ACTIVE)',
+        title: 'NBE Directive SBB/95/2025 — Risk-Based Capital Adequacy',
+        snippet:
+          '[ACTIVE | 2026-01-01 | Basel II/III framework [exact sub-articles pending full PDF check]] Active risk-based capital directive aligning banks with Basel II/III. Summary disclosures cite 7% CET1, 9% Tier 1, and 11% Total Capital to RWA (pending full PDF clause check).',
+        url: 'https://nbe.gov.et/directives/',
+      }),
+      makeArticle({
+        id: 'reg-3',
+        sourceId: 'nbe',
+        sourceName: 'NBE (ACTIVE)',
+        title: 'NBE Directive SBB/96/2025 — Bank FX Open Position Limit',
+        snippet:
+          '[ACTIVE | 2025-12-01 | FX exposure limit [exact sub-articles pending full PDF check]] Banks must keep net open FX positions within plus or minus 18 percent of Tier 1 capital at day close.',
+        url: 'https://nbe.gov.et/directives/',
+      }),
+    ];
+    const regReply = fallbackAnswer('NBE capital banking directive', regSample, 'en');
+    assert.ok(!regReply.answer.includes('[DRAFT |'), `raw draft meta leaked: ${regReply.answer}`);
+    assert.ok(!regReply.answer.includes('[ACTIVE |'), `raw active meta leaked: ${regReply.answer}`);
+    assert.ok(!regReply.answer.includes('pending full PDF'), `internal note leaked: ${regReply.answer}`);
+    assert.match(regReply.answer, /\[1\]/);
+    assert.match(regReply.answer, /\[2\]/);
+    assert.match(regReply.answer, /\[3\]/);
+  });
+
+  it('detects bilingual broad 7-day news intents while still refusing sports/recipes/narrow queries', () => {
+    assert.equal(detectBroadBriefIntent('What happened in Ethiopia today?')?.windowHours, 36);
+    assert.equal(detectBroadBriefIntent('Top stories from the last 7 days')?.windowHours, 168);
+    assert.equal(detectBroadBriefIntent("Summarize this week's news")?.windowHours, 168);
+    assert.equal(detectBroadBriefIntent('ዛሬ በኢትዮጵያ ምን ተፈጠረ?')?.windowHours, 36);
+    assert.equal(detectBroadBriefIntent('ያለፉት 7 ቀናት ዜናዎች')?.windowHours, 168);
+
+    // Off-topic MUST stay rejected.
+    assert.equal(detectBroadBriefIntent('Who won the NBA game last night?'), null);
+    assert.equal(detectBroadBriefIntent('Give me a recipe for pasta'), null);
+    assert.equal(detectBroadBriefIntent('Arsenal Premier League score'), null);
+    assert.equal(detectBroadBriefIntent('Taylor Swift new album'), null);
+    // Narrow entities stay on semantic/BM25F retrieval.
+    assert.equal(detectBroadBriefIntent('Latest tech and AI news'), null);
+    assert.equal(detectBroadBriefIntent('Tell me about Dashen Bank'), null);
+
+    const now = Date.parse('2026-12-29T12:00:00.000Z');
+    const pool = [
+      makeArticle({
+        id: 'reg-stub',
+        sourceId: 'reg-nbe',
+        sourceName: 'NBE Ref',
+        title: 'Static stub',
+        url: 'https://nbe.gov.et/directives/',
+        publishedAt: '2026-12-29T10:00:00.000Z',
+        score: 99,
+      }),
+      makeArticle({
+        id: 'fana-am-1',
+        sourceId: 'fana',
+        sourceName: 'Fana Media Corp',
+        title: 'Fana 1',
+        url: 'https://t.me/fanatelevision/1',
+        publishedAt: '2026-12-24T10:00:00.000Z',
+        score: 80,
+      }),
+      makeArticle({
+        id: 'fana-en-2',
+        sourceId: 'fana-en',
+        sourceName: 'Fana English',
+        title: 'Fana 2',
+        url: 'https://fanabc.com/english/2',
+        publishedAt: '2026-12-28T10:00:00.000Z',
+        score: 79,
+      }),
+      makeArticle({
+        id: 'old-9d',
+        sourceId: 'shega',
+        sourceName: 'Shega',
+        title: 'Old story outside 7d',
+        url: 'https://shega.co/old',
+        publishedAt: '2026-12-19T10:00:00.000Z',
+        score: 95,
+      }),
+      makeArticle({
+        id: 'capital-4d',
+        sourceId: 'capital',
+        sourceName: 'Capital Ethiopia',
+        title: 'Capital story day 4',
+        url: 'https://capitalethiopia.com/4d',
+        publishedAt: '2026-12-25T10:00:00.000Z',
+        score: 75,
+      }),
+      makeArticle({
+        id: 'as-2d',
+        sourceId: 'addis-standard',
+        sourceName: 'Addis Standard',
+        title: 'Addis Standard day 2',
+        url: 'https://addisstandard.com/2d',
+        publishedAt: '2026-12-27T10:00:00.000Z',
+        score: 70,
+      }),
+    ];
+    const picked = selectTopRecentStories(pool, 168, 3, now);
+    assert.equal(picked.length, 3);
+    assert.ok(!picked.some((a) => a.id === 'reg-stub'), 'must exclude static regulatory stubs');
+    assert.ok(!picked.some((a) => a.id === 'old-9d'), 'must exclude stories older than 7 days');
+    // Publisher diversity pass puts 3 distinct publisherGroups first (fana, capital, addis-standard).
+    const ids = new Set(picked.map((a) => a.id));
+    assert.ok(ids.has('fana-am-1') && ids.has('capital-4d') && ids.has('as-2d'), `got ${[...ids]}`);
   });
 });

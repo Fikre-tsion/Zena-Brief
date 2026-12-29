@@ -237,3 +237,114 @@ export function getOutletInitials(sourceId: string, sourceName: string): string 
 export function getOutletColor(sourceId: string): string {
   return SOURCE_MAP.get(sourceId)?.color ?? '#374151';
 }
+
+const DANGLING_END_WORDS = new Set([
+  'a', 'an', 'the', 'and', 'or', 'but', 'nor', 'so', 'yet',
+  'of', 'in', 'on', 'at', 'to', 'for', 'with', 'by', 'as', 'from',
+  'into', 'onto', 'upon', 'over', 'under', 'after', 'before', 'about',
+  'between', 'through', 'during', 'while', 'when', 'where', 'that',
+  'which', 'who', 'whom', 'whose', 'is', 'are', 'was', 'were', 'be',
+  'been', 'being', 'has', 'have', 'had', 'will', 'would', 'shall',
+  'should', 'can', 'could', 'may', 'might', 'its', 'their', 'our',
+  'his', 'her', 'this', 'these', 'those',
+  'እና', 'ወደ', 'ከ', 'በ', 'ለ', 'የ', 'ጋር', 'ስለ', 'ላይ', 'ውስጥ', 'እስከ',
+]);
+
+function lastCompleteSentenceEnd(text: string, minRatio: number): number {
+  const sentRe = /(?:።|[!?]+|\.(?=\s|$))/gu;
+  let lastEnd = -1;
+  const minPos = Math.floor(text.length * minRatio);
+  for (const m of text.matchAll(sentRe)) {
+    const idx = m.index ?? 0;
+    const end = idx + m[0].length;
+    if (m[0] === '.') {
+      const before = text.slice(Math.max(0, idx - 6), idx).trim();
+      if (/(?:Dr|Mr|Mrs|Ms|Prof|No|Sr|Jr|St|U\.S|U\.K|e\.g|i\.e|\d)$/i.test(before)) continue;
+    }
+    if (end >= minPos) lastEnd = end;
+  }
+  return lastEnd;
+}
+
+function stripDanglingTailWords(text: string): string {
+  const tokens = text.replace(/[\s,;:\-—–]+$/g, '').trim().split(/\s+/);
+  while (tokens.length > 3) {
+    const last = tokens[tokens.length - 1];
+    const normalized = last.replace(/^["'“«(]+|["'”»),;:—–]+$/g, '').toLowerCase();
+    if (!normalized || DANGLING_END_WORDS.has(normalized)) {
+      tokens.pop();
+      continue;
+    }
+    break;
+  }
+  return tokens.join(' ').replace(/[\s,;:\-—–]+$/g, '').trim();
+}
+
+/**
+ * Truncates text safely within `max` Unicode code points:
+ * 1. Prefers ending on a complete sentence (`.`, `!`, `?`, `።`) with no ellipsis.
+ * 2. Otherwise breaks on a word boundary (never mid-word) and strips dangling
+ *    connector words (`to`, `and`, `of`, `እና`, etc.) before appending `…`.
+ */
+export function smartTruncate(raw: string, max: number): string {
+  const cleaned = raw.replace(/\s+/g, ' ').trim();
+  if (!cleaned || max <= 0) return '';
+  const chars = Array.from(cleaned);
+  if (chars.length <= max) return cleaned;
+
+  const budget = Math.max(1, max - 1);
+  const windowStr = chars.slice(0, budget).join('');
+
+  // Prefer the last complete sentence boundary if it keeps >= 45% of the budget.
+  const sentEnd = lastCompleteSentenceEnd(windowStr, 0.45);
+  if (sentEnd > 0) {
+    return windowStr.slice(0, sentEnd).trim();
+  }
+
+  // Otherwise cut at the last whitespace boundary inside `max` (never mid-word!).
+  const charAtMax = chars[budget] ?? '';
+  let cutStr = windowStr;
+  if (charAtMax && !/\s/.test(charAtMax)) {
+    const lastSpace = windowStr.search(/\s+\S*$/);
+    if (lastSpace > Math.floor(windowStr.length * 0.35)) {
+      cutStr = windowStr.slice(0, lastSpace);
+    }
+  }
+  const trimmed = stripDanglingTailWords(cutStr);
+  if (!trimmed) {
+    return `${windowStr.trimEnd()}…`;
+  }
+  if (/[.!?።]$/.test(trimmed)) return trimmed;
+  return `${trimmed}…`;
+}
+
+/**
+ * Repairs already-truncated upstream snippets ending in `…`/`...`
+ * (e.g. `"while converting it into a hospital…"` or `"and efforts to…"`).
+ * Drops cut mid-word fragments / dangling connectors without fabricating facts.
+ */
+export function cleanExcerptTail(raw: string): string {
+  const trimmed = raw.replace(/\s+/g, ' ').trim();
+  if (!trimmed) return '';
+  if (!/(?:…|\.{3})\s*$/.test(trimmed)) return trimmed;
+
+  const body = trimmed.replace(/(?:…|\.{3})\s*$/, '');
+  const sentEnd = lastCompleteSentenceEnd(body, 0.45);
+  if (sentEnd > 0) {
+    return body.slice(0, sentEnd).trim();
+  }
+
+  // If ellipsis immediately follows a word character (no space before `…`),
+  // that final token was likely sliced mid-word — drop it when enough context remains.
+  const endsMidWord = /[\p{L}\p{N}]$/u.test(body);
+  let safe = body.trimEnd();
+  if (endsMidWord) {
+    const lastSpace = safe.lastIndexOf(' ');
+    if (lastSpace >= 40) {
+      safe = safe.slice(0, lastSpace);
+    }
+  }
+  const cleaned = stripDanglingTailWords(safe);
+  if (!cleaned) return trimmed;
+  return /[.!?።]$/.test(cleaned) ? cleaned : `${cleaned}…`;
+}

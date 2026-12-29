@@ -14,7 +14,7 @@ import {
   splitHeadlineHighlight,
 } from '@/lib/figma-helpers';
 import { canStoreFullText } from '@/lib/source-catalog';
-import { relativeTime } from '@/lib/format';
+import { cleanExcerptTail, relativeTime } from '@/lib/format';
 import type { Lang, Story } from '@/lib/sources';
 import { openExternal, triggerHaptic } from '@/lib/telegram';
 import { extractStoryBody } from '@/lib/tts';
@@ -113,7 +113,7 @@ export function FullCoverageView({
 
   const copyExecutiveBrief = async () => {
     const regTag = story.regulators?.length ? ` [${story.regulators.join(' · ')}]` : '';
-    const sum = (ui === 'am' ? story.summary?.am || story.summary?.en : story.summary?.en || story.summary?.am) || lead.snippet || '';
+    const sum = (ui === 'am' ? story.summary?.am || story.summary?.en : story.summary?.en || story.summary?.am) || cleanExcerptTail(lead.snippet || '') || '';
     const links = story.articles.slice(0, 4).map((a) => `- ${getDisplaySourceName(a, ui)}: ${a.url}`);
     const payload = [
       `${hl.text}${regTag}`,
@@ -168,6 +168,9 @@ export function FullCoverageView({
         : 'Fresh report from 1 outlet. Check the linked original before acting.';
 
   const resolvedSum = resolveSummary ? resolveSummary(story) : null;
+  const hasLicensedFullBody =
+    canStoreFullText(lead.sourceId) &&
+    Boolean(lead.fullText && lead.fullText.trim().length > (lead.snippet?.trim().length ?? 0) + 15);
   const resolvedFull = resolveFullText
     ? resolveFullText(story)
     : {
@@ -175,7 +178,11 @@ export function FullCoverageView({
         lang: lead.lang,
         translated: false,
       };
+  const displayExcerpt = hasLicensedFullBody
+    ? resolvedFull.text
+    : cleanExcerptTail(resolvedFull.text);
   const hasRealGeminiBrief = story.summarySource === 'gemini' && Boolean(story.summary?.en || story.summary?.am);
+  const showExcerptCard = Boolean(displayExcerpt) && (hasLicensedFullBody || !hasRealGeminiBrief);
   const summaryEn =
     ui === 'en' && resolvedSum?.text
       ? resolvedSum.text
@@ -493,8 +500,8 @@ export function FullCoverageView({
         {/* TAB 1: BRIEF */}
         {chapter === 'brief' && (
           <div className="zf-view-enter" key="tab-brief">
-            {/* Complete Uncut Full Report (always shown in full — never cut to 180 chars!) */}
-            {resolvedFull.text && (
+            {/* Licensed uncut full report OR cleanly trimmed excerpt (never mislabel a preview as FULL REPORT) */}
+            {showExcerptCard && (
               <div
                 style={{
                   marginTop: 14,
@@ -509,7 +516,15 @@ export function FullCoverageView({
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 700, letterSpacing: '0.6px', color: 'var(--mute)' }}>
-                    <span>{ui === 'am' ? 'ሙሉ የዜና ዝርዝር' : 'FULL REPORT'}</span>
+                    <span>
+                      {hasLicensedFullBody
+                        ? ui === 'am'
+                          ? 'ሙሉ የዜና ዝርዝር'
+                          : 'FULL REPORT'
+                        : ui === 'am'
+                          ? 'አጭር መግለጫ'
+                          : 'KEY EXCERPT'}
+                    </span>
                     {resolvedFull.translated && (
                       <span className="zf-translated-pill">
                         {ui === 'am' ? 'ተተርጉሟል' : 'Translated'}
@@ -525,7 +540,7 @@ export function FullCoverageView({
                     {getDisplaySourceName(lead, ui)}
                   </span>
                 </div>
-                {resolvedFull.text.split(/\n{2,}/).map((para, pIdx) => (
+                {displayExcerpt.split(/\n{2,}/).map((para, pIdx) => (
                   <p
                     key={`p-${pIdx}`}
                     className={resolvedFull.lang === 'am' ? 'zf-ethiopic' : undefined}
@@ -541,6 +556,16 @@ export function FullCoverageView({
                     {para}
                   </p>
                 ))}
+                {!hasLicensedFullBody && (
+                  <p
+                    style={{ margin: 0, fontSize: 12, lineHeight: '17px', color: 'var(--mute)' }}
+                    lang={ui}
+                  >
+                    {ui === 'am'
+                      ? `ይህ ከ${getDisplaySourceName(lead, ui)} የተወሰደ አጭር መግለጫ ነው፤ ሙሉውን ዘገባ ከታች ይመልከቱ።`
+                      : `Publisher preview only — open the full report on ${getDisplaySourceName(lead, ui)} below.`}
+                  </p>
+                )}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginTop: 2 }}>
                   <button
                     type="button"
@@ -978,7 +1003,7 @@ export function FullCoverageView({
                     }}
                   >
                     {enOutletCount > 0 && (
-                      <div style={{ width: `${enPct}%`, backgroundColor: 'var(--ink)' }} />
+                      <div style={{ width: `${enPct}%`, backgroundColor: 'var(--green)' }} />
                     )}
                     {amOutletCount > 0 && (
                       <div style={{ width: `${amPct}%`, backgroundColor: 'var(--signal)' }} />
