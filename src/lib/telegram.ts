@@ -386,6 +386,11 @@ export function initTelegram(options?: { skipChrome?: boolean }): TelegramInitIn
   return { userId, firstName, photoUrl, isTelegram: inTelegram };
 }
 
+export function getTelegramInitData(): string {
+  const tg = getTelegram();
+  return tg?.initData && typeof tg.initData === 'string' ? tg.initData : '';
+}
+
 export function setBackButton(visible: boolean, onBack: () => void): () => void {
   const tg = getTelegram();
   if (!tg || !isTelegramContext(tg) || !tg.BackButton || !supportsTelegramVersion(tg, '6.1')) {

@@ -12,7 +12,7 @@ import {
 import { relativeTime } from '@/lib/format';
 import type { FeedResponse, Lang, Story } from '@/lib/sources';
 import { filterStories } from '@/lib/story-helpers';
-import { shareStory, triggerHaptic } from '@/lib/telegram';
+import { getTelegramInitData, openExternal, shareStory, triggerHaptic } from '@/lib/telegram';
 import { CURATED_TOPICS } from '@/lib/topics';
 import {
   IconArrowRight,
@@ -682,9 +682,12 @@ export function FeedbackSheet({
   const [category, setCategory] = useState<'helpful' | 'translation' | 'missing' | 'bug'>('helpful');
   const [pickedTopics, setPickedTopics] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const [deliveryState, setDeliveryState] = useState<'telegram' | 'stored' | 'local' | null>(null);
   const [submitted, setSubmitted] = useState(false);
   useEscClose(open, () => {
     setSubmitted(false);
+    setDeliveryState(null);
     onClose();
   });
   if (!open) return null;
@@ -695,6 +698,8 @@ export function FeedbackSheet({
 
   const closeClean = () => {
     setSubmitted(false);
+    setDeliveryState(null);
+    setSending(false);
     setNote('');
     setPickedTopics([]);
     onClose();
@@ -742,20 +747,37 @@ export function FeedbackSheet({
                 : 'Got it — appreciate you speaking up.'}
             </h3>
             <p style={{ margin: 0, fontSize: 13.5, lineHeight: '20px', color: 'var(--body)', maxWidth: 320 }}>
-              {ui === 'am'
-                ? 'በመሣሪያዎ የቴሌግራም መገለጫ ላይ ተቀምጧል። ዜና ብሪፍን ለማሻሻል እያንዳንዱን ማስታወሻ በትኩረት እናነባለን።'
-                : 'Saved locally to your Telegram profile. Team Qene Tech reads every note as we sharpen Zena Brief.'}
+              {deliveryState === 'telegram'
+                ? ui === 'am'
+                  ? 'አስተያየትዎ በቀጥታ ለ@ZenaBriefBot ቡድን በቴሌግራም ተልኳል።'
+                  : 'Sent directly to the Zena Brief team on Telegram.'
+                : deliveryState === 'stored'
+                  ? ui === 'am'
+                    ? 'አስተያየትዎ ለዜና ብሪፍ ቡድን ተመዝግቧል። (የቴሌግራም መላኪያ አሁን ገና አልተገናኘም።)'
+                    : 'Saved to the Zena Brief server inbox. Telegram bot forwarding activates once TELEGRAM_FEEDBACK_CHAT_ID is set.'
+                  : ui === 'am'
+                    ? 'በመሣሪያዎ ላይ ተቀምጧል። በቀጥታ በቦቱ ውስጥ መልዕክት መላክ ይችላሉ።'
+                    : 'Saved locally (could not reach server right now). You can also comment directly in @ZenaBriefBot.'}
             </p>
-            <button type="button" className="zf-primary-btn" style={{ marginTop: 8 }} onClick={closeClean}>
-              {ui === 'am' ? 'ተመለስ' : 'Done'}
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%', marginTop: 8 }}>
+              <button
+                type="button"
+                className="zf-primary-btn"
+                onClick={() => openExternal('https://t.me/ZenaBriefBot')}
+              >
+                {ui === 'am' ? 'በ@ZenaBriefBot ይጻፉ →' : 'Comment in @ZenaBriefBot →'}
+              </button>
+              <button type="button" className="zf-cp-mini-btn" style={{ minHeight: 40 }} onClick={closeClean}>
+                {ui === 'am' ? 'ተመለስ' : 'Done'}
+              </button>
+            </div>
           </div>
         ) : (
           <>
             <p style={{ margin: 0, fontSize: 13.5, color: 'var(--mute)', lineHeight: '20px' }}>
               {ui === 'am'
-                ? 'ዜና ብሪፍን እንድናሻሽል ምድብ ይምረጡ። በመሣሪያዎ የቴሌግራም መገለጫ ላይ ይቀመጣል።'
-                : 'Choose a category below. Saved locally to your Telegram profile.'}
+                ? 'ዜና ብሪፍን እንድናሻሽል ምድብ ይምረጡ። አስተያየትዎ ለቡድናችን ይላካል።'
+                : 'Choose a category below. Sent straight to the Zena Brief team.'}
             </p>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -817,14 +839,43 @@ export function FeedbackSheet({
             <button
               type="button"
               className="zf-primary-btn"
-              onClick={() => {
-                triggerHaptic('success');
+              disabled={sending}
+              onClick={async () => {
+                if (sending) return;
+                setSending(true);
+                const cleanNote = note.trim();
                 const topicsSuffix = pickedTopics.length > 0 ? ` [topics: ${pickedTopics.join(', ')}]` : '';
-                onSubmit(category, `${note.trim()}${topicsSuffix}`.trim());
-                setSubmitted(true);
+                onSubmit(category, `${cleanNote}${topicsSuffix}`.trim());
+                let state: 'telegram' | 'stored' | 'local' = 'local';
+                try {
+                  const res = await fetch('/api/feedback', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      category,
+                      note: cleanNote,
+                      topics: pickedTopics,
+                      lang: ui,
+                      initData: getTelegramInitData(),
+                    }),
+                  });
+                  if (res.ok) {
+                    const data = (await res.json()) as { delivered?: 'telegram' | 'stored' };
+                    state = data.delivered === 'telegram' ? 'telegram' : 'stored';
+                  }
+                } catch {
+                  state = 'local';
+                } finally {
+                  setSending(false);
+                  setDeliveryState(state);
+                  setSubmitted(true);
+                  triggerHaptic('success');
+                }
               }}
             >
-              {ui === 'am' ? 'አስተያየት አስቀምጥ' : 'Submit feedback'}
+              {sending
+                ? ui === 'am' ? 'በመላክ ላይ…' : 'Sending…'
+                : ui === 'am' ? 'አስተያየት ላክ' : 'Submit feedback'}
             </button>
           </>
         )}
