@@ -220,8 +220,24 @@ function syncThemeParamVars(tg: TelegramWebApp): void {
 export function applyTelegramChrome(scheme: TelegramColorScheme): void {
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
+    const prev = root.dataset.theme;
+    const switching = Boolean(prev && prev !== scheme);
+    if (switching) {
+      root.dataset.themeSwitching = '1';
+    }
     root.dataset.theme = scheme;
     root.style.colorScheme = scheme;
+    if (switching) {
+      void root.offsetHeight;
+      const clear = () => {
+        delete root.dataset.themeSwitching;
+      };
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => window.requestAnimationFrame(clear));
+      } else {
+        setTimeout(clear, 32);
+      }
+    }
   }
 
   const tg = getTelegram();
