@@ -2,6 +2,13 @@ export const TRIAL_STORAGE_KEY = 'zena_pro_trial_start';
 export const ROLE_STORAGE_KEY = 'zena_user_role';
 export const TRIAL_DURATION_DAYS = 5;
 export const TRIAL_DURATION_MS = TRIAL_DURATION_DAYS * 86_400_000;
+/**
+ * Temporary testing flag: while true, free-tier Ask AI turn caps and the
+ * 5-day Markets trial gate are lifted so current testers can explore freely.
+ * Flip to false before public launch to restore FREE_DAILY_AI_CAP (3/day) and
+ * the 5-day Markets trial. Server-side /api/ask rate limits remain active.
+ */
+export const OPEN_BETA_FREE_TRIALS = true;
 
 export type UserRole = 'all' | 'exporter' | 'bank' | 'investor';
 
