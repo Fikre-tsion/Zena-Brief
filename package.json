@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests/core.test.js .test-dist/tests/ml-eval.test.js .test-dist/tests/chapa.test.js .test-dist/tests/sources-registry.test.js .test-dist/tests/adaptive-ranker.test.js .test-dist/tests/receipt.test.js .test-dist/tests/digest.test.js .test-dist/tests/global-intel.test.js .test-dist/tests/copilot-tools.test.js .test-dist/tests/copilot-schema.test.js .test-dist/tests/source-catalog.test.js .test-dist/tests/feedback.test.js"
+    "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests/core.test.js .test-dist/tests/ml-eval.test.js .test-dist/tests/chapa.test.js .test-dist/tests/sources-registry.test.js .test-dist/tests/adaptive-ranker.test.js .test-dist/tests/receipt.test.js .test-dist/tests/digest.test.js .test-dist/tests/global-intel.test.js .test-dist/tests/copilot-tools.test.js .test-dist/tests/copilot-schema.test.js .test-dist/tests/source-catalog.test.js .test-dist/tests/chat-history.test.js .test-dist/tests/feedback.test.js .test-dist/tests/copilot-analytics.test.js"
   },
   "dependencies": {
     "next": "^16.5.3",
