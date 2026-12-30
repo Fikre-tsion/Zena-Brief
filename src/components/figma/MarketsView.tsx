@@ -17,6 +17,7 @@ import type { Lang } from '@/lib/sources';
 import { openExternal, triggerHaptic } from '@/lib/telegram';
 import {
   computeTrialAccess,
+  OPEN_BETA_FREE_TRIALS,
   readTrialStart,
   readUserRole,
   USER_ROLES,
@@ -162,7 +163,9 @@ export function MarketsView({
     () => computeTrialAccess(proPreview, trialStart),
     [proPreview, trialStart],
   );
-  const { hasProAccess, hasStartedTrial, isTrialActive, isTrialExpired, trialDaysLeft } = access;
+  const { hasStartedTrial, isTrialActive, isTrialExpired, trialDaysLeft } = access;
+  const hasProAccess = OPEN_BETA_FREE_TRIALS || access.hasProAccess;
+  const canAskDirective = proPreview || OPEN_BETA_FREE_TRIALS;
 
   const startFreeTrial = useCallback(() => {
     triggerHaptic('success');
@@ -329,18 +332,18 @@ export function MarketsView({
         </p>
         <button
           type="button"
-          className={`zf-mk-ask-btn${!proPreview ? ' is-pro-only' : ''}`}
+          className={`zf-mk-ask-btn${!canAskDirective ? ' is-pro-only' : ''}`}
           tabIndex={interactive ? 0 : -1}
           onClick={() => {
             triggerHaptic('light');
-            if (!proPreview) {
+            if (!canAskDirective) {
               onUnlockPro();
               return;
             }
             onAskCompliance(isAm ? prompt.am : prompt.en);
           }}
         >
-          {proPreview ? (
+          {canAskDirective ? (
             <span>{isAm ? 'AI ይጠይቁ →' : 'Ask AI →'}</span>
           ) : (
             <>
@@ -574,7 +577,7 @@ export function MarketsView({
       </header>
 
       <div className="zf-mk-wrap">
-        {!proPreview && isTrialActive && (
+        {!OPEN_BETA_FREE_TRIALS && !proPreview && isTrialActive && (
           <button
             type="button"
             className="zf-mk-trial-pill"

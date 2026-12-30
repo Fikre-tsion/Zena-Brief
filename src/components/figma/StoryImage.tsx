@@ -47,27 +47,46 @@ export function StoryImage({
   }
 
   const isAbsoluteFill = style?.position === 'absolute' || style?.position === 'fixed';
+  const {
+    position: _pos,
+    inset: _inset,
+    top: _top,
+    right: _right,
+    bottom: _bottom,
+    left: _left,
+    zIndex: _zIndex,
+    ...restStyle
+  } = style ?? {};
+
+  const hasExplicitOffsets =
+    _top !== undefined || _right !== undefined || _bottom !== undefined || _left !== undefined;
+
   const wrapperStyle: CSSProperties = isAbsoluteFill
     ? {
-        position: style.position,
-        inset: style.inset ?? 0,
-        top: style.top,
-        right: style.right,
-        bottom: style.bottom,
-        left: style.left,
-        zIndex: style.zIndex,
+        position: _pos,
+        ...(hasExplicitOffsets
+          ? {
+              ...(_top !== undefined ? { top: _top } : {}),
+              ...(_right !== undefined ? { right: _right } : {}),
+              ...(_bottom !== undefined ? { bottom: _bottom } : {}),
+              ...(_left !== undefined ? { left: _left } : {}),
+            }
+          : _inset !== undefined
+            ? { inset: _inset }
+            : { top: 0, right: 0, bottom: 0, left: 0 }),
+        ...(_zIndex !== undefined ? { zIndex: _zIndex } : {}),
         display: 'block',
-        width: style.width ?? '100%',
-        height: style.height ?? '100%',
-        borderRadius: style.borderRadius,
+        width: restStyle.width ?? '100%',
+        height: restStyle.height ?? '100%',
+        ...(restStyle.borderRadius !== undefined ? { borderRadius: restStyle.borderRadius } : {}),
         overflow: 'hidden',
       }
     : {
         position: 'relative',
         display: 'block',
-        width: style?.width ?? '100%',
-        height: style?.height ?? '100%',
-        borderRadius: style?.borderRadius,
+        width: restStyle.width ?? '100%',
+        height: restStyle.height ?? '100%',
+        ...(restStyle.borderRadius !== undefined ? { borderRadius: restStyle.borderRadius } : {}),
         overflow: 'hidden',
       };
 
@@ -79,11 +98,7 @@ export function StoryImage({
     objectFit: 'cover',
     opacity: loaded ? 1 : 0,
     transition: 'opacity 0.22s ease',
-    ...style,
-    // Keep inner <img> flush inside the wrapper when positioning was hoisted.
-    ...(isAbsoluteFill
-      ? { position: 'relative', inset: undefined, top: undefined, right: undefined, bottom: undefined, left: undefined, zIndex: undefined }
-      : {}),
+    ...(isAbsoluteFill ? restStyle : style),
   };
 
   return (

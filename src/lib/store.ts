@@ -23,6 +23,9 @@ const ML_WEIGHTS_KEY = 'zena:ml:weights';
 const CHAPA_TX_PREFIX = 'zena:chapa:tx:';
 const DIGEST_SLOT_PREFIX = 'zena:digest:sent:';
 const INTEL_CACHE_KEY = 'zena:intel:v1';
+const FEEDBACK_LOG_KEY = 'zena:feedback:log';
+const FEEDBACK_LOG_MAX = 200;
+const FEEDBACK_KEEP_SECONDS = 30 * 24 * 60 * 60;
 const TTS_CACHE_PREFIX = 'zena:tts:v1:';
 const INTEL_KEEP_SECONDS = 6 * 60 * 60;
 const TTS_KEEP_SECONDS = 24 * 60 * 60;
@@ -80,6 +83,18 @@ export interface ChapaPaymentRecord {
   verifiedAt?: string;
 }
 
+export interface StoredFeedbackEntry {
+  id: string;
+  category: string;
+  note: string;
+  topics: string[];
+  lang: 'en' | 'am';
+  verified: boolean;
+  telegramUserId?: number;
+  telegramUsername?: string;
+  createdAt: string;
+}
+
 interface MemoryStore {
   latest: FeedSnapshot | null;
   history: Article[];
@@ -90,6 +105,7 @@ interface MemoryStore {
   chapaTxs?: Map<string, ChapaPaymentRecord>;
   digestSlots?: Map<string, number>;
   globalIntel?: GlobalIntelSnapshot | null;
+  feedbackLog?: StoredFeedbackEntry[];
 }
 
 // globalThis survives hot reloads and warm serverless invocations.
@@ -595,4 +611,16 @@ export async function saveCachedTtsAudio(
     provider: entry.provider.slice(0, 80),
   };
   await redis(['SET', `${TTS_CACHE_PREFIX}${safeKey}`, JSON.stringify(payload), 'EX', TTS_KEEP_SECONDS]);
+}
+
+function isFeedbackLogArray(value: unknown): value is StoredFeedbackEntry[] {
+  return Array.isArray(value);
+}
+
+/** Appends a sanitized reader feedback item to Redis (capped at 200 items, 30-day TTL). */
+export async function appendFeedbackEntry(entry: StoredFeedbackEntry): Promise<void> {
+  const existing = (await readJson<StoredFeedbackEntry[]>(FEEDBACK_LOG_KEY, isFeedbackLogArray)) ?? memory.feedbackLog ?? [];
+  const next = [entry, ...existing].slice(0, FEEDBACK_LOG_MAX);
+  memory.feedbackLog = next;
+  await redis(['SET', FEEDBACK_LOG_KEY, JSON.stringify(next), 'EX', FEEDBACK_KEEP_SECONDS]);
 }
