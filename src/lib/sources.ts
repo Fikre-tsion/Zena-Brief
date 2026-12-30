@@ -1,3 +1,11 @@
+import {
+  getSourceCatalogEntry,
+  type LicenseStatus,
+  type OfficialClass,
+  type SourceEdition,
+  type SourcePriority,
+} from './source-catalog';
+
 export type Lang = 'en' | 'am';
 
 export const REGULATORS = ['NBE', 'ECMA', 'ESX'] as const;
@@ -40,6 +48,12 @@ export interface NewsSource {
   vertical?: SourceVertical;
   pollMinutes?: number; // 10 core, 20 extended, 30 vertical
   defaultEnabled?: boolean; // true for core; true or false for niche verticals
+  publisherGroup?: string;
+  editions?: readonly SourceEdition[];
+  priority?: SourcePriority;
+  officialClass?: OfficialClass;
+  licenseStatus?: LicenseStatus;
+  maxItems?: number;
 }
 
 export interface Article {
@@ -181,7 +195,7 @@ export interface AskResponse {
  * - 17 vertical feeds (13 tech/AI/startups/dev + 4 public_services/health/sports, live-probed 2026-12-28)
  * Zero private groups, zero login walls, zero full-article scraping. See specs/SOURCE_PROBE_REPORT.md.
  */
-export const SOURCES: readonly NewsSource[] = [
+const RAW_SOURCES: readonly NewsSource[] = [
   // --- Core (13) ---
   {
     id: 'shega',
@@ -439,7 +453,7 @@ export const SOURCES: readonly NewsSource[] = [
     shortName: 'FE',
     color: '#46586b',
     type: 'rss',
-    url: 'https://www.fanabc.com/english/feed/',
+    url: 'https://www.fanamc.com/english/feed/',
     lang: 'en',
     isOfficial: false,
     tier: 'extended',
@@ -481,7 +495,7 @@ export const SOURCES: readonly NewsSource[] = [
     shortName: 'HM',
     color: '#4a5568',
     type: 'rss',
-    url: 'https://www.howwemadeitinafrica.com/feed/',
+    url: 'https://www.howwemadeitinafrica.com/feed',
     lang: 'en',
     isOfficial: false,
     tier: 'extended',
@@ -553,13 +567,14 @@ export const SOURCES: readonly NewsSource[] = [
     shortName: 'CD',
     color: '#4338ca',
     type: 'rss',
-    url: 'https://www.benjamindada.com/rss/',
+    url: 'https://thecondia.com/feed/',
     lang: 'en',
     isOfficial: false,
     tier: 'vertical',
     vertical: 'tech',
     pollMinutes: 30,
     defaultEnabled: true,
+    maxItems: 30,
   },
   {
     id: 'gdg-addis',
@@ -630,6 +645,7 @@ export const SOURCES: readonly NewsSource[] = [
     vertical: 'tech',
     pollMinutes: 30,
     defaultEnabled: true,
+    maxItems: 30,
   },
   {
     id: 'deepmind-blog',
@@ -644,6 +660,7 @@ export const SOURCES: readonly NewsSource[] = [
     vertical: 'tech',
     pollMinutes: 30,
     defaultEnabled: true,
+    maxItems: 30,
   },
   {
     id: 'huggingface-blog',
@@ -658,6 +675,7 @@ export const SOURCES: readonly NewsSource[] = [
     vertical: 'tech',
     pollMinutes: 30,
     defaultEnabled: false,
+    maxItems: 30,
   },
   {
     id: 'ars-technica',
@@ -735,6 +753,24 @@ export const SOURCES: readonly NewsSource[] = [
     defaultEnabled: false,
   },
 ];
+
+export const SOURCES: readonly NewsSource[] = RAW_SOURCES.map((source) => {
+  const entry = getSourceCatalogEntry(source.id);
+  if (!entry) return source;
+  return {
+    ...source,
+    publisherGroup: source.publisherGroup ?? entry.publisherGroup,
+    editions: source.editions ?? entry.editions,
+    priority: source.priority ?? entry.priority,
+    officialClass: source.officialClass ?? entry.officialClass,
+    licenseStatus: source.licenseStatus ?? entry.licenseStatus,
+    ...(source.maxItems !== undefined
+      ? { maxItems: source.maxItems }
+      : entry.maxItems !== undefined
+        ? { maxItems: entry.maxItems }
+        : {}),
+  };
+});
 
 export const CORE_SOURCES: readonly NewsSource[] = SOURCES.filter(
   (source) => (source.tier ?? 'core') === 'core',

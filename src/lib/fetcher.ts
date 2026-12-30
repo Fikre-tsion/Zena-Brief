@@ -1,4 +1,10 @@
+import { lookup } from 'node:dns/promises';
 import { isAllowedImageUrl } from './image-policy';
+import {
+  canStoreFullText,
+  getSourceCatalogEntry,
+  getSourceMaxItems,
+} from './source-catalog';
 import {
   CORE_SOURCES,
   selectSourcesForTier,
@@ -24,7 +30,9 @@ const TITLE_MAX = 112;
 const HEADLINE_MIN_SPLIT = 38;
 
 const OFFICIAL_BONUS_48H = 20;
-const OFFICIAL_BONUS_7D = 10;
+const OFFICIAL_BONUS_7D = 8;
+const MULTILATERAL_BONUS_48H = 10;
+const MULTILATERAL_BONUS_7D = 4;
 
 export const DEFAULT_CIRCUIT_FAILURE_THRESHOLD = 3;
 export const DEFAULT_CIRCUIT_BASE_COOLDOWN_MS = 5 * 60_000;
@@ -547,7 +555,10 @@ function buildArticle(
   if (!title || !url || Number.isNaN(time)) return null;
 
   const snippet = truncate(oneLine(scrubPii(rawSnippet)), SNIPPET_MAX);
-  const fullClean = rawFullText ? truncate(scrubPii(rawFullText).trim(), FULLTEXT_MAX) : '';
+  const fullClean =
+    canStoreFullText(source.id) && rawFullText
+      ? truncate(scrubPii(rawFullText).trim(), FULLTEXT_MAX)
+      : '';
   const combined = `${title} ${snippet}`.trim();
   const entities = extractEntities(combined, source);
   const imageUrl = rawImageUrl ? isAllowedImageUrl(decodeEntities(unwrapCdata(rawImageUrl))) : null;
@@ -885,12 +896,17 @@ export function parseRss(xml: string, source: NewsSource): Article[] {
   const rawRssItems = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? [];
   const isAtom = rawRssItems.length === 0;
   const rawBlocks = isAtom ? xml.match(/<entry\b[\s\S]*?<\/entry>/gi) ?? [] : rawRssItems;
+  const itemLimit =
+    typeof source.maxItems === 'number' && Number.isFinite(source.maxItems) && source.maxItems > 0
+      ? Math.floor(source.maxItems)
+      : getSourceMaxItems(source.id, PER_SOURCE);
+  const boundedBlocks = rawBlocks.slice(0, itemLimit * 2);
 
   const seen = new Set<string>();
   const articles: Article[] = [];
 
-  for (const rawBlock of rawBlocks) {
-    if (articles.length >= PER_SOURCE) break;
+  for (const rawBlock of boundedBlocks) {
+    if (articles.length >= itemLimit) break;
 
     const imageUrl = extractRssImage(rawBlock);
     const block = rawBlock
@@ -1020,15 +1036,30 @@ export function computeRecencyScore(publishedAt: string, now: number = Date.now(
 }
 
 export function computeOfficialBonus(
-  article: Pick<Article, 'isOfficial' | 'publishedAt'>,
+  article: Pick<Article, 'isOfficial' | 'publishedAt'> & { sourceId?: string },
   now: number = Date.now(),
 ): number {
-  if (!article.isOfficial) return 0;
   const time = Date.parse(article.publishedAt);
   if (Number.isNaN(time)) return 0;
   const ageHours = Math.max(0, now - time) / 3_600_000;
-  if (ageHours < 48) return OFFICIAL_BONUS_48H;
-  if (ageHours < 168) return OFFICIAL_BONUS_7D;
+  const in48h = ageHours < 48;
+  const in7d = ageHours < 168;
+
+  if (article.sourceId) {
+    const entry = getSourceCatalogEntry(article.sourceId);
+    if (!entry) return 0;
+    if (entry.officialClass === 'primary_regulator') {
+      return in48h ? OFFICIAL_BONUS_48H : in7d ? OFFICIAL_BONUS_7D : 0;
+    }
+    if (entry.officialClass === 'multilateral') {
+      return in48h ? MULTILATERAL_BONUS_48H : in7d ? MULTILATERAL_BONUS_7D : 0;
+    }
+    return 0;
+  }
+
+  if (!article.isOfficial) return 0;
+  if (in48h) return OFFICIAL_BONUS_48H;
+  if (in7d) return OFFICIAL_BONUS_7D;
   return 0;
 }
 
@@ -1060,6 +1091,136 @@ function sanitizeError(error: unknown, aborted: boolean): string {
   return 'Unknown error';
 }
 
+const MAX_FEED_REDIRECTS = 2;
+const MAX_RSS_BYTES = 2 * 1024 * 1024;
+const MAX_TG_BYTES = 1_536 * 1024;
+
+const ALLOWED_FEED_HOSTS = new Set<string>(
+  SOURCES.flatMap((s) => [s.url, s.fallbackUrl])
+    .filter((u): u is string => Boolean(u))
+    .flatMap((u) => {
+      try {
+        return [new URL(u).hostname.toLowerCase().replace(/\.$/, '')];
+      } catch {
+        return [];
+      }
+    }),
+);
+
+function isAllowedFeedUrl(raw: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:') return null;
+  if (parsed.username || parsed.password) return null;
+  if (parsed.port !== '' && parsed.port !== '443') return null;
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  if (!host || host === 'localhost' || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':')) {
+    return null;
+  }
+  if (!ALLOWED_FEED_HOSTS.has(host)) return null;
+  return parsed.toString();
+}
+
+/**
+ * Rejects loopback, RFC1918 private, link-local (including cloud metadata 169.254.169.254),
+ * CGNAT, multicast, reserved, and IPv6 ULA / link-local / mapped-IPv4 private addresses.
+ */
+export function isPrivateIpAddress(rawIp: string): boolean {
+  const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!ip) return true;
+
+  // Handle IPv4-mapped IPv6 literals (e.g. ::ffff:127.0.0.1)
+  if (ip.startsWith('::ffff:')) {
+    const tail = ip.slice(7);
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(tail)) return isPrivateIpAddress(tail);
+    const hexParts = tail.split(':');
+    if (hexParts.length === 2 && /^[0-9a-f]{1,4}$/.test(hexParts[0]) && /^[0-9a-f]{1,4}$/.test(hexParts[1])) {
+      const hi = Number.parseInt(hexParts[0], 16);
+      const lo = Number.parseInt(hexParts[1], 16);
+      const mapped = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return isPrivateIpAddress(mapped);
+    }
+    return true;
+  }
+
+  // IPv4
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
+    const parts = ip.split('.').map((n) => Number.parseInt(n, 10));
+    if (parts.some((n) => !Number.isFinite(n) || n < 0 || n > 255)) return true;
+    const [a, b, c] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+    if (a === 169 && b === 254) return true; // link-local / metadata
+    if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
+    if (a === 192 && b === 0 && (c === 0 || c === 2)) return true; // IETF / TEST-NET-1
+    if (a === 192 && b === 168) return true; // RFC1918
+    if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
+    if (a === 198 && b === 51 && c === 100) return true; // TEST-NET-2
+    if (a === 203 && b === 0 && c === 113) return true; // TEST-NET-3
+    if (a >= 224) return true; // multicast + reserved
+    return false;
+  }
+
+  // IPv6
+  if (ip.includes(':')) {
+    if (ip === '::' || ip === '::1') return true;
+    if (/^(?:fc|fd)[0-9a-f]{2}:/.test(ip)) return true; // ULA fc00::/7
+    if (/^fe[89ab][0-9a-f]:/.test(ip)) return true; // link-local fe80::/10
+    if (/^ff[0-9a-f]{2}:/.test(ip)) return true; // multicast ff00::/8
+    if (/^2001:0?db8:/.test(ip)) return true; // documentation 2001:db8::/32
+    return false;
+  }
+
+  return true;
+}
+
+async function assertPublicHostResolution(urlStr: string): Promise<void> {
+  const host = new URL(urlStr).hostname.toLowerCase().replace(/\.$/, '');
+  const records = await lookup(host, { all: true, verbatim: true });
+  if (!records || records.length === 0) {
+    throw new Error('DNS lookup failed');
+  }
+  for (const rec of records) {
+    if (isPrivateIpAddress(rec.address)) {
+      throw new Error('Disallowed feed IP');
+    }
+  }
+}
+
+async function readTextCapped(res: Response, maxBytes: number): Promise<string> {
+  if (!res.body) {
+    const raw = await res.text();
+    return raw.length > maxBytes ? raw.slice(0, maxBytes) : raw;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let total = 0;
+  let out = '';
+  try {
+    while (total < maxBytes) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      const remaining = maxBytes - total;
+      if (value.byteLength >= remaining) {
+        out += decoder.decode(value.subarray(0, remaining), { stream: false });
+        await reader.cancel().catch(() => {});
+        return out;
+      }
+      total += value.byteLength;
+      out += decoder.decode(value, { stream: true });
+    }
+    out += decoder.decode();
+    return out;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function fetchEndpoint(
   source: NewsSource,
   url: string,
@@ -1078,11 +1239,37 @@ async function fetchEndpoint(
   }
 
   try {
-    // Omit cache: 'no-store' so Node fetch does not inject Cache-Control/Pragma: no-cache headers.
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers,
-    });
+    let currentUrl = isAllowedFeedUrl(url);
+    if (!currentUrl) throw new Error('Disallowed feed URL');
+
+    let res: Response | null = null;
+    for (let hop = 0; hop <= MAX_FEED_REDIRECTS; hop += 1) {
+      // Omit cache: 'no-store' so Node fetch does not inject Cache-Control/Pragma: no-cache headers.
+      // Validate every redirect hop manually against HTTPS + ALLOWED_FEED_HOSTS + public DNS IPs.
+      await assertPublicHostResolution(currentUrl);
+      res = await fetch(currentUrl, {
+        signal: controller.signal,
+        headers,
+        redirect: 'manual',
+      });
+      if (res.status >= 300 && res.status < 400 && res.status !== 304) {
+        const loc = res.headers.get('location');
+        await res.body?.cancel().catch(() => {});
+        if (!loc || hop === MAX_FEED_REDIRECTS) throw new Error(`HTTP ${res.status}`);
+        let resolved: string;
+        try {
+          resolved = new URL(loc, currentUrl).toString();
+        } catch {
+          throw new Error('Disallowed redirect URL');
+        }
+        const safeNext = isAllowedFeedUrl(resolved);
+        if (!safeNext) throw new Error('Disallowed redirect URL');
+        currentUrl = safeNext;
+        continue;
+      }
+      break;
+    }
+    if (!res) throw new Error('Empty response');
 
     if (res.status === 304) {
       if (cached && cached.articles.length > 0) {
@@ -1093,7 +1280,7 @@ async function fetchEndpoint(
 
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-    const body = await res.text(); // Still bounded by the AbortController timeout
+    const body = await readTextCapped(res, type === 'rss' ? MAX_RSS_BYTES : MAX_TG_BYTES);
     if (!body.trim()) throw new Error('Empty response');
 
     const articles = type === 'rss' ? parseRss(body, source) : parseTelegram(body, source);

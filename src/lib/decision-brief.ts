@@ -1,3 +1,4 @@
+import { getOfficialClass } from './source-catalog';
 import type { AskCitation, Lang, Story } from './sources';
 
 export type WatchlistFilter = 'all' | 'nbe-banking' | 'ecma-esx' | 'fx-policy';
@@ -96,7 +97,7 @@ export function matchesWatchlist(story: Story, filter: WatchlistFilter): boolean
 
   // fx-policy
   if (story.regulators?.length) return true;
-  if (story.articles.some((a) => a.isOfficial)) return true;
+  if (story.articles.some((a) => getOfficialClass(a.sourceId) === 'primary_regulator')) return true;
   return FX_POLICY_EN.test(hay) || FX_POLICY_AM.test(hay);
 }
 

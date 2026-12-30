@@ -15,7 +15,6 @@ import {
 } from '@/lib/digest';
 import { isAllowedImageUrl } from '@/lib/image-policy';
 import { runIngest } from '@/lib/ingest';
-import { SOURCES } from '@/lib/sources';
 import { claimDigestSlot, FRESH_TTL_MS, getLatest } from '@/lib/store';
 
 export const runtime = 'nodejs';
@@ -253,7 +252,7 @@ async function handleDigest(req: NextRequest): Promise<NextResponse> {
     headline: cardHeadline,
     source: cardSource,
     sourcesCount: String(
-      snapshot?.sourceStatuses.filter((s) => s.ok).length || SOURCES.length,
+      snapshot ? snapshot.sourceStatuses.filter((s) => s.ok).length : 0,
     ),
   });
   const dynamicCardUrl = `${baseAppUrl}/api/og/digest?${ogParams.toString()}`;

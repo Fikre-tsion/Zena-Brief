@@ -1,3 +1,4 @@
+import { getOfficialClass } from './source-catalog';
 import type { Story } from './sources';
 
 export type TopicGroup = 'live' | 'soon';
@@ -52,7 +53,11 @@ export const CURATED_TOPICS: ReadonlyArray<CuratedTopic> = [
 export function countStoriesForTopic(topicId: string, stories: readonly Story[]): number {
   switch (topicId) {
     case 'official':
-      return stories.filter((s) => s.articles.some((a) => a.isOfficial) || (s.regulators?.length ?? 0) > 0).length;
+      return stories.filter(
+        (s) =>
+          s.articles.some((a) => getOfficialClass(a.sourceId) === 'primary_regulator') ||
+          (s.regulators?.length ?? 0) > 0,
+      ).length;
     case 'markets':
       return stories.filter(
         (s) =>

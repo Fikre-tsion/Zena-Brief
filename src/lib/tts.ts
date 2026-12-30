@@ -1,3 +1,4 @@
+import { canStoreFullText } from './source-catalog';
 import type { Lang, Story } from './sources';
 
 export interface SpeechSupport {
@@ -211,12 +212,18 @@ export function formatStorySpeechScript(args: {
 
 export function extractStoryBody(story: Story, lang: Lang, includeFull = false): string {
   const preferred = story.articles.find((a) => a.lang === lang) ?? story.articles[0];
-  if (includeFull && preferred?.fullText && preferred.fullText.trim().length > 40) {
+  if (
+    includeFull &&
+    preferred &&
+    canStoreFullText(preferred.sourceId) &&
+    preferred.fullText &&
+    preferred.fullText.trim().length > 40
+  ) {
     return preferred.fullText.trim();
   }
   const summary = lang === 'am' ? story.summary?.am : story.summary?.en;
   if (summary && summary.trim()) return summary.trim();
-  return preferred?.snippet?.trim() || preferred?.fullText?.slice(0, 320)?.trim() || '';
+  return preferred?.snippet?.trim() || '';
 }
 
 export function canSpeak(): boolean {

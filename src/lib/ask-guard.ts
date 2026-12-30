@@ -1,3 +1,4 @@
+import { getOfficialClass } from './source-catalog';
 import { normalizeUrl } from './fetcher';
 import type { RetrievalResult } from './ml/retrieval';
 import type { Article, AskCitation, AskResponse, Lang } from './sources';
@@ -164,7 +165,7 @@ export function buildCorpus(
     for (const term of queryTerms) {
       if (hay.includes(term)) relevance += 15;
     }
-    const officialBoost = article.isOfficial ? 6 : 0;
+    const officialBoost = getOfficialClass(article.sourceId) === 'primary_regulator' ? 6 : 0;
     const recencyBoost = Math.max(0, 8 - idx * 0.12);
     return { article, score: relevance + officialBoost + recencyBoost };
   });
@@ -317,7 +318,10 @@ export function fallbackAnswer(question: string, corpus: Article[], lang: Lang):
       scored.push({
         article,
         hits,
-        rankScore: hits * 2 + (matchedAcronym ? 1 : 0) + (article.isOfficial ? 0.5 : 0),
+        rankScore:
+          hits * 2 +
+          (matchedAcronym ? 1 : 0) +
+          (getOfficialClass(article.sourceId) === 'primary_regulator' ? 0.5 : 0),
       });
     }
   }

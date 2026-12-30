@@ -6,6 +6,7 @@ import {
   rank,
 } from './fetcher';
 import { CLUSTER_MODEL_CHAIN, callGeminiJson, hasGeminiKey } from './gemini';
+import { canStoreFullText, getPublisherGroup } from './source-catalog';
 import {
   REGULATORS,
   SOURCES,
@@ -169,7 +170,13 @@ function sanitizeArticles(articles: Article[]): Article[] {
   for (const a of articles) {
     const cleanUrl = normalizeUrl(a.url);
     if (!cleanUrl || !a.id || !a.title) continue;
-    byId.set(a.id, cleanUrl === a.url ? a : { ...a, url: cleanUrl });
+    const next: Article = cleanUrl === a.url ? a : { ...a, url: cleanUrl };
+    if (!canStoreFullText(a.sourceId) && 'fullText' in next) {
+      const { fullText: _stripped, ...withoutFullText } = next;
+      byId.set(a.id, withoutFullText);
+    } else {
+      byId.set(a.id, next);
+    }
   }
   return [...byId.values()];
 }
@@ -351,7 +358,7 @@ function buildStory(group: StoryGroupInput, now: number): Story | null {
 
   const ordered = choosePreferredLead(sanitized, now);
   const lead = ordered[0];
-  const outletCount = new Set(ordered.map((a) => a.sourceId)).size;
+  const outletCount = new Set(ordered.map((a) => getPublisherGroup(a.sourceId))).size;
   const sourceBonus = outletCount * 3;
   const officialBonus = round2(Math.max(...ordered.map((a) => computeOfficialBonus(a, now)), 0));
   const recencyScore = round2(Math.max(...ordered.map((a) => computeRecencyScore(a.publishedAt, now)), 0));

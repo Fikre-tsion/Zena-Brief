@@ -13,6 +13,7 @@ import {
   getTopicTone,
   splitHeadlineHighlight,
 } from '@/lib/figma-helpers';
+import { canStoreFullText } from '@/lib/source-catalog';
 import { relativeTime } from '@/lib/format';
 import type { Lang, Story } from '@/lib/sources';
 import { openExternal, triggerHaptic } from '@/lib/telegram';
@@ -169,7 +170,11 @@ export function FullCoverageView({
   const resolvedSum = resolveSummary ? resolveSummary(story) : null;
   const resolvedFull = resolveFullText
     ? resolveFullText(story)
-    : { text: lead.fullText || lead.snippet || '', lang: lead.lang, translated: false };
+    : {
+        text: (canStoreFullText(lead.sourceId) ? lead.fullText : undefined) || lead.snippet || '',
+        lang: lead.lang,
+        translated: false,
+      };
   const hasRealGeminiBrief = story.summarySource === 'gemini' && Boolean(story.summary?.en || story.summary?.am);
   const summaryEn =
     ui === 'en' && resolvedSum?.text
@@ -279,7 +284,10 @@ export function FullCoverageView({
             const altSummary = otherLang === 'en' ? story.summary?.en : story.summary?.am;
             const altHeadline = altArt?.title?.trim() || (otherLang === 'en' ? altSummary?.slice(0, 120) : '');
             const altBody =
-              altArt?.fullText?.trim() || altSummary?.trim() || altArt?.snippet?.trim() || '';
+              (altArt && canStoreFullText(altArt.sourceId) ? altArt.fullText?.trim() : '') ||
+              altSummary?.trim() ||
+              altArt?.snippet?.trim() ||
+              '';
             const fullSpeechBody = [
               resolvedSum?.text || '',
               resolvedFull?.text || extractStoryBody(story, ui, true),
@@ -1236,21 +1244,24 @@ export function FullCoverageView({
                   {art.title}
                 </p>
 
-                {(art.fullText || art.snippet) && (art.fullText || art.snippet) !== art.title && (
-                  <p
-                    className={art.lang === 'am' ? 'zf-ethiopic' : undefined}
-                    lang={art.lang}
-                    style={{
-                      margin: 0,
-                      fontSize: 13.5,
-                      lineHeight: art.lang === 'am' ? '23px' : '20px',
-                      color: 'var(--body)',
-                      whiteSpace: 'pre-line',
-                    }}
-                  >
-                    {art.fullText || art.snippet}
-                  </p>
-                )}
+                {(() => {
+                  const sourceBody = (canStoreFullText(art.sourceId) ? art.fullText : undefined) || art.snippet;
+                  return sourceBody && sourceBody !== art.title ? (
+                    <p
+                      className={art.lang === 'am' ? 'zf-ethiopic' : undefined}
+                      lang={art.lang}
+                      style={{
+                        margin: 0,
+                        fontSize: 13.5,
+                        lineHeight: art.lang === 'am' ? '23px' : '20px',
+                        color: 'var(--body)',
+                        whiteSpace: 'pre-line',
+                      }}
+                    >
+                      {sourceBody}
+                    </p>
+                  ) : null;
+                })()}
 
                 <button
                   type="button"

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { canStoreFullText } from './source-catalog';
 import { normalizeUrl } from './fetcher';
 import { type GlobalIntelSnapshot, isGlobalIntelSnapshot } from './global-intel';
 import { isAllowedImageUrl } from './image-policy';
@@ -180,9 +181,10 @@ function sanitizeArticle(raw: Article): Article | null {
   const pubMs = Date.parse(raw.publishedAt);
   if (!url || Number.isNaN(pubMs)) return null;
   const safeImage = isAllowedImageUrl(raw.imageUrl);
+  const allowedFull = canStoreFullText(raw.sourceId);
   const fullText =
-    typeof raw.fullText === 'string' && raw.fullText.trim()
-      ? raw.fullText.trim().slice(0, 4500)
+    allowedFull && typeof raw.fullText === 'string' && raw.fullText.trim()
+      ? raw.fullText.trim().slice(0, 2400)
       : undefined;
   const { imageUrl: _dropped, fullText: _droppedFull, ...rest } = raw;
   void _dropped;
@@ -197,14 +199,35 @@ function sanitizeArticle(raw: Article): Article | null {
   };
 }
 
+function sanitizeSnapshot(snapshot: FeedSnapshot): FeedSnapshot {
+  const cleanArticles = snapshot.articles
+    .map(sanitizeArticle)
+    .filter((a): a is Article => a !== null);
+  const cleanStories = snapshot.stories
+    .map((story) => {
+      const cleanStoryArticles = story.articles
+        .map(sanitizeArticle)
+        .filter((a): a is Article => a !== null);
+      if (cleanStoryArticles.length === 0) return null;
+      return { ...story, articles: cleanStoryArticles };
+    })
+    .filter((s): s is FeedSnapshot['stories'][number] => s !== null);
+  return {
+    ...snapshot,
+    articles: cleanArticles,
+    stories: cleanStories,
+  };
+}
+
 /** Newest stored snapshot, however old. The caller decides whether it is fresh. */
 export async function getLatest(): Promise<FeedSnapshot | null> {
   const cached = await readJson<FeedSnapshot>(LATEST_KEY, isFeedSnapshot);
   if (cached) {
-    memory.latest = cached;
-    return cached;
+    const cleaned = sanitizeSnapshot(cached);
+    memory.latest = cleaned;
+    return cleaned;
   }
-  return memory.latest;
+  return memory.latest ? sanitizeSnapshot(memory.latest) : null;
 }
 
 export async function getHistory(): Promise<Article[]> {
@@ -221,14 +244,8 @@ export async function save(snapshot: FeedSnapshot): Promise<void> {
   const now = Date.now();
   const cutoff = now - HISTORY_WINDOW_MS;
 
-  const cleanSnapshotArticles = snapshot.articles
-    .map(sanitizeArticle)
-    .filter((a): a is Article => a !== null);
-
-  const sanitizedSnapshot: FeedSnapshot = {
-    ...snapshot,
-    articles: cleanSnapshotArticles,
-  };
+  const sanitizedSnapshot = sanitizeSnapshot(snapshot);
+  const cleanSnapshotArticles = sanitizedSnapshot.articles;
 
   const existingHistory = await getHistory();
   const byId = new Map<string, Article>();

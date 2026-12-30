@@ -1,3 +1,4 @@
+import { getPublisherGroup } from './source-catalog';
 import {
   REGULATORS,
   SOURCES,
@@ -937,10 +938,11 @@ function getLatestPublishedMs(story: Story): number {
 function getOutletCount(story: Story): number {
   const seen = new Set<string>();
   for (const article of story.articles) {
-    seen.add(article.sourceId.toLowerCase());
+    seen.add(getPublisherGroup(article.sourceId.toLowerCase()));
   }
+  if (seen.size > 0) return seen.size;
   const reported = story.scoreBreakdown?.outletCount ?? 0;
-  return Math.max(seen.size, Number.isFinite(reported) ? reported : 0);
+  return Math.max(0, Number.isFinite(reported) ? reported : 0);
 }
 
 function getPrimaryEntities(story: Story): string[] {
@@ -1346,19 +1348,20 @@ export function explainStoryReason(
   const pinWindow = options?.pinWindowHours ?? DEFAULT_PIN_WINDOW_HOURS;
   const consensusWindow = options?.consensusPinWindowHours ?? DEFAULT_CONSENSUS_PIN_HOURS;
   const outletCount = getOutletCount(story);
-  const isOfficialLead = Boolean(
-    lead.isOfficial || lead.regulator || SOURCE_BY_ID.get(leadSourceId)?.isOfficial,
+  const leadMeta = SOURCE_BY_ID.get(leadSourceId);
+  const leadRegulator =
+    leadMeta?.officialClass === 'primary_regulator'
+      ? (lead.regulator ?? leadMeta.regulator ?? null)
+      : null;
+  const isOfficialLead = Boolean(leadRegulator);
+  const hasRegulatorArticle = story.articles.some(
+    (a) => SOURCE_BY_ID.get(a.sourceId.toLowerCase())?.officialClass === 'primary_regulator',
   );
-  const isUrgentDirective =
-    (story.articles.some((a) => a.isOfficial) || regulators.length > 0) &&
-    regulators.length > 0 &&
-    ageHours < pinWindow;
+  const isUrgentDirective = hasRegulatorArticle && regulators.length > 0 && ageHours < pinWindow;
   const isHighConsensus = outletCount >= 3 && ageHours < consensusWindow;
 
   const mutedOrPaused = collectMutedOrPausedSources(decayed, safeNow);
   const isLeadMuted = mutedOrPaused.has(leadSourceId);
-  const leadRegulator =
-    lead.regulator ?? SOURCE_BY_ID.get(leadSourceId)?.regulator ?? (isOfficialLead ? regulators[0] : undefined) ?? null;
   const mutedRegulator = isLeadMuted && leadRegulator ? leadRegulator : null;
   const mutedNonOfficial = isLeadMuted && !leadRegulator;
 
