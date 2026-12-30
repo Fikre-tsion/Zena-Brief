@@ -230,6 +230,22 @@ export function SourceHealthSheet({
           {feed?.persistence === 'upstash' ? ' · Redis' : feed ? ' · Memory' : ''}
         </p>
 
+        <button
+          type="button"
+          className="zf-dark-btn"
+          style={{ marginTop: 2, marginBottom: 4, flexShrink: 0 }}
+          disabled={refreshing}
+          onClick={onRefresh}
+        >
+          {refreshing
+            ? ui === 'am'
+              ? 'በማደስ ላይ…'
+              : 'Refreshing feeds…'
+            : ui === 'am'
+              ? 'ምንጮችን አድስ'
+              : 'Refresh live feeds'}
+        </button>
+
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           {statuses.map((s) => (
             <div
@@ -272,22 +288,6 @@ export function SourceHealthSheet({
             </div>
           ))}
         </div>
-
-        <button
-          type="button"
-          className="zf-dark-btn"
-          style={{ marginTop: 6 }}
-          disabled={refreshing}
-          onClick={onRefresh}
-        >
-          {refreshing
-            ? ui === 'am'
-              ? 'በማደስ ላይ…'
-              : 'Refreshing feeds…'
-            : ui === 'am'
-              ? 'ምንጮችን አድስ'
-              : 'Refresh live feeds'}
-        </button>
       </div>
     </div>
   );

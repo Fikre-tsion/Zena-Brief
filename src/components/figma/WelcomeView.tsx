@@ -91,15 +91,14 @@ export function WelcomeView({
             >
               <defs>
                 <linearGradient id="zf-z-halo-grad" x1="12" y1="108" x2="108" y2="12" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#ffb347" stopOpacity="0.72" />
-                  <stop offset="34%" stopColor="#f15b35" stopOpacity="0.62" />
-                  <stop offset="68%" stopColor="#d93870" stopOpacity="0.68" />
-                  <stop offset="100%" stopColor="#4b6ee8" stopOpacity="0.76" />
+                  <stop offset="0%" stopColor="#c6923a" stopOpacity="0.68" />
+                  <stop offset="50%" stopColor="#c84b31" stopOpacity="0.64" />
+                  <stop offset="100%" stopColor="#141311" stopOpacity="0.52" />
                 </linearGradient>
                 <linearGradient id="zf-z-halo-inner" x1="104" y1="20" x2="16" y2="100" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#4b6ee8" stopOpacity="0.28" />
-                  <stop offset="50%" stopColor="#d93870" stopOpacity="0.18" />
-                  <stop offset="100%" stopColor="#ffb347" stopOpacity="0.28" />
+                  <stop offset="0%" stopColor="#c84b31" stopOpacity="0.24" />
+                  <stop offset="50%" stopColor="#c6923a" stopOpacity="0.20" />
+                  <stop offset="100%" stopColor="#141311" stopOpacity="0.16" />
                 </linearGradient>
               </defs>
               <circle

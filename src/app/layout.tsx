@@ -1,16 +1,9 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono, Newsreader, Noto_Sans_Ethiopic } from 'next/font/google';
+import { JetBrains_Mono, Newsreader, Noto_Sans_Ethiopic, Plus_Jakarta_Sans } from 'next/font/google';
 import Script from 'next/script';
 import type { ReactNode } from 'react';
 import './globals.css';
 import './zena-figma.css';
-
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-inter',
-  display: 'swap',
-});
 
 const newsreader = Newsreader({
   subsets: ['latin'],
@@ -31,6 +24,13 @@ const ethiopic = Noto_Sans_Ethiopic({
   subsets: ['ethiopic'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-ethiopic',
+  display: 'swap',
+});
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-jakarta',
   display: 'swap',
 });
 
@@ -62,7 +62,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${newsreader.variable} ${jetbrainsMono.variable} ${ethiopic.variable}`}
+      className={`${jakarta.variable} ${newsreader.variable} ${jetbrainsMono.variable} ${ethiopic.variable}`}
       suppressHydrationWarning
     >
       <head>

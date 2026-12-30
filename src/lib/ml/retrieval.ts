@@ -1699,7 +1699,7 @@ export function retrieveForAsk(
     // 5) Temporal Recency Decay (only meaningful when there is topical match!)
     const pubMs = Date.parse(doc.publishedAt);
     const ageHours = Number.isNaN(pubMs) ? 168 : Math.max(0, nowMs - pubMs) / 3_600_000;
-    const rawRecency = Math.exp(-ageHours / 48);
+    const rawRecency = Math.exp(-ageHours / 96);
 
     // 6) Multi-evidence relevance eligibility gate (strictly >50% IDF semantic coverage blocks single-word OOV traps,
     // while allowing cross-lingual multi-concept queries when 100% of query tokens map to known domain concepts!).

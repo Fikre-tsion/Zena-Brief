@@ -78,6 +78,50 @@ export type CopilotVisual =
       source: string;
       columns: Array<{ key: string; label: string; align: 'left' | 'right' }>;
       rows: Array<Record<string, string | number>>;
+    }
+  | {
+      type: 'donut_chart';
+      title: string;
+      unit: string;
+      source: string;
+      slices: Array<{ label: string; value: number; color: string }>;
+    }
+  | {
+      type: 'timeline';
+      title: string;
+      source: string;
+      events: Array<{
+        date: string;
+        title: string;
+        detail?: string;
+        tone: 'neutral' | 'ok' | 'warn' | 'risk';
+      }>;
+    }
+  | {
+      type: 'comparison_cards';
+      title: string;
+      source: string;
+      cards: Array<{
+        title: string;
+        badge?: string;
+        tone: 'neutral' | 'ok' | 'warn' | 'risk';
+        rows: Array<{ label: string; value: string }>;
+      }>;
+    }
+  | {
+      type: 'checklist';
+      title: string;
+      source: string;
+      items: Array<{
+        text: string;
+        status: 'done' | 'pending' | 'risk';
+      }>;
+    }
+  | {
+      type: 'callout';
+      tone: 'neutral' | 'ok' | 'warn' | 'risk';
+      title: string;
+      body: string;
     };
 
 export interface ExecutionTrace {
@@ -407,6 +451,129 @@ export function validateCopilotVisuals(
         continue;
       }
       visuals.push({ type: 'table', title, source, columns, rows });
+      continue;
+    }
+
+    if (type === 'donut_chart') {
+      const title = sanitizeCopilotText(v.title, 120);
+      const unit = sanitizeCopilotText(v.unit, 24);
+      const source = sanitizeCopilotText(v.source, 80);
+      if (!title || !source || !Array.isArray(v.slices)) {
+        droppedVisuals += 1;
+        continue;
+      }
+      const slices: Array<{ label: string; value: number; color: string }> = [];
+      let grounded = true;
+      for (const s of v.slices.slice(0, 6)) {
+        if (!s || typeof s !== 'object') { grounded = false; break; }
+        const rec = s as Record<string, unknown>;
+        const label = sanitizeCopilotText(rec.label, 40);
+        const value = rec.value;
+        const color = typeof rec.color === 'string' && /^#[0-9a-f]{3,6}$/i.test(rec.color) ? rec.color : '#c84b31';
+        if (!label || typeof value !== 'number' || value <= 0 || !isGroundedNumber(value, factNumbers)) {
+          grounded = false;
+          break;
+        }
+        slices.push({ label, value, color });
+      }
+      if (!grounded || slices.length < 2) {
+        droppedVisuals += 1;
+        continue;
+      }
+      visuals.push({ type: 'donut_chart', title, unit, source, slices });
+      continue;
+    }
+
+    if (type === 'timeline') {
+      const title = sanitizeCopilotText(v.title, 120);
+      const source = sanitizeCopilotText(v.source, 80);
+      if (!title || !source || !Array.isArray(v.events)) {
+        droppedVisuals += 1;
+        continue;
+      }
+      const events: Array<{ date: string; title: string; detail?: string; tone: 'neutral' | 'ok' | 'warn' | 'risk' }> = [];
+      for (const ev of v.events.slice(0, 8)) {
+        if (!ev || typeof ev !== 'object') continue;
+        const rec = ev as Record<string, unknown>;
+        const date = sanitizeCopilotText(rec.date, 40);
+        const evTitle = sanitizeCopilotText(rec.title, 80);
+        const detail = rec.detail !== undefined ? sanitizeCopilotText(rec.detail, 120) : undefined;
+        const tone = rec.tone === 'ok' || rec.tone === 'warn' || rec.tone === 'risk' ? rec.tone : 'neutral';
+        if (date && evTitle) events.push({ date, title: evTitle, ...(detail ? { detail } : {}), tone });
+      }
+      if (events.length < 1) {
+        droppedVisuals += 1;
+        continue;
+      }
+      visuals.push({ type: 'timeline', title, source, events });
+      continue;
+    }
+
+    if (type === 'comparison_cards') {
+      const title = sanitizeCopilotText(v.title, 120);
+      const source = sanitizeCopilotText(v.source, 80);
+      if (!title || !source || !Array.isArray(v.cards)) {
+        droppedVisuals += 1;
+        continue;
+      }
+      const cards: Array<{ title: string; badge?: string; tone: 'neutral' | 'ok' | 'warn' | 'risk'; rows: Array<{ label: string; value: string }> }> = [];
+      for (const c of v.cards.slice(0, 4)) {
+        if (!c || typeof c !== 'object') continue;
+        const rec = c as Record<string, unknown>;
+        const cTitle = sanitizeCopilotText(rec.title, 48);
+        const badge = rec.badge !== undefined ? sanitizeCopilotText(rec.badge, 24) : undefined;
+        const tone = rec.tone === 'ok' || rec.tone === 'warn' || rec.tone === 'risk' ? rec.tone : 'neutral';
+        const rows = Array.isArray(rec.rows)
+          ? rec.rows.slice(0, 6).flatMap((rw) => {
+              if (!rw || typeof rw !== 'object') return [];
+              const rr = rw as Record<string, unknown>;
+              const lbl = sanitizeCopilotText(rr.label, 32);
+              const val = sanitizeCopilotText(rr.value, 60);
+              return lbl && val ? [{ label: lbl, value: val }] : [];
+            })
+          : [];
+        if (cTitle && rows.length > 0) cards.push({ title: cTitle, ...(badge ? { badge } : {}), tone, rows });
+      }
+      if (cards.length < 2) {
+        droppedVisuals += 1;
+        continue;
+      }
+      visuals.push({ type: 'comparison_cards', title, source, cards });
+      continue;
+    }
+
+    if (type === 'checklist') {
+      const title = sanitizeCopilotText(v.title, 120);
+      const source = sanitizeCopilotText(v.source, 80);
+      if (!title || !source || !Array.isArray(v.items)) {
+        droppedVisuals += 1;
+        continue;
+      }
+      const items: Array<{ text: string; status: 'done' | 'pending' | 'risk' }> = [];
+      for (const it of v.items.slice(0, 8)) {
+        if (!it || typeof it !== 'object') continue;
+        const rec = it as Record<string, unknown>;
+        const text = sanitizeCopilotText(rec.text, 160);
+        const status = rec.status === 'done' || rec.status === 'risk' ? rec.status : 'pending';
+        if (text) items.push({ text, status });
+      }
+      if (items.length < 1) {
+        droppedVisuals += 1;
+        continue;
+      }
+      visuals.push({ type: 'checklist', title, source, items });
+      continue;
+    }
+
+    if (type === 'callout') {
+      const title = sanitizeCopilotText(v.title, 80);
+      const body = sanitizeCopilotText(v.body, 320);
+      const tone = v.tone === 'ok' || v.tone === 'warn' || v.tone === 'risk' ? v.tone : 'neutral';
+      if (!title || !body) {
+        droppedVisuals += 1;
+        continue;
+      }
+      visuals.push({ type: 'callout', tone, title, body });
       continue;
     }
 

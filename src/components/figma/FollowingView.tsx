@@ -230,16 +230,6 @@ export function FollowingView({
       </header>
 
       <div style={{ padding: '0 18px 26px', display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <p style={{ margin: 0, fontSize: 13.5, color: 'var(--mute)' }} lang={ui}>
-          {firstName
-            ? ui === 'am'
-              ? `ለ${firstName} የቴሌግራም መታወቂያ ተቀምጧል — እንደ ንባብዎ ይስተካከላል።`
-              : `Personalized for ${firstName}’s Telegram ID. Adapts as you read.`
-            : ui === 'am'
-              ? 'በቴሌግራም መታወቂያዎ ተቀምጧል — እንደ ንባብዎ ይስተካከላል።'
-              : 'Saved to your Telegram ID. Adapts automatically as you read.'}
-        </p>
-
         {/* Personal Reading Snapshot */}
         <div className="zf-stats-strip">
           <div className="zf-stat-tile">
