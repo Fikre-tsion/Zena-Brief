@@ -277,7 +277,7 @@ const EN_COPY: Copy = {
     submit: 'Ask',
     thinking: 'Checking today’s sources…',
     quotaLeft: (left, limit) => `${left}/${limit} free asks today`,
-    quotaReached: 'Daily free limit reached. Activate Pro Preview for unlimited asks.',
+    quotaReached: 'Daily free limit reached. Upgrade to Pro for 150 AI narrative turns/month.',
     quotaReachedCta: 'Open Pro Preview',
     examplesTitle: 'Try asking',
     examples: [
@@ -467,7 +467,7 @@ const AM_COPY: Copy = {
     submit: 'ጠይቅ',
     thinking: 'የዛሬ ምንጮችን በመፈተሽ ላይ…',
     quotaLeft: (left, limit) => `ዛሬ ${left}/${limit} ነጻ ጥያቄ ቀርቷል`,
-    quotaReached: 'የዛሬው ነጻ ገደብ ተጠናቋል። ፕሮ ማሳያን በማንቃት ይቀጥሉ።',
+    quotaReached: 'የዛሬው ነጻ ገደብ ተጠናቋል። በወር 150 የAI ትንታኔዎችን ለማግኘት ወደ ፕሮ ያድጉ።',
     quotaReachedCta: 'ፕሮ ማሳያ ክፈት',
     examplesTitle: 'ምሳሌ ጥያቄዎች',
     examples: [

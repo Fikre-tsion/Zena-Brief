@@ -191,8 +191,8 @@ export function AskNewsView({
 
   const quotaLabel = proPreview
     ? ui === 'am'
-      ? 'ፕሮ ያልተገደበ'
-      : 'Pro Unlimited'
+      ? 'ፕሮ · 150/ወር'
+      : 'Pro · 150/mo'
     : ui === 'am'
       ? `${remainingAsks}/${FREE_ASK_LIMIT} ነጻ ዛሬ`
       : `${remainingAsks}/${FREE_ASK_LIMIT} free today`;

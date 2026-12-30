@@ -29,6 +29,86 @@ export function cleanTextForSpeech(raw: string): string {
 }
 
 /**
+ * Normalizes written Ethiopian news/regulatory prose into smooth broadcast-radio
+ * phrasing before neural TTS synthesis (expands NBE/ECMA/ESX/FX/ETB/directive codes).
+ */
+export function normalizeForBroadcastSpeech(raw: string, lang: Lang): string {
+  let out = cleanTextForSpeech(raw);
+  if (!out) return '';
+
+  if (lang === 'am') {
+    out = out
+      .replace(/\b(FXD|SBB)\/(\d{1,3})\/(\d{4})\b/gi, (_m, prefix: string, num: string, year: string) =>
+        `መመሪያ ${prefix.toUpperCase()} ${num} ${year}`,
+      )
+      .replace(/(\d[\d,]*(?:\.\d+)?)\s*ETB\b/gi, '$1 ብር')
+      .replace(/\bETB\s*(\d[\d,]*(?:\.\d+)?)/gi, '$1 ብር')
+      .replace(/\$\s*(\d+(?:\.\d+)?)\s*B\b/gi, '$1 ቢሊዮን ዶላር')
+      .replace(/\bUSD\s*(\d[\d,]*(?:\.\d+)?)/gi, '$1 ዶላር')
+      .replace(/\bNBE\b/g, 'የኢትዮጵያ ብሔራዊ ባንክ')
+      .replace(/\bECMA\b/g, 'የኢትዮጵያ ካፒታል ገበያ ባለስልጣን')
+      .replace(/\bESX\b/g, 'የኢትዮጵያ ሰነደ ሙዓለ ንዋዮች ገበያ')
+      .replace(/\bCBE\b/g, 'የኢትዮጵያ ንግድ ባንክ')
+      .replace(/\bIMF\b/g, 'ዓለም አቀፍ የገንዘብ ፈንድ')
+      .replace(/\bFX\b/g, 'የውጭ ምንዛሬ')
+      .replace(/\bUSD\b/g, 'ዶላር')
+      .replace(/\bETB\b/g, 'ብር');
+    return out.replace(/\s+/g, ' ').trim();
+  }
+
+  out = out
+    .replace(/\b(FXD|SBB)\/(\d{1,3})\/(\d{4})\b/gi, (_m, prefix: string, num: string, year: string) => {
+      const spaced = prefix.toUpperCase().split('').join(' ');
+      return `${spaced} ${num} of ${year}`;
+    })
+    .replace(/\bFY\s*(\d{2})\/(\d{2})\b/gi, 'fiscal year 20$1 to $2')
+    .replace(/\$\s*(\d+(?:\.\d+)?)\s*B\b/gi, '$1 billion US dollars')
+    .replace(/\$\s*(\d+(?:\.\d+)?)\s*M\b/gi, '$1 million US dollars')
+    .replace(/\b(\d+(?:\.\d+)?)\s*B\s+ETB\b/gi, '$1 billion birr')
+    .replace(/\bETB\s*(\d[\d,]*)\.(\d{2})\b/gi, '$1 birr $2')
+    .replace(/\b(\d[\d,]*)\.(\d{2})\s*ETB\b/gi, '$1 birr $2')
+    .replace(/\bETB\s*(\d[\d,]*)\b/gi, '$1 birr')
+    .replace(/\b(\d[\d,]*)\s*ETB\b/gi, '$1 birr')
+    .replace(/\bUSD\s*(\d[\d,]*(?:\.\d+)?)\b/gi, '$1 US dollars')
+    .replace(/\bNBE\b/g, 'National Bank of Ethiopia')
+    .replace(/\bECMA\b/g, 'Ethiopian Capital Market Authority')
+    .replace(/\bESX\b/g, 'Ethiopian Securities Exchange')
+    .replace(/\bUNECA\b/g, 'U N Economic Commission for Africa')
+    .replace(/\bOCHA\b/g, 'U N Humanitarian Affairs')
+    .replace(/\bCBE\b/g, 'Commercial Bank of Ethiopia')
+    .replace(/\bBoA\b/g, 'Bank of Abyssinia')
+    .replace(/\bIMF\b/g, 'I M F')
+    .replace(/\bFX\b/g, 'foreign exchange')
+    .replace(/\bUSD\b/g, 'US dollars')
+    .replace(/\bETB\b/g, 'Ethiopian birr')
+    .replace(/\bEAT\b/g, 'East Africa Time');
+
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+function escapeSsmlXml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+/**
+ * Builds valid Azure Neural Speech SSML with natural 280ms radio pauses
+ * after Latin and Ethiopic sentence terminators.
+ */
+export function buildAzureSsml(text: string, lang: Lang, voiceName: string): string {
+  const xmlLang = lang === 'am' ? 'am-ET' : 'en-US';
+  const safeText = escapeSsmlXml(text).replace(
+    /([.!?።፧])(\s+)(?=\S)/g,
+    '$1<break time="280ms"/>$2',
+  );
+  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${xmlLang}"><voice name="${escapeSsmlXml(voiceName)}">${safeText}</voice></speak>`;
+}
+
+/**
  * Splits prose into sentence-aligned chunks <= `maxLen` characters.
  * Bypasses the notorious Chrome / Android WebView ~15-second utterance cutoff bug
  * and respects both Latin (`. ! ?`) and Ethiopic (`። ፧`) full stops.

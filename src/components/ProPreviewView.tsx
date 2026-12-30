@@ -120,8 +120,8 @@ export function ProPreviewView({
             <IconCheck size={15} className="zb-tier-check" />
             <span>
               {ui === 'am'
-                ? '13 ይፋዊ እና ነጻ የኢትዮጵያ ምንጮች በቀጥታ'
-                : 'Live 13-source Ethiopian news & regulator feed'}
+                ? '32 ንቁ የኢትዮጵያና ቴክ ምንጮች በቀጥታ (38 በዝርዝር)'
+                : '32 active verified feeds live (38 catalog total)'}
             </span>
           </li>
           <li>
@@ -163,8 +163,8 @@ export function ProPreviewView({
             <IconCheck size={15} className="zb-tier-check" />
             <span>
               {ui === 'am'
-                ? 'ያልተገደበ የAI ዜና ጥያቄ (በእንግሊዝኛ እና አማርኛ)'
-                : 'Unlimited grounded Ask News in English & Amharic'}
+                ? 'በወር 150 የAI ዜና ጥያቄዎች (በእንግሊዝኛ እና አማርኛ)'
+                : '150 grounded Ask News narrative turns/mo (EN & AM)'}
             </span>
           </li>
           <li>
@@ -236,7 +236,7 @@ export function ProPreviewView({
               {ui === 'am' ? 'ኢንተርፕራይዝ ክትትል' : 'Enterprise Monitor'}
             </h2>
             <p className="zb-tier-price" style={{ fontSize: 18 }}>
-              8,000–15,000 ETB <small>/ {ui === 'am' ? 'ወር · የታቀደ' : 'mo · planned'}</small>
+              9,999 ETB <small>/ {ui === 'am' ? 'ወር · መነሻ' : 'mo · starting'}</small>
             </p>
           </div>
           <span className="zb-provenance-pill" lang={ui}>

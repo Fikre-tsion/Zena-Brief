@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { hasGeminiKey } from '@/lib/gemini';
-import { SOURCES } from '@/lib/sources';
+import { selectSourcesForTier, SOURCES } from '@/lib/sources';
 import { getLatest, persistence } from '@/lib/store';
 
 export const runtime = 'nodejs';
@@ -21,6 +21,7 @@ export async function GET(): Promise<NextResponse> {
       ok: true,
       persistence,
       sourceCount: SOURCES.length,
+      activeSourceCount: selectSourcesForTier(SOURCES, 'vertical', { includeDisabled: false }).length,
       hasSnapshot: latest !== null && latest.articles.length > 0,
       fetchedAt: latest?.fetchedAt ?? null,
       liveSources: latest ? latest.sourceStatuses.filter((s) => s.ok).length : 0,

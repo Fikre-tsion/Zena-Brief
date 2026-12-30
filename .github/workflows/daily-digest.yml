@@ -2,23 +2,72 @@ name: Daily Telegram Channel Digests (3x EAT)
 
 on:
   schedule:
-    # 7:17 AM EAT (04:17 UTC) — Morning Briefing
-    - cron: '17 4 * * *'
-    # 1:12 PM EAT (10:12 UTC) — Afternoon Briefing
-    - cron: '12 10 * * *'
-    # 7:22 PM EAT (16:22 UTC) — Evening Briefing
-    - cron: '22 16 * * *'
+    # 7:30 AM EAT (04:30 UTC) — Morning Briefing (Top 5)
+    - cron: '30 4 * * *'
+    # 1:30 PM EAT (10:30 UTC) — Afternoon Briefing (Top 5)
+    - cron: '30 10 * * *'
+    # 7:00 PM EAT (16:00 UTC) — Evening Briefing (Top 7)
+    - cron: '0 16 * * *'
   workflow_dispatch:
+    inputs:
+      slot:
+        description: 'Edition slot'
+        type: choice
+        options: [morning, afternoon, evening]
+        default: morning
+      count:
+        description: 'Stories to send (5, 7, or 10)'
+        type: choice
+        options: ['5', '7', '10']
+        default: '5'
+      dryRun:
+        description: 'Dry run (no Telegram post)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
   broadcast:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Trigger Zena Brief Channel Digest
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_SLOT: ${{ inputs.slot }}
+          INPUT_COUNT: ${{ inputs.count }}
+          INPUT_DRY_RUN: ${{ inputs.dryRun }}
         run: |
-          endpoint="https://zena-brief.vercel.app/api/digest"
-          curl --fail --silent --show-error \
-            -H "Authorization: Bearer $CRON_SECRET" \
-            "$endpoint"
+          set -euo pipefail
+          if [ -z "${CRON_SECRET:-}" ]; then
+            echo "CRON_SECRET is not set" >&2
+            exit 1
+          fi
+          slot="${INPUT_SLOT:-}"
+          count="${INPUT_COUNT:-}"
+          if [ -z "$slot" ]; then
+            case "$SCHEDULE" in
+              "30 4 * * *") slot="morning"; count="5" ;;
+              "30 10 * * *") slot="afternoon"; count="5" ;;
+              "0 16 * * *") slot="evening"; count="7" ;;
+              *) slot="morning"; count="5" ;;
+            esac
+          fi
+          case "$slot" in
+            morning|afternoon|evening) ;;
+            *) echo "Invalid slot: $slot" >&2; exit 1 ;;
+          esac
+          case "$count" in
+            5|7|10) ;;
+            *) echo "Invalid count: $count" >&2; exit 1 ;;
+          esac
+          extra=""
+          if [ "${INPUT_DRY_RUN:-false}" = "true" ]; then
+            extra="&dryRun=1"
+          fi
+          endpoint="https://zena-brief.vercel.app/api/digest?slot=${slot}&count=${count}${extra}"
+          printf 'header = "Authorization: Bearer %s"\n' "$CRON_SECRET" | \
+            curl --config - --fail --silent --show-error --proto '=https' --max-time 30 "$endpoint"

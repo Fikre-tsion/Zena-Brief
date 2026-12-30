@@ -22,7 +22,54 @@ const ALLOWED_EXACT_HOSTS = new Set([
   'www.fanabc.com',
   'ebc.et',
   'www.ebc.et',
+  // Verified extended & tech/AI RSS media hosts (probed 2026-12-28)
+  'birrmetrics.com',
+  'www.birrmetrics.com',
+  'newbusinessethiopia.com',
+  'www.newbusinessethiopia.com',
+  'amharic.borkena.com',
+  'borkena.com',
+  'wazemaradio.com',
+  'www.wazemaradio.com',
+  'fanamc.com',
+  'www.fanamc.com',
+  'furtherafrica.com',
+  'www.furtherafrica.com',
+  'howwemadeitinafrica.com',
+  'www.howwemadeitinafrica.com',
+  'techcabal.com',
+  'www.techcabal.com',
+  'disruptafrica.com',
+  'www.disruptafrica.com',
+  'weetracker.com',
+  'www.weetracker.com',
+  'techinafrica.com',
+  'www.techinafrica.com',
+  'media-techinafrica.fra1.digitaloceanspaces.com',
+  'thecondia.com',
+  'www.thecondia.com',
+  'restofworld.org',
+  'fastly.restofworld.org',
+  'techcrunch.com',
+  'www.techcrunch.com',
+  'images.euronews.com',
+  'deepmind.google',
+  'lh3.googleusercontent.com',
+  'openai.com',
+  'images.ctfassets.net',
+  'cdn.arstechnica.net',
+  'huggingface.co',
+  'i0.wp.com',
+  'substack-post-media.s3.amazonaws.com',
 ]);
+
+// Path-scoped publisher/CDN hosts that also serve unrelated UGC outside these prefixes.
+const SCOPED_HOST_PREFIXES: Readonly<Record<string, readonly string[]>> = {
+  'huggingface.co': ['/blog/'],
+  'i0.wp.com': ['/furtherafrica.com/', '/disruptafrica.com/'],
+  'substack-post-media.s3.amazonaws.com': ['/public/images/'],
+  'images.ctfassets.net': ['/kftzwdyauwt9/'],
+};
 
 const SKIP_IMAGE_RE =
   /(?:pixel|tracker|beacon|spacer|1x1|blank\.gif|avatar|emoji|sticker|gravatar|s\.w\.org\/images\/core\/emoji)/i;
@@ -68,7 +115,31 @@ export function isAllowedImageUrl(raw: unknown): string | null {
 
   if (parsed.protocol !== 'https:') return null;
   if (parsed.username || parsed.password) return null;
+  if (parsed.port !== '' && parsed.port !== '443') return null;
   if (!isAllowedHost(parsed.hostname)) return null;
+  const normalizedHost = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  const scopedPrefixes = SCOPED_HOST_PREFIXES[normalizedHost];
+  if (scopedPrefixes) {
+    // Block percent-encoded path traversal / slash smuggling before and after decoding (M-2).
+    const rawPath = parsed.pathname;
+    if (/(?:%2e|%2f|%5c|\\|\.\.)/i.test(rawPath)) {
+      return null;
+    }
+    let decodedPath = rawPath;
+    try {
+      decodedPath = decodeURIComponent(rawPath);
+    } catch {
+      return null;
+    }
+    if (/(?:\\|\.\.|%2e|%2f|%5c)/i.test(decodedPath)) {
+      return null;
+    }
+    const matchesRaw = scopedPrefixes.some((prefix) => rawPath.startsWith(prefix));
+    const matchesDecoded = scopedPrefixes.some((prefix) => decodedPath.startsWith(prefix));
+    if (!matchesRaw || !matchesDecoded) {
+      return null;
+    }
+  }
   // Signed Telegram CDN /file/<base64> tokens can randomly contain substrings like "1X1".
   if (!isTelegramFileCdn(parsed) && SKIP_IMAGE_RE.test(trimmed)) return null;
 

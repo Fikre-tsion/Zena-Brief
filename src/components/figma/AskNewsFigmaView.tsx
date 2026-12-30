@@ -1,6 +1,18 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { downloadCopilotBriefPng } from '@/lib/copilot-canvas';
+import {
+  COPILOT_BILINGUAL_DISCLAIMER,
+  COPILOT_MODES,
+  FREE_DAILY_AI_CAP,
+  MAX_HISTORY_TURNS,
+  PRO_MONTHLY_AI_CAP,
+  parseCopilotCommand,
+  type CopilotMode,
+  type CopilotSlash,
+  type CopilotVisual,
+} from '@/lib/copilot-schema';
 import { formatDecisionBriefCopy, parseDecisionBrief } from '@/lib/decision-brief';
 import { getOutletStyle, getStoryImageUrl, getTopicTone } from '@/lib/figma-helpers';
 import { detectScriptLang } from '@/lib/format';
@@ -8,6 +20,7 @@ import { SOURCES, type AskResponse, type FeedResponse, type Lang, type Story } f
 import { splitCitationSegments } from '@/lib/story-helpers';
 import { openExternal, triggerHaptic } from '@/lib/telegram';
 import { useAudioBriefing } from './AudioBriefingProvider';
+import { CopilotVisualRenderer } from './CopilotVisualRenderer';
 import {
   IconArrowRight,
   IconArrowUp,
@@ -20,11 +33,12 @@ import { OutletMark } from './OutletMark';
 import { StoryImage } from './StoryImage';
 import { UpgradePill } from './UpgradePill';
 
-export const FREE_ASK_LIMIT = 3;
+export const FREE_ASK_LIMIT = FREE_DAILY_AI_CAP;
 
 interface AskTurn {
   id: string;
   question: string;
+  modeRequested: CopilotMode;
   response?: AskResponse;
   error?: string;
 }
@@ -44,10 +58,83 @@ interface AskNewsFigmaViewProps {
 }
 
 const SOURCE_ID_BY_NAME = new Map(SOURCES.map((s) => [s.name.toLowerCase(), s.id]));
+const PRO_MONTH_STORAGE_KEY = 'zb:pro-ask-month:v1';
+
+const MODE_LABELS: Readonly<Record<CopilotMode, { en: string; am: string }>> = {
+  brief: { en: 'Brief', am: 'አጭር' },
+  simple: { en: 'Simple', am: 'ቀላል' },
+  analogy: { en: 'Analogy', am: 'ምሳሌ' },
+  diagram: { en: 'Diagram', am: 'ፍሰት' },
+  quant: { en: 'Quant', am: 'ቁጥር' },
+};
+
+const SLASH_HINTS: ReadonlyArray<{ cmd: CopilotSlash; sample: string; labelEn: string; labelAm: string }> = [
+  { cmd: '/fx', sample: '/fx USD/ETB', labelEn: 'Live FX + trend', labelAm: 'የቀጥታ ምንዛሬ' },
+  { cmd: '/compare', sample: '/compare USD/ETB', labelEn: 'Spreads + capital (Quant)', labelAm: 'ባንኮች ንጽጽር (ቁጥር)' },
+  { cmd: '/calc', sample: '/calc 1000 USD', labelEn: 'Convert or SBB/96 calc', labelAm: 'ቀጥተኛ ስሌት' },
+  { cmd: '/directive', sample: '/directive FXD/04/2026', labelEn: 'Rule chain (Diagram)', labelAm: 'የመመሪያ ፍሰት' },
+  { cmd: '/diagram', sample: '/diagram SBB/96/2025', labelEn: 'Visual rule flow', labelAm: 'ምስላዊ ፍሰት' },
+  { cmd: '/simple', sample: '/simple ', labelEn: 'Plain explanation', labelAm: 'ቀላል ማብራሪያ' },
+  { cmd: '/analogy', sample: '/analogy ', labelEn: 'Ethiopian analogy', labelAm: 'በምሳሌ ማብራሪያ' },
+];
+
+function currentMonthKey(): string {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function readProMonthUsed(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = window.localStorage.getItem(PRO_MONTH_STORAGE_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as { month?: unknown; used?: unknown };
+    if (parsed.month !== currentMonthKey()) return 0;
+    return typeof parsed.used === 'number' && Number.isFinite(parsed.used) ? Math.max(0, Math.floor(parsed.used)) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeProMonthUsed(used: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      PRO_MONTH_STORAGE_KEY,
+      JSON.stringify({ month: currentMonthKey(), used }),
+    );
+  } catch {
+    // Non-fatal quota error.
+  }
+}
+
+function getSessionClientId(): string {
+  if (typeof window === 'undefined') return 'server-session';
+  try {
+    const key = 'zb:ask-cid:session';
+    let existing = window.sessionStorage.getItem(key);
+    if (!existing) {
+      existing =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `zb-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      window.sessionStorage.setItem(key, existing);
+    }
+    return existing;
+  } catch {
+    return 'ephemeral-session';
+  }
+}
+
+function isDeterministicSlashQuestion(raw: string): boolean {
+  const { slash } = parseCopilotCommand(raw);
+  return slash === '/fx' || slash === '/compare' || slash === '/calc' || slash === '/directive' || slash === '/diagram';
+}
 
 /**
- * 04 · Ask the News — Light Airy Floating Orb layout matching Figma v2.
- * Uses real Telegram firstName only (never hardcoded fake names) and live story thumbnails.
+ * Ask AI + Specialized Zena FX Copilot view.
+ * Preserves the full 38-source news assistant while adding mode switching (`brief` default,
+ * `/compare` -> `quant`, `/directive` -> `diagram`), slash commands, verified visuals,
+ * session-only 4-turn context, cancel/interruption, regulatory status metadata, and disclaimers.
  */
 export function AskNewsFigmaView({
   ui,
@@ -63,14 +150,36 @@ export function AskNewsFigmaView({
   onToast,
 }: AskNewsFigmaViewProps) {
   const [input, setInput] = useState('');
+  const [selectedMode, setSelectedMode] = useState<CopilotMode>('brief');
+  const [slashTrayOpen, setSlashTrayOpen] = useState(false);
   const [asking, setAsking] = useState(false);
+  // Session-only conversation history (never persisted to localStorage or cloud).
   const [turns, setTurns] = useState<AskTurn[]>([]);
   const [turnVotes, setTurnVotes] = useState<Record<string, 'helpful' | 'needs_work'>>({});
+  const [expandedTrace, setExpandedTrace] = useState<Record<string, boolean>>({});
+  const [proMonthUsed, setProMonthUsed] = useState<number>(0);
+  const [proHydrated, setProHydrated] = useState<boolean>(false);
   const [promptPage, setPromptPage] = useState(0);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [savedPngId, setSavedPngId] = useState<string | null>(null);
   const citeRefs = useRef<Map<string, HTMLElement>>(new Map());
-  const exhausted = !proPreview && remainingAsks <= 0;
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setProMonthUsed(readProMonthUsed());
+    setProHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const proRemaining = Math.max(0, PRO_MONTHLY_AI_CAP - proMonthUsed);
+  const aiExhausted = proPreview ? proRemaining <= 0 : remainingAsks <= 0;
+  const showSlashTray = slashTrayOpen || input.trimStart().startsWith('/');
 
   const sendMlFeedback = useCallback(
     (rating: 'helpful' | 'needs_work' | 'click', featureVector?: number[]) => {
@@ -81,39 +190,116 @@ export function AskNewsFigmaView({
         body: JSON.stringify({ rating, featureVector }),
         keepalive: true,
       }).catch(() => {
-        // Non-blocking online learning event; never disrupt reading UI.
+        // Non-blocking learning event.
       });
     },
     [],
   );
 
+  const cancelActiveAsk = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setAsking(false);
+    triggerHaptic('light');
+  }, []);
+
   const submitQuestion = useCallback(
-    async (raw: string) => {
+    async (raw: string, overrideMode?: CopilotMode) => {
       const question = raw.trim();
       if (!question || asking) return;
-      if (!proPreview && remainingAsks <= 0) {
+
+      const parsedCmd = parseCopilotCommand(question, overrideMode);
+      const isDeterministicTool = isDeterministicSlashQuestion(question);
+      const currentProUsed = readProMonthUsed();
+      const liveAiExhausted = proPreview ? currentProUsed >= PRO_MONTHLY_AI_CAP : remainingAsks <= 0;
+
+      if (liveAiExhausted && !isDeterministicTool) {
         triggerHaptic('error');
+        onToast?.(
+          ui === 'am'
+            ? 'የAI ትንታኔ ገደብ ተሞልቷል። `/fx`፣ `/compare` እና `/calc` አሁንም ይሰራሉ።'
+            : 'AI narrative limit reached. Deterministic /fx, /compare & /calc tools still work.',
+        );
         return;
       }
 
+      // Auto-select quant for /compare and diagram for /directive (manual override allowed).
+      const effectiveMode: CopilotMode = overrideMode
+        ? overrideMode
+        : parsedCmd.slash === '/compare'
+          ? 'quant'
+          : parsedCmd.slash === '/directive' || parsedCmd.slash === '/diagram'
+            ? 'diagram'
+            : parsedCmd.slash === '/simple'
+              ? 'simple'
+              : parsedCmd.slash === '/analogy'
+                ? 'analogy'
+                : selectedMode;
+
+      setSelectedMode(effectiveMode);
+      setSlashTrayOpen(false);
+
+      const historyPayload = turns
+        .filter((t) => t.response?.answer)
+        .slice(0, MAX_HISTORY_TURNS)
+        .reverse()
+        .flatMap((t) => [
+          { role: 'user' as const, text: t.question.slice(0, 280) },
+          { role: 'assistant' as const, text: (t.response?.answer ?? '').slice(0, 280) },
+        ])
+        .slice(-MAX_HISTORY_TURNS);
+
       const id = `ask-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const controller = new AbortController();
+      abortRef.current = controller;
+
       setAsking(true);
       setInput('');
-      setTurns((prev) => [{ id, question }, ...prev]);
+      setTurns((prev) => [{ id, question, modeRequested: effectiveMode }, ...prev]);
       triggerHaptic('light');
 
       try {
         const res = await fetch('/api/ask', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question, lang: ui }),
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Zena-Client-Id': getSessionClientId(),
+          },
+          body: JSON.stringify({
+            question,
+            lang: ui,
+            mode: effectiveMode,
+            history: historyPayload,
+          }),
+          signal: controller.signal,
         });
         if (!res.ok) throw new Error(res.status === 429 ? 'rate_limit' : `http_${res.status}`);
         const data = (await res.json()) as AskResponse;
         setTurns((prev) => prev.map((t) => (t.id === id ? { ...t, response: data } : t)));
-        onAskSucceeded();
+
+        // Count ONLY actual LLM narrative turns against daily/monthly AI allowance.
+        const usedLlm = data.trace ? !data.trace.zeroLlm : data.mode === 'gemini';
+        if (usedLlm) {
+          if (proPreview) {
+            const nextUsed = readProMonthUsed() + 1;
+            setProMonthUsed(nextUsed);
+            writeProMonthUsed(nextUsed);
+          } else {
+            onAskSucceeded();
+          }
+        }
         triggerHaptic(data.covered ? 'success' : 'light');
       } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          setTurns((prev) =>
+            prev.map((t) =>
+              t.id === id
+                ? { ...t, error: ui === 'am' ? 'ጥያቄው ተቋርጧል።' : 'Request cancelled.' }
+                : t,
+            ),
+          );
+          return;
+        }
         const msg =
           err instanceof Error && err.message === 'rate_limit'
             ? ui === 'am'
@@ -125,20 +311,21 @@ export function AskNewsFigmaView({
         setTurns((prev) => prev.map((t) => (t.id === id ? { ...t, error: msg } : t)));
         triggerHaptic('error');
       } finally {
+        if (abortRef.current === controller) abortRef.current = null;
         setAsking(false);
       }
     },
-    [asking, onAskSucceeded, proPreview, remainingAsks, ui],
+    [asking, onAskSucceeded, onToast, proPreview, remainingAsks, selectedMode, turns, ui],
   );
 
   useEffect(() => {
-    if (!seededQuestion) return;
+    if (!seededQuestion || !proHydrated || asking) return;
     const clean = seededQuestion.trim();
     onConsumeSeed();
-    if (clean && !exhausted && !asking) {
+    if (clean) {
       void submitQuestion(clean);
     }
-  }, [asking, exhausted, onConsumeSeed, seededQuestion, submitQuestion]);
+  }, [asking, onConsumeSeed, proHydrated, seededQuestion, submitQuestion]);
 
   const jumpToCite = (turnId: string, idx: number) => {
     const key = `${turnId}:${idx}`;
@@ -156,6 +343,7 @@ export function AskNewsFigmaView({
       turn.response.answer,
       turn.response.citations,
       ui,
+      turn.response.disclaimer ?? (turn.response.visuals?.length ? COPILOT_BILINGUAL_DISCLAIMER : undefined),
     );
     try {
       await navigator.clipboard.writeText(text);
@@ -165,6 +353,25 @@ export function AskNewsFigmaView({
       window.setTimeout(() => setCopiedId((c) => (c === turn.id ? null : c)), 2200);
     } catch {
       // Ignore clipboard denials.
+    }
+  };
+
+  const saveTurnPng = async (turn: AskTurn) => {
+    if (!turn.response) return;
+    const visuals = (turn.response.visuals ?? []) as CopilotVisual[];
+    const src = turn.response.citations[0]?.sourceName || 'Zena Brief Verified Tools';
+    const ok = await downloadCopilotBriefPng({
+      question: turn.question,
+      answer: turn.response.answer,
+      visual: visuals[0],
+      sourceLabel: src,
+      lang: ui,
+    });
+    if (ok) {
+      triggerHaptic('success');
+      setSavedPngId(turn.id);
+      onToast?.(ui === 'am' ? 'PNG ምስል ተቀምጧል ✓' : 'PNG brief saved ✓');
+      window.setTimeout(() => setSavedPngId((c) => (c === turn.id ? null : c)), 2200);
     }
   };
 
@@ -184,15 +391,15 @@ export function AskNewsFigmaView({
       return [
         [
           { q: 'በዚህ ሳምንት በባንክና ገበያ ምን ተዘገበ?', matchStory: banking },
-          { q: 'ከብሔራዊ ባንክ (NBE) አዲስ መመሪያ አለ?', matchStory: official },
+          { q: '/directive FXD/04/2026', matchStory: official },
         ],
         [
-          { q: 'የኢትዮጵያ ዋና የቢዝነስ ዜናዎችን አጠቃልልልኝ።', matchStory: other },
+          { q: '/compare USD/ETB', matchStory: banking },
           { q: 'የጥበቃ ሙከራ፡ የ2030 ዓለም ዋንጫ ማን አሸነፈ?', guardrail: true, matchStory: null },
         ],
         [
-          { q: 'ስለ ECMA፣ ESX እና የካፒታል ገበያ አዲስ መረጃ አለ?', matchStory: official },
-          { q: 'የቴሌኮም፣ ፊንቴክና ገበያ እንቅስቃሴዎችን አጠቃልል።', matchStory: banking },
+          { q: '/calc 1000 USD', matchStory: official },
+          { q: 'የኢትዮጵያ ዋና የቢዝነስ ዜናዎችን አጠቃልልልኝ።', matchStory: other },
         ],
       ];
     }
@@ -200,15 +407,15 @@ export function AskNewsFigmaView({
     return [
       [
         { q: 'What happened in banking this week?', matchStory: banking },
-        { q: 'Any new NBE directives?', matchStory: official },
+        { q: '/directive FXD/04/2026', matchStory: official },
       ],
       [
-        { q: 'Summarize Ethiopia’s top business stories.', matchStory: other },
+        { q: '/compare USD/ETB', matchStory: banking },
         { q: 'Test Guardrail: Who won the 2030 World Cup?', guardrail: true, matchStory: null },
       ],
       [
-        { q: 'Any ECMA, ESX, or capital market updates this week?', matchStory: official },
-        { q: 'Summarize telecom, fintech & market moves.', matchStory: banking },
+        { q: '/calc 1000 USD', matchStory: official },
+        { q: 'Summarize Ethiopia’s top business stories.', matchStory: other },
       ],
     ];
   }, [feed?.stories, ui]);
@@ -218,7 +425,6 @@ export function AskNewsFigmaView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto' }}>
-      {/* Light Top Bar */}
       <header className="zf-appbar" style={{ paddingRight: 18 }}>
         <img
           src="/figma/zena-z-logo.png"
@@ -239,43 +445,71 @@ export function AskNewsFigmaView({
         />
       </header>
 
-      {!proPreview && (
-        <div className="zf-ask-quota-row">
-          <button
-            type="button"
-            className="zf-ask-quota-chip"
-            onClick={() => {
-              triggerHaptic('select');
-              onOpenPro();
+      {/* Quota strip — honest hard caps, zero "unlimited" claims */}
+      <div className="zf-ask-quota-row">
+        <button
+          type="button"
+          className="zf-ask-quota-chip"
+          onClick={() => {
+            triggerHaptic('select');
+            onOpenPro();
+          }}
+        >
+          <span
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: 999,
+              backgroundColor: aiExhausted ? 'var(--gold)' : 'var(--signal)',
+              flexShrink: 0,
             }}
-          >
-            <span
-              style={{
-                width: 6,
-                height: 6,
-                borderRadius: 999,
-                backgroundColor: exhausted ? 'var(--gold)' : 'var(--signal)',
-                flexShrink: 0,
-              }}
-            />
-            <span lang={ui}>
-              {ui === 'am'
-                ? `${remainingAsks} ነጻ ማጠቃለያ ቀርቷል`
-                : `${remainingAsks} free ${remainingAsks === 1 ? 'brief' : 'briefs'} left today`}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span style={{ color: 'var(--link)', fontWeight: 700 }}>
-              {ui === 'am' ? 'ያሳድጉ' : 'Upgrade'}
-            </span>
-          </button>
-        </div>
-      )}
+          />
+          <span lang={ui}>
+            {proPreview
+              ? ui === 'am'
+                ? `Pro · ${proRemaining}/${PRO_MONTHLY_AI_CAP} በወር ቀርቷል`
+                : `Pro · ${proRemaining}/${PRO_MONTHLY_AI_CAP} AI turns left`
+              : ui === 'am'
+                ? `${remainingAsks}/${FREE_DAILY_AI_CAP} ነጻ AI ዛሬ ቀርቷል`
+                : `${remainingAsks}/${FREE_DAILY_AI_CAP} free AI left today`}
+          </span>
+          {!proPreview && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span style={{ color: 'var(--link)', fontWeight: 700 }}>
+                {ui === 'am' ? 'ያሳድጉ' : 'Upgrade'}
+              </span>
+            </>
+          )}
+        </button>
+      </div>
 
-      <div style={{ padding: '2px 18px 14px', display: 'flex', flexDirection: 'column', flex: '1 1 auto', gap: 12 }}>
-        {/* Empty State: Glowing Floating Orb + Greeting + Suggested Cards */}
+      {/* Mode chips: Brief default, manual override anytime */}
+      <div className="zf-cp-mode-bar" role="tablist" aria-label={ui === 'am' ? 'የማብራሪያ ዘይቤ' : 'Explanation mode'}>
+        {COPILOT_MODES.map((m) => {
+          const active = selectedMode === m;
+          return (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`zf-cp-mode-chip${active ? ' is-active' : ''}`}
+              onClick={() => {
+                triggerHaptic('select');
+                setSelectedMode(m);
+              }}
+            >
+              {MODE_LABELS[m][ui]}
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{ padding: '4px 18px 116px', display: 'flex', flexDirection: 'column', flex: '1 1 auto', gap: 12 }}>
         {turns.length === 0 ? (
           <>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', paddingTop: 4 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', paddingTop: 2 }}>
               <div className="zf-ask-orb-wrap" aria-hidden="true">
                 <img src="/figma/ask-orb.png" alt="" />
               </div>
@@ -293,29 +527,29 @@ export function AskNewsFigmaView({
               <h2
                 className={`zf-page-title-serif${ui === 'am' ? ' zf-ethiopic' : ''}`}
                 lang={ui}
-                style={{ fontSize: ui === 'am' ? 28 : 34, lineHeight: ui === 'am' ? '38px' : '38px' }}
+                style={{ fontSize: ui === 'am' ? 27 : 32, lineHeight: '36px' }}
               >
-                {ui === 'am' ? 'የዛሬውን ዜና ይጠይቁ' : 'Ask today’s news'}
+                {ui === 'am' ? 'ዜናና የFX ጥያቄ ይጠይቁ' : 'Ask news & FX'}
                 <span className="zf-page-dot" aria-hidden="true">.</span>
               </h2>
 
               <p
                 style={{
-                  margin: '8px 0 0',
-                  maxWidth: 290,
-                  fontSize: 14,
-                  lineHeight: ui === 'am' ? '22px' : '20px',
+                  margin: '6px 0 0',
+                  maxWidth: 300,
+                  fontSize: 13.5,
+                  lineHeight: ui === 'am' ? '21px' : '19px',
                   color: 'var(--mute)',
                 }}
                 lang={ui}
               >
                 {ui === 'am'
-                  ? 'መልሶች የሚመሠረቱት ባለፉት ሰባት ቀናት በተሰበሰቡ ዜናዎች ላይ ብቻ ነው።'
-                  : 'Answers use only the past seven days of collected Ethiopian news.'}
+                  ? '32 ንቁ ምንጮች (38 በዝርዝር) + ቀጥተኛ የFX/NBE መሣሪያዎች (/fx, /compare, /calc, /directive)።'
+                  : '32 active feeds (38 catalog) + deterministic FX & NBE tools (/fx, /compare, /calc, /directive).'}
               </p>
             </div>
 
-            <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 12 }}>
+            <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.8px', color: 'var(--mute)' }}>
                   {ui === 'am' ? 'የሚጠቁሙ ጥያቄዎች' : 'SUGGESTED QUESTIONS'}
@@ -343,13 +577,13 @@ export function AskNewsFigmaView({
                     key={item.q}
                     type="button"
                     className="zf-ask-suggest-card"
-                    disabled={asking || exhausted}
+                    disabled={asking || (aiExhausted && !isDeterministicSlashQuestion(item.q))}
                     onClick={() => void submitQuestion(item.q)}
                   >
                     <div
                       style={{
-                        width: 56,
-                        height: 44,
+                        width: 52,
+                        height: 42,
                         borderRadius: 10,
                         overflow: 'hidden',
                         flexShrink: 0,
@@ -383,7 +617,7 @@ export function AskNewsFigmaView({
                       style={{
                         flex: '1 1 auto',
                         minWidth: 0,
-                        fontSize: 14,
+                        fontSize: 13.5,
                         fontWeight: 600,
                         lineHeight: '19px',
                         color: item.guardrail ? 'var(--gold)' : 'var(--ink)',
@@ -400,21 +634,23 @@ export function AskNewsFigmaView({
             </div>
           </>
         ) : (
-          /* Active Conversation Turns */
           <div
             style={{ display: 'flex', flexDirection: 'column', gap: 12, flex: '1 1 auto' }}
             aria-live="polite"
             aria-atomic="false"
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.6px', color: 'var(--mute)' }}>
-                {ui === 'am' ? 'በምንጭ የተደገፈ ውይይት' : 'GROUNDED ANSWERS'}
+              <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.6px', color: 'var(--mute)' }}>
+                {ui === 'am' ? 'በምንጭ የተደገፈ · ክፍለ-ጊዜ ብቻ' : 'GROUNDED · SESSION ONLY'}
               </span>
               <button
                 type="button"
                 className="zf-btn-reset"
                 style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--link)' }}
-                onClick={() => setTurns([])}
+                onClick={() => {
+                  cancelActiveAsk();
+                  setTurns([]);
+                }}
               >
                 {ui === 'am' ? 'አዲስ ውይይት' : 'New chat'}
               </button>
@@ -423,6 +659,9 @@ export function AskNewsFigmaView({
             {turns.map((turn) => {
               const res = turn.response;
               const pending = !res && !turn.error;
+              const visuals = (res?.visuals ?? []) as CopilotVisual[];
+              const traceOpen = Boolean(expandedTrace[turn.id]);
+
               return (
                 <div key={turn.id} className={`zf-ask-turn-card${res && !res.covered ? ' is-guardrail' : ''}`}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
@@ -431,15 +670,24 @@ export function AskNewsFigmaView({
                     )}
                     <div
                       className={detectScriptLang(turn.question) === 'am' ? 'zf-headline-am' : 'zf-serif'}
-                      style={{ fontSize: detectScriptLang(turn.question) === 'am' ? 16 : 19, fontWeight: 600, color: 'var(--ink)', lineHeight: '24px' }}
+                      style={{ fontSize: detectScriptLang(turn.question) === 'am' ? 16 : 18.5, fontWeight: 600, color: 'var(--ink)', lineHeight: '24px', minWidth: 0, overflowWrap: 'anywhere' }}
                     >
                       {turn.question}
                     </div>
                   </div>
 
                   {pending && (
-                    <div style={{ fontSize: 13.5, color: 'var(--mute)' }}>
-                      {ui === 'am' ? 'የተሰበሰቡ ምንጮችን በመፈተሽ ላይ…' : 'Checking collected Ethiopian sources…'}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <span style={{ fontSize: 13, color: 'var(--mute)' }}>
+                        {ui === 'am' ? 'ምንጮችና መሣሪያዎችን በመፈተሽ ላይ…' : 'Checking verified sources & tools…'}
+                      </span>
+                      <button
+                        type="button"
+                        className="zf-cp-mini-btn"
+                        onClick={cancelActiveAsk}
+                      >
+                        {ui === 'am' ? 'አቁም' : 'Stop'}
+                      </button>
                     </div>
                   )}
 
@@ -449,72 +697,89 @@ export function AskNewsFigmaView({
                     </div>
                   )}
 
-                  {res && !res.covered && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold)' }}>
-                          {ui === 'am'
-                            ? 'በተሰበሰቡ ዜናዎች ውስጥ አልተሸፈነም'
-                            : 'Not covered in recent collected stories'}
-                        </div>
-                        {res.retrieval?.abstainedLocally && (
-                          <span className="zf-ml-chip is-guardrail">
-                            {ui === 'am'
-                              ? `አካባቢያዊ ጥበቃ · ${res.retrieval.queryMs.toFixed(1)}ms`
-                              : `Local guardrail · ${res.retrieval.queryMs.toFixed(1)}ms`}
-                          </span>
-                        )}
-                      </div>
-                      <p style={{ margin: 0, fontSize: 14, lineHeight: '21px', color: 'var(--gold)' }}>
-                        {res.answer ||
-                          (ui === 'am'
-                            ? 'ይህን ጥያቄ የሚደግፍ የተረጋገጠ ምንጭ የለም።'
-                            : 'No verified source in the last 7 days of reporting addresses this question.')}
-                      </p>
+                  {/* Collapsible Execution Trace Pill */}
+                  {res?.trace && (
+                    <div className="zf-cp-trace-wrap">
                       <button
                         type="button"
-                        className="zf-ask-listen-btn"
-                        aria-pressed={audio.isPlayingTrack(`ask:${turn.id}`)}
+                        className="zf-cp-trace-pill"
+                        aria-expanded={traceOpen}
                         onClick={() =>
-                          audio.playSingle({
-                            id: `ask:${turn.id}`,
-                            sourceLabel: 'Ask Zena',
-                            headline: turn.question,
-                            body:
-                              res.answer ||
-                              (ui === 'am'
-                                ? 'ይህን ጥያቄ የሚደግፍ የተረጋገጠ ምንጭ የለም።'
-                                : 'Not covered in recent collected stories.'),
-                            lang: detectScriptLang(res.answer || turn.question),
-                          })
+                          setExpandedTrace((prev) => ({ ...prev, [turn.id]: !prev[turn.id] }))
                         }
                       >
-                        <IconVolume size={13.5} />
                         <span>
-                          {audio.isPlayingTrack(`ask:${turn.id}`)
-                            ? ui === 'am'
-                              ? 'አቁም'
-                              : 'Pause'
-                            : ui === 'am'
-                              ? 'ያዳምጡ'
-                              : 'Listen'}
+                          {res.trace.zeroLlm ? 'Zero-LLM' : res.modeUsed ?? 'brief'}
+                          {' · '}
+                          {res.trace.sourcesCount} src
+                          {' · '}
+                          {res.trace.totalMs}ms
+                          {res.trace.staleData ? ' · STALE' : ''}
+                          {res.trace.abstainedLocally ? ` · ${res.trace.guardrailMs}ms guard` : ''}
                         </span>
+                        <span aria-hidden="true">{traceOpen ? '▴' : '▾'}</span>
                       </button>
+                      {traceOpen && (
+                        <div className="zf-cp-trace-detail">
+                          <div><strong>Tools:</strong> {res.trace.toolsRun.join(', ') || 'none'}</div>
+                          <div><strong>Calc used:</strong> {res.trace.calcUsed ? 'Yes (deterministic TS)' : 'No'}</div>
+                          {res.droppedVisuals ? <div><strong>Dropped ungrounded visuals:</strong> {res.droppedVisuals}</div> : null}
+                          {res.trace.missingBanks?.length ? (
+                            <div><strong>Unavailable banks:</strong> {res.trace.missingBanks.join(', ')}</div>
+                          ) : null}
+                          {res.trace.regulatoryConflicts?.map((c, idx) => (
+                            <div key={idx} style={{ color: '#b45309' }}><strong>Version note:</strong> {c}</div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {res && !res.covered && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold)' }}>
+                        {ui === 'am' ? 'በተሰበሰቡ መረጃዎች አልተሸፈነም' : 'Not covered in verified sources'}
+                      </div>
+                      <p style={{ margin: 0, fontSize: 14, lineHeight: '21px', color: 'var(--gold)' }}>
+                        {res.answer}
+                      </p>
                     </div>
                   )}
 
                   {res && res.covered && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <IconSparkle size={14.5} style={{ color: 'var(--link)' }} />
-                        <span style={{ flex: '1 1 auto', fontSize: 13, fontWeight: 700, color: 'var(--link)' }}>
-                          {ui === 'am' ? 'በምንጭ የተደገፈ መልስ' : 'Grounded answer'}
+                        <IconSparkle size={14} style={{ color: 'var(--link)' }} />
+                        <span style={{ flex: '1 1 auto', fontSize: 12.5, fontWeight: 700, color: 'var(--link)' }}>
+                          {res.trace?.zeroLlm
+                            ? ui === 'am' ? 'ቀጥተኛ የተረጋገጠ መረጃ' : 'Verified deterministic brief'
+                            : ui === 'am' ? 'በምንጭ የተደገፈ መልስ' : 'Grounded answer'}
                         </span>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: 'var(--green-ink)' }}>
-                          <IconCheckCircle size={14} />
-                          <span>{res.citations.length} {res.citations.length === 1 ? 'source' : 'sources'}</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 600, color: 'var(--green-ink)' }}>
+                          <IconCheckCircle size={13.5} />
+                          {(() => {
+                            const n = res.trace?.sourcesCount ?? res.citations.length;
+                            return <span>{n} {n === 1 ? 'src' : 'srcs'}</span>;
+                          })()}
                         </span>
                       </div>
+
+                      {/* Regulatory status pills exposing source, article, effective date & verification */}
+                      {res.regulatoryRefs && res.regulatoryRefs.length > 0 && (
+                        <div className="zf-cp-reg-list">
+                          {res.regulatoryRefs.map((r) => (
+                            <div key={r.code} className={`zf-cp-reg-chip is-${r.status}`}>
+                              <strong>{r.code}</strong> · {r.status.replace('_', ' ').toUpperCase()} · {r.effectiveDate}
+                              <div className="zf-cp-reg-sub">
+                                {r.article} · <em>{r.verificationStatus.replace(/_/g, ' ')}</em>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Verified declarative visuals (charts, KPI strips, flow diagrams, tables) */}
+                      {visuals.length > 0 && <CopilotVisualRenderer visuals={visuals} />}
 
                       {(() => {
                         const parsedBrief = parseDecisionBrief(res.answer);
@@ -538,7 +803,7 @@ export function AskNewsFigmaView({
                           return (
                             <div className="zf-brief-structured" lang={detectScriptLang(res.answer)}>
                               {parsedBrief.keyTakeaway && (
-                                <p style={{ margin: 0, fontSize: 15, lineHeight: '23px', color: 'var(--ink)' }}>
+                                <p style={{ margin: 0, fontSize: 14.5, lineHeight: '22px', color: 'var(--ink)' }}>
                                   <strong className="zf-brief-label">
                                     {ui === 'am' ? 'ዋና ነጥብ፡ ' : 'Key Takeaway: '}
                                   </strong>
@@ -559,7 +824,7 @@ export function AskNewsFigmaView({
 
                         return (
                           <p
-                            style={{ margin: 0, fontSize: 15, lineHeight: '23px', color: 'var(--body)' }}
+                            style={{ margin: 0, fontSize: 14.5, lineHeight: '22px', color: 'var(--body)', whiteSpace: 'pre-line' }}
                             lang={detectScriptLang(res.answer)}
                           >
                             {renderInline(res.answer, 'p')}
@@ -567,20 +832,19 @@ export function AskNewsFigmaView({
                         );
                       })()}
 
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                      {/* Bilingual non-advisory disclaimer */}
+                      {res.disclaimer && (
+                        <div className="zf-cp-disclaimer" lang={ui}>
+                          {res.disclaimer}
+                        </div>
+                      )}
+
+                      {/* Action bar: Listen, Copy, Save PNG */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <button
                           type="button"
                           className={`zf-ask-listen-btn${audio.isPlayingTrack(`ask:${turn.id}`) ? ' is-live' : ''}`}
                           aria-pressed={audio.isPlayingTrack(`ask:${turn.id}`)}
-                          aria-label={
-                            audio.isPlayingTrack(`ask:${turn.id}`)
-                              ? ui === 'am'
-                                ? 'መልሱን ማንበብ አቁም'
-                                : 'Pause answer audio'
-                              : ui === 'am'
-                                ? 'መልሱን በድምፅ ያዳምጡ'
-                                : 'Listen to grounded answer'
-                          }
                           onClick={() =>
                             audio.playSingle({
                               id: `ask:${turn.id}`,
@@ -591,96 +855,94 @@ export function AskNewsFigmaView({
                             })
                           }
                         >
-                          {audio.isPlayingTrack(`ask:${turn.id}`) ? (
-                            <span className="zf-wave is-live is-compact" aria-hidden="true">
-                              <i />
-                              <i />
-                              <i />
-                            </span>
-                          ) : (
-                            <IconVolume size={13.5} />
-                          )}
+                          <IconVolume size={13} />
                           <span>
                             {audio.isPlayingTrack(`ask:${turn.id}`)
-                              ? ui === 'am'
-                                ? 'አቁም'
-                                : 'Pause'
-                              : ui === 'am'
-                                ? 'ያዳምጡ'
-                                : 'Listen'}
+                              ? ui === 'am' ? 'አቁም' : 'Pause'
+                              : ui === 'am' ? 'ያዳምጡ' : 'Listen'}
                           </span>
                         </button>
-                        {res.retrieval && (
-                          <span
-                            className="zf-ml-chip"
-                            title={`${res.retrieval.modelVersion} · ${res.retrieval.candidatesScored} scored · ${res.retrieval.queryMs.toFixed(1)}ms`}
-                          >
-                            {Math.round(res.retrieval.confidence * 100)}% {ui === 'am' ? 'ተመሳሳይነት' : 'match'} · {res.retrieval.modelVersion.replace('zena-ir-', '')}
-                          </span>
-                        )}
+
+                        <button
+                          type="button"
+                          className="zf-cp-mini-btn"
+                          onClick={() => void copyTurn(turn)}
+                        >
+                          {copiedId === turn.id
+                            ? ui === 'am' ? 'ተቀድቷል ✓' : 'Copied ✓'
+                            : ui === 'am' ? 'ቅዳ' : 'Copy'}
+                        </button>
+
+                        <button
+                          type="button"
+                          className="zf-cp-mini-btn"
+                          onClick={() => void saveTurnPng(turn)}
+                        >
+                          {savedPngId === turn.id
+                            ? ui === 'am' ? 'ተቀምጧል ✓' : 'Saved ✓'
+                            : ui === 'am' ? 'PNG' : 'Save PNG'}
+                        </button>
+                      </div>
+
+                      {/* 1-tap Re-explain pills — omit currently active mode so row stays clean on 390px */}
+                      <div className="zf-cp-reexplain-row">
+                        <span style={{ fontSize: 11, color: 'var(--mute)' }}>
+                          {ui === 'am' ? 'እንደገና፡' : 'Re-explain:'}
+                        </span>
+                        {(['simple', 'analogy', 'diagram', 'quant'] as const)
+                          .filter((rm) => rm !== (res.modeUsed ?? turn.modeRequested))
+                          .map((rm) => (
+                            <button
+                              key={rm}
+                              type="button"
+                              className="zf-cp-reexplain-chip"
+                              disabled={asking}
+                              onClick={() => void submitQuestion(turn.question, rm)}
+                            >
+                              {MODE_LABELS[rm][ui]}
+                            </button>
+                          ))}
                       </div>
 
                       {res.citations.length > 0 && (
-                        <>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mute)' }}>
-                              {ui === 'am' ? 'የምንጭ ማገናኛዎች' : 'Publisher links'}
-                            </span>
-                            <button
-                              type="button"
-                              className="zf-btn-reset"
-                              style={{ fontSize: 12, fontWeight: 600, color: 'var(--link)', padding: '4px 6px' }}
-                              onClick={() => void copyTurn(turn)}
-                            >
-                              {copiedId === turn.id
-                                ? ui === 'am' ? 'ከምንጮች ጋር ተቀድቷል ✓' : 'Copied with citations ✓'
-                                : ui === 'am' ? 'ቅዳ' : 'Copy'}
-                            </button>
-                          </div>
-
-                          <div style={{ borderRadius: 12, border: '1px solid var(--line)', overflow: 'hidden', backgroundColor: 'var(--paper)' }}>
-                            {res.citations.map((cite, idx) => {
-                              const key = `${turn.id}:${idx + 1}`;
-                              const sid =
-                                SOURCE_ID_BY_NAME.get(cite.sourceName.toLowerCase()) || cite.sourceName;
-                              return (
-                                <button
-                                  key={`${cite.id}-${idx}`}
-                                  ref={(el) => {
-                                    if (el) citeRefs.current.set(key, el);
-                                    else citeRefs.current.delete(key);
-                                  }}
-                                  type="button"
-                                  className={`zf-cite-row${highlighted === key ? ' is-highlighted' : ''}`}
-                                  onClick={() => {
-                                    triggerHaptic('light');
-                                    sendMlFeedback('click', res.retrieval?.learningFeatures);
-                                    openExternal(cite.url);
-                                  }}
-                                >
-                                  <OutletMark sourceId={sid} sourceName={cite.sourceName} size={23} />
-                                  <span style={{ flex: '1 1 auto', minWidth: 0, fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                    {cite.sourceName}
-                                  </span>
-                                  <IconArrowRight size={15} style={{ color: 'var(--mute)', flexShrink: 0 }} />
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </>
+                        <div style={{ borderRadius: 12, border: '1px solid var(--line)', overflow: 'hidden', backgroundColor: 'var(--paper)' }}>
+                          {res.citations.map((cite, idx) => {
+                            const key = `${turn.id}:${idx + 1}`;
+                            const sid = SOURCE_ID_BY_NAME.get(cite.sourceName.toLowerCase()) || cite.sourceName;
+                            return (
+                              <button
+                                key={`${cite.id}-${idx}`}
+                                ref={(el) => {
+                                  if (el) citeRefs.current.set(key, el);
+                                  else citeRefs.current.delete(key);
+                                }}
+                                type="button"
+                                className={`zf-cite-row${highlighted === key ? ' is-highlighted' : ''}`}
+                                onClick={() => {
+                                  triggerHaptic('light');
+                                  sendMlFeedback('click', res.retrieval?.learningFeatures);
+                                  openExternal(cite.url);
+                                }}
+                              >
+                                <OutletMark sourceId={sid} sourceName={cite.sourceName} size={22} />
+                                <span style={{ flex: '1 1 auto', minWidth: 0, fontSize: 12.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {cite.sourceName}
+                                </span>
+                                <IconArrowRight size={14} style={{ color: 'var(--mute)', flexShrink: 0 }} />
+                              </button>
+                            );
+                          })}
+                        </div>
                       )}
+
                       {onFeedback && (
-                        <div style={{ paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+                        <div style={{ paddingTop: 6, borderTop: '1px solid var(--line)' }}>
                           {turnVotes[turn.id] ? (
                             <div className="zf-appreciation-box" role="status">
-                              <span style={{ flex: '1 1 auto' }}>
+                              <span>
                                 {turnVotes[turn.id] === 'helpful'
-                                  ? ui === 'am'
-                                    ? 'ተመዝግቧል — እንደጠቀመዎት ደስ ብሎናል።'
-                                    : 'Noted — glad that hit the mark.'
-                                  : ui === 'am'
-                                    ? 'አመሰግናለሁ — መልሶቻችንን ለማሻሻል ይረዳናል።'
-                                    : 'Fair call — thanks for helping us sharpen Ask News.'}
+                                  ? ui === 'am' ? 'ተመዝግቧል።' : 'Noted — thanks.'
+                                  : ui === 'am' ? 'አመሰግናለሁ — እናሻሽላለን።' : 'Thanks — we’ll sharpen this.'}
                               </span>
                             </div>
                           ) : (
@@ -726,105 +988,153 @@ export function AskNewsFigmaView({
           </div>
         )}
 
-        {/* Minimalist Daily Limit Strip — direct CTA, zero fluff */}
-        {exhausted && (
+        {/* Quota CTA card (honest caps — zero "unlimited" claims) */}
+        {aiExhausted && (
           <div className="zf-cta-limit-card" role="status">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)', lineHeight: '20px' }} lang={ui}>
-                  {ui === 'am' ? `ዛሬ ${FREE_ASK_LIMIT}/${FREE_ASK_LIMIT} ተጠቅመዋል` : `${FREE_ASK_LIMIT}/${FREE_ASK_LIMIT} used today`}
+                <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--ink)' }} lang={ui}>
+                  {proPreview
+                    ? ui === 'am'
+                      ? `${PRO_MONTHLY_AI_CAP}/${PRO_MONTHLY_AI_CAP} የወሩ AI ተጠቅመዋል`
+                      : `${PRO_MONTHLY_AI_CAP}/${PRO_MONTHLY_AI_CAP} Pro AI turns used this month`
+                    : ui === 'am'
+                      ? `ዛሬ ${FREE_DAILY_AI_CAP}/${FREE_DAILY_AI_CAP} ተጠቅመዋል`
+                      : `${FREE_DAILY_AI_CAP}/${FREE_DAILY_AI_CAP} free AI turns used today`}
                 </div>
-                <div style={{ fontSize: 12.5, color: 'var(--mute)', marginTop: 2 }} lang={ui}>
-                  {ui === 'am' ? 'ያልተገደበ Ask AI · 199 ብር/ወር' : 'Unlimited Ask AI · 199 ETB/mo'}
+                <div style={{ fontSize: 12, color: 'var(--mute)', marginTop: 2 }} lang={ui}>
+                  {proPreview
+                    ? ui === 'am'
+                      ? '`/fx`፣ `/compare` እና `/calc` መሣሪያዎች አሁንም ይሰራሉ።'
+                      : 'Deterministic /fx, /compare & /calc tools stay available.'
+                    : ui === 'am'
+                      ? '150 የAI ትንታኔዎች/ወር · 199 ብር/ወር'
+                      : 'Pro: 150 AI narrative turns/mo · 199 ETB/mo'}
                 </div>
               </div>
 
-              <button
-                type="button"
-                className="zf-btn-reset"
-                style={{
-                  minHeight: 38,
-                  padding: '0 16px',
-                  borderRadius: 99,
-                  backgroundColor: 'var(--ink)',
-                  color: 'var(--paper)',
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                }}
-                onClick={() => {
-                  triggerHaptic('medium');
-                  onOpenPro();
-                }}
-              >
-                <span>{ui === 'am' ? 'ፕሮ' : 'Go Pro'}</span>
-                <IconArrowRight size={14} />
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingTop: 8, borderTop: '1px solid var(--line)', fontSize: 11, color: 'var(--mute)' }}>
-              <span>{ui === 'am' ? 'Chapa v2 የሙከራ ክፍያ · እውነተኛ ክፍያ የለም' : 'Chapa v2 test checkout · No real charge'}</span>
-              {turns.length > 0 && (
+              {!proPreview && (
                 <button
                   type="button"
                   className="zf-btn-reset"
-                  style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink)', whiteSpace: 'nowrap' }}
-                  onClick={() => setTurns([])}
+                  style={{
+                    minHeight: 36,
+                    padding: '0 14px',
+                    borderRadius: 99,
+                    backgroundColor: 'var(--ink)',
+                    color: 'var(--paper)',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                  }}
+                  onClick={() => {
+                    triggerHaptic('medium');
+                    onOpenPro();
+                  }}
                 >
-                  {ui === 'am' ? 'አጽዳ' : 'Clear'}
+                  {ui === 'am' ? 'ፕሮ →' : 'Go Pro →'}
                 </button>
               )}
             </div>
           </div>
         )}
 
-        {/* Bottom White Pill Composer matching Figma v2 */}
-        <form
-          className="zf-ask-composer-v2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submitQuestion(input);
-          }}
-        >
-          <IconSparkle size={16.5} style={{ color: 'var(--link)', flexShrink: 0 }} />
-          <input
-            type="text"
-            className="zf-ask-input-v2"
-            value={input}
-            maxLength={280}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={ui === 'am' ? 'ማንኛውንም ይጠይቁ…' : 'Ask anything…'}
-            aria-label={ui === 'am' ? 'ስለ ዜና ጥያቄ ያስገቡ' : 'Ask a question'}
-            disabled={exhausted || asking}
-            enterKeyHint="send"
-          />
-          <button
-            type="submit"
-            disabled={!input.trim() || asking || exhausted}
-            aria-label={ui === 'am' ? 'ላክ' : 'Submit question'}
-            style={{
-              width: 42,
-              height: 42,
-              borderRadius: 999,
-              border: 'none',
-              backgroundColor: 'var(--action)',
-              color: '#171717',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              cursor: !input.trim() || asking || exhausted ? 'default' : 'pointer',
-              opacity: !input.trim() || asking || exhausted ? 0.52 : 1,
-              transition: 'opacity 0.16s ease, transform 0.16s var(--ease-spring)',
+        {/* Composer Wrapper with Upward-Anchored Slash Autocomplete Tray (never behind BottomDock) */}
+        <div className="zf-cp-composer-wrap">
+          {showSlashTray && (
+            <div className="zf-cp-slash-tray" role="listbox" aria-label="Copilot commands">
+              {SLASH_HINTS.map((item) => (
+                <button
+                  key={item.cmd}
+                  type="button"
+                  className="zf-cp-slash-item"
+                  onClick={() => {
+                    triggerHaptic('select');
+                    setInput(item.sample);
+                    setSlashTrayOpen(false);
+                  }}
+                >
+                  <span className="zf-cp-slash-cmd">{item.cmd}</span>
+                  <span className="zf-cp-slash-desc">{ui === 'am' ? item.labelAm : item.labelEn}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <form
+            className="zf-ask-composer-v2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitQuestion(input);
             }}
           >
-            <IconArrowUp size={17.5} />
-          </button>
-        </form>
+            <button
+              type="button"
+              className="zf-cp-slash-toggle"
+              aria-label={ui === 'am' ? 'ትእዛዞች' : 'Show slash commands'}
+              aria-expanded={showSlashTray}
+              onClick={() => setSlashTrayOpen((v) => !v)}
+            >
+              /
+            </button>
+            <input
+              type="text"
+              className="zf-ask-input-v2"
+              value={input}
+              maxLength={280}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={ui === 'am' ? 'ዜና ወይም /fx ይጠይቁ…' : 'Ask news or try /fx, /calc…'}
+              aria-label={ui === 'am' ? 'ስለ ዜና ወይም FX ጥያቄ ያስገቡ' : 'Ask a question'}
+              disabled={asking}
+              enterKeyHint="send"
+            />
+            {asking ? (
+              <button
+                type="button"
+                onClick={cancelActiveAsk}
+                aria-label={ui === 'am' ? 'አቁም' : 'Cancel request'}
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 999,
+                  border: '1px solid var(--line)',
+                  backgroundColor: 'var(--paper)',
+                  color: 'var(--ink)',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                ■
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim()}
+                aria-label={ui === 'am' ? 'ላክ' : 'Submit question'}
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 999,
+                  border: 'none',
+                  backgroundColor: 'var(--action)',
+                  color: '#171717',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  cursor: !input.trim() ? 'default' : 'pointer',
+                  opacity: !input.trim() ? 0.52 : 1,
+                  transition: 'opacity 0.16s ease, transform 0.16s var(--ease-spring)',
+                }}
+              >
+                <IconArrowUp size={17.5} />
+              </button>
+            )}
+          </form>
+        </div>
       </div>
     </div>
   );

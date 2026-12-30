@@ -4,6 +4,7 @@ import {
   CHAPA_TX_REF_RE,
   PLAN_AMOUNTS_ETB,
   hasChapaKey,
+  isPaidStatus,
   verifyChapaPayment,
 } from '@/lib/chapa';
 import { checkRateLimit, getChapaPayment, saveChapaPayment } from '@/lib/store';
@@ -57,13 +58,21 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
   try {
     const result = await verifyChapaPayment(ref);
+    const unmatched = !stored;
     const expectedTier = stored?.planTier ?? 'pro';
     const expectedAmount = stored?.amount ?? PLAN_AMOUNTS_ETB[expectedTier];
-    const amountValid = result.currency === CHAPA_CURRENCY && result.amount >= expectedAmount;
+    const amountValid =
+      !unmatched &&
+      Number.isFinite(expectedAmount) &&
+      expectedAmount > 0 &&
+      result.currency === CHAPA_CURRENCY &&
+      result.amount >= expectedAmount;
     const paid = result.paid && amountValid;
 
     const nowIso = new Date().toISOString();
-    const nextStatus = paid ? 'PAID' : result.status;
+    const alreadyPaid = stored ? isPaidStatus(stored.status) : false;
+    // Monotonic transition guard: never downgrade a recorded PAID transaction to PENDING/FAILED.
+    const nextStatus = alreadyPaid && !paid ? stored!.status : paid ? 'PAID' : result.status;
     if (stored) {
       await saveChapaPayment({
         ...stored,
@@ -80,12 +89,15 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         paid,
         status: nextStatus,
         amountValid,
+        ...(unmatched ? { unmatched: true } : {}),
         planTier: expectedTier,
         amount: result.amount,
         currency: result.currency,
         paymentReference: result.paymentReference,
         merchantReference: result.merchantReference ?? stored?.merchantReference ?? null,
         paymentMethod: result.paymentMethod,
+        serviceFee: result.serviceFee,
+        ...(paid ? { verifiedAt: stored?.verifiedAt ?? nowIso } : {}),
         testMode: result.testMode,
       },
       { headers: baseHeaders },

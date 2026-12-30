@@ -1,15 +1,22 @@
 import { isAllowedImageUrl } from './image-policy';
 import {
+  CORE_SOURCES,
+  selectSourcesForTier,
   SOURCES,
   type Article,
   type Lang,
   type NewsSource,
   type Regulator,
+  type SelectSourcesOptions,
   type SourceStatus,
+  type SourceTier,
 } from './sources';
+
+export { CORE_SOURCES, selectSourcesForTier };
 
 const PRIMARY_TIMEOUT_MS = 8500;
 const FALLBACK_TIMEOUT_MS = 5500;
+const FETCH_CONCURRENCY = 10;
 const PER_SOURCE = 20;
 const SNIPPET_MAX = 180;
 const FULLTEXT_MAX = 4500;
@@ -18,6 +25,34 @@ const HEADLINE_MIN_SPLIT = 38;
 
 const OFFICIAL_BONUS_48H = 20;
 const OFFICIAL_BONUS_7D = 10;
+
+export const DEFAULT_CIRCUIT_FAILURE_THRESHOLD = 3;
+export const DEFAULT_CIRCUIT_BASE_COOLDOWN_MS = 5 * 60_000;
+export const DEFAULT_CIRCUIT_MAX_COOLDOWN_MS = 60 * 60_000;
+
+export interface SourceCircuitState {
+  consecutiveFailures: number;
+  openUntil: number; // epoch ms; 0 when closed
+  lastFailureAt?: number;
+  lastError?: string;
+}
+
+export interface CircuitBreakerConfig {
+  failureThreshold?: number;
+  baseCooldownMs?: number;
+  maxCooldownMs?: number;
+}
+
+export interface FetchAllOptions {
+  sources?: readonly NewsSource[];
+  tier?: SourceTier;
+  selectOptions?: SelectSourcesOptions;
+  useCircuitBreaker?: boolean;
+  circuitBreakers?: Map<string, SourceCircuitState>;
+  circuitConfig?: CircuitBreakerConfig;
+  concurrency?: number;
+  now?: number;
+}
 const USER_AGENT = 'ZenaBrief/1.0 (Ethiopian bilingual news aggregator)';
 
 const RSS_HEADERS: HeadersInit = {
@@ -175,8 +210,61 @@ interface HttpCacheEntry {
 
 const globalFetcher = globalThis as typeof globalThis & {
   zenaHttpCache?: Map<string, HttpCacheEntry>;
+  zenaCircuitBreakers?: Map<string, SourceCircuitState>;
 };
 const httpCache = (globalFetcher.zenaHttpCache ??= new Map<string, HttpCacheEntry>());
+const defaultCircuitBreakers = (globalFetcher.zenaCircuitBreakers ??= new Map<string, SourceCircuitState>());
+
+/**
+ * Pure circuit-breaker state transition for a single source fetch outcome.
+ * Success resets failure history; consecutive failures at/above threshold open
+ * the circuit with exponential cooldown capped at `maxCooldownMs`.
+ */
+export function recordSourceOutcome(
+  prev: SourceCircuitState | undefined,
+  ok: boolean,
+  now: number = Date.now(),
+  error?: string,
+  config: CircuitBreakerConfig = {},
+): SourceCircuitState {
+  if (ok) {
+    return { consecutiveFailures: 0, openUntil: 0 };
+  }
+  const threshold = Math.max(1, config.failureThreshold ?? DEFAULT_CIRCUIT_FAILURE_THRESHOLD);
+  const baseMs = Math.max(1, config.baseCooldownMs ?? DEFAULT_CIRCUIT_BASE_COOLDOWN_MS);
+  const maxMs = Math.max(baseMs, config.maxCooldownMs ?? DEFAULT_CIRCUIT_MAX_COOLDOWN_MS);
+  const consecutiveFailures = (prev?.consecutiveFailures ?? 0) + 1;
+
+  if (consecutiveFailures < threshold) {
+    return {
+      consecutiveFailures,
+      openUntil: 0,
+      lastFailureAt: now,
+      ...(error ? { lastError: error } : {}),
+    };
+  }
+
+  const exponent = Math.min(consecutiveFailures - threshold, 10);
+  const cooldownMs = Math.min(maxMs, baseMs * 2 ** exponent);
+  return {
+    consecutiveFailures,
+    openUntil: now + cooldownMs,
+    lastFailureAt: now,
+    ...(error ? { lastError: error } : {}),
+  };
+}
+
+/**
+ * Returns true while a source circuit is open and inside its cooldown window.
+ * Returns false once `now >= state.openUntil` to allow a half-open probe.
+ */
+export function shouldSkipSource(
+  state: SourceCircuitState | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!state || state.openUntil <= 0) return false;
+  return now < state.openUntil;
+}
 
 function unwrapCdata(s: string): string {
   return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
@@ -514,11 +602,31 @@ function cleanRssSnippet(raw: string): string {
     .trim();
 }
 
+function normalizeRssImageCandidate(raw: string): string {
+  const decoded = decodeEntities(raw).trim();
+  // Safe publisher-specific HTTP -> HTTPS upgrade for Africanews/Euronews RSS enclosures.
+  if (/^http:\/\/images\.euronews\.com\//i.test(decoded)) {
+    return `https://${decoded.slice('http://'.length)}`;
+  }
+  // Unwrap Substack image proxy URLs to the direct public S3 image path.
+  const substackInner = decoded.match(
+    /^https:\/\/substackcdn\.com\/image\/fetch\/[^/]+\/(https%3A%2F%2Fsubstack-post-media\.s3\.amazonaws\.com%2Fpublic%2Fimages%2F[^\s"'<>]+)/i,
+  )?.[1];
+  if (substackInner) {
+    try {
+      return decodeURIComponent(substackInner);
+    } catch {
+      return decoded;
+    }
+  }
+  return decoded;
+}
+
 function extractRssImage(rawBlock: string): string | undefined {
   // 1. <media:thumbnail url="...">
   const mediaThumb = rawBlock.match(/<media:thumbnail\b[^>]*\burl\s*=\s*["']([^"']+)["']/i)?.[1];
   if (mediaThumb) {
-    const safe = isAllowedImageUrl(decodeEntities(mediaThumb));
+    const safe = isAllowedImageUrl(normalizeRssImageCandidate(mediaThumb));
     if (safe) return safe;
   }
 
@@ -531,7 +639,7 @@ function extractRssImage(rawBlock: string): string | undefined {
     if (type && !type.startsWith('image/')) continue;
     const url = tag.match(/\burl\s*=\s*["']([^"']+)["']/i)?.[1];
     if (url) {
-      const safe = isAllowedImageUrl(decodeEntities(url));
+      const safe = isAllowedImageUrl(normalizeRssImageCandidate(url));
       if (safe) return safe;
     }
   }
@@ -543,7 +651,7 @@ function extractRssImage(rawBlock: string): string | undefined {
     if (type && !type.startsWith('image/')) continue;
     const url = tag.match(/\burl\s*=\s*["']([^"']+)["']/i)?.[1];
     if (url) {
-      const safe = isAllowedImageUrl(decodeEntities(url));
+      const safe = isAllowedImageUrl(normalizeRssImageCandidate(url));
       if (safe) return safe;
     }
   }
@@ -556,11 +664,184 @@ function extractRssImage(rawBlock: string): string | undefined {
     if (widthMatch && Number.parseInt(widthMatch[1], 10) < 80) continue;
     const src = tag.match(/\bsrc\s*=\s*["']([^"']+)["']/i)?.[1];
     if (!src) continue;
-    const safe = isAllowedImageUrl(decodeEntities(src));
+    const safe = isAllowedImageUrl(normalizeRssImageCandidate(src));
     if (safe) return safe;
   }
 
   return undefined;
+}
+
+const OG_ARTICLE_HOSTS = new Set([
+  'techcrunch.com',
+  'www.techcrunch.com',
+  'openai.com',
+  'weetracker.com',
+  'www.weetracker.com',
+  'capitalethiopia.com',
+  'www.capitalethiopia.com',
+  'newbusinessethiopia.com',
+  'www.newbusinessethiopia.com',
+  'birrmetrics.com',
+  'www.birrmetrics.com',
+  'wazemaradio.com',
+  'www.wazemaradio.com',
+  'ecma.gov.et',
+  'www.ecma.gov.et',
+  'esx.et',
+  'www.esx.et',
+  'addisfortune.news',
+  'www.addisfortune.news',
+  'techcabal.com',
+  'www.techcabal.com',
+]);
+
+export function isAllowedOgArticleUrl(raw: string): URL | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:') return null;
+  if (parsed.username || parsed.password) return null;
+  if (parsed.port !== '' && parsed.port !== '443') return null;
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+  if (!host || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':') || host.startsWith('[')) {
+    return null;
+  }
+  if (!OG_ARTICLE_HOSTS.has(host)) return null;
+  return parsed;
+}
+
+const MAX_OG_REDIRECTS = 2;
+
+async function fetchOgImage(articleUrl: string, timeoutMs = 3500): Promise<string | undefined> {
+  let currentUrl = articleUrl;
+  let res: Response | null = null;
+
+  try {
+    for (let hop = 0; hop <= MAX_OG_REDIRECTS; hop += 1) {
+      const parsed = isAllowedOgArticleUrl(currentUrl);
+      if (!parsed) return undefined;
+
+      res = await fetch(parsed.toString(), {
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; ZenaBrief/1.0)',
+          Accept: 'text/html',
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get('location');
+        if (!location || hop === MAX_OG_REDIRECTS) return undefined;
+        try {
+          currentUrl = new URL(location, parsed).toString();
+        } catch {
+          return undefined;
+        }
+        continue;
+      }
+      break;
+    }
+    if (!res || !res.ok) return undefined;
+    const ct = (res.headers.get('content-type') ?? '').toLowerCase();
+    if (!ct.includes('text/html')) return undefined;
+
+    // Read ONLY up to 64 KB (stopping as soon as </head> arrives) to keep ingest blazing fast.
+    const reader = res.body?.getReader();
+    let html = '';
+    if (reader) {
+      const decoder = new TextDecoder();
+      while (html.length < 65_536) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        html += decoder.decode(value, { stream: true });
+        if (/<\/head>/i.test(html)) break;
+      }
+      void reader.cancel().catch(() => {});
+    } else {
+      html = (await res.text()).slice(0, 65_536);
+    }
+
+    const raw =
+      html.match(/<meta\b[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i)?.[1] ||
+      html.match(/<meta\b[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i)?.[1] ||
+      html.match(/<meta\b[^>]*name=["']twitter:image(?::src)?["'][^>]*content=["']([^"']+)["']/i)?.[1] ||
+      html.match(/<meta\b[^>]*content=["']([^"']+)["'][^>]*name=["']twitter:image(?::src)?["']/i)?.[1];
+    if (!raw) return undefined;
+    return isAllowedImageUrl(normalizeRssImageCandidate(raw)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Enriches articles missing `imageUrl`:
+ * 1. Carries forward known thumbnails from `previousArticles` (zero HTTP).
+ * 2. Fetches `<head>` `og:image` for the newest allowlisted RSS articles (capped for speed).
+ */
+export async function enrichMissingImages(
+  articles: Article[],
+  previousArticles: readonly Article[] = [],
+  options: { maxFetch?: number; concurrency?: number; timeoutMs?: number } = {},
+): Promise<Article[]> {
+  const prevByUrl = new Map<string, string>();
+  for (const p of previousArticles) {
+    if (p.imageUrl) prevByUrl.set(dedupeKey(p.url), p.imageUrl);
+  }
+
+  const out = articles.map((a) => {
+    if (a.imageUrl) return a;
+    const known = prevByUrl.get(dedupeKey(a.url));
+    return known ? { ...a, imageUrl: known } : a;
+  });
+
+  const maxFetch = options.maxFetch ?? 28;
+  const concurrency = options.concurrency ?? 7;
+  const timeoutMs = options.timeoutMs ?? 3500;
+
+  // Pick newest missing articles spread across distinct publishers first so every feed gets images quickly.
+  const missingIndices = out
+    .map((a, idx) => ({ idx, a, pubMs: Date.parse(a.publishedAt) || 0 }))
+    .filter(({ a }) => {
+      if (a.imageUrl) return false;
+      try {
+        return OG_ARTICLE_HOSTS.has(new URL(a.url).hostname.toLowerCase());
+      } catch {
+        return false;
+      }
+    })
+    .sort((x, y) => y.pubMs - x.pubMs);
+
+  const prioritized: number[] = [];
+  const seenCount = new Map<string, number>();
+  // Round-robin pass (up to 4 per source first), then fill remaining budget by recency.
+  for (let round = 0; round < 6 && prioritized.length < maxFetch; round += 1) {
+    for (const item of missingIndices) {
+      if (prioritized.length >= maxFetch) break;
+      const c = seenCount.get(item.a.sourceId) ?? 0;
+      if (c === round) {
+        prioritized.push(item.idx);
+        seenCount.set(item.a.sourceId, c + 1);
+      }
+    }
+  }
+
+  let cursor = 0;
+  async function worker() {
+    while (cursor < prioritized.length) {
+      const myIdx = prioritized[cursor];
+      cursor += 1;
+      const target = out[myIdx];
+      const img = await fetchOgImage(target.url, timeoutMs);
+      if (img) out[myIdx] = { ...target, imageUrl: img };
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, prioritized.length) }, () => worker()));
+  return out;
 }
 
 const TELEGRAM_MEDIA_CLASSES = [
@@ -917,8 +1198,74 @@ async function fetchSource(source: NewsSource): Promise<SourceFetchOutcome> {
   }
 }
 
-export async function fetchAll(): Promise<{ articles: Article[]; sourceStatuses: SourceStatus[] }> {
-  const outcomes = await Promise.all(SOURCES.map(fetchSource));
+async function runWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+
+  async function runLane(): Promise<void> {
+    while (cursor < items.length) {
+      const idx = cursor;
+      cursor += 1;
+      results[idx] = await worker(items[idx]);
+    }
+  }
+
+  await Promise.all(Array.from({ length: limit }, runLane));
+  return results;
+}
+
+export async function fetchAll(
+  options: FetchAllOptions = {},
+): Promise<{ articles: Article[]; sourceStatuses: SourceStatus[] }> {
+  const selectedSources =
+    options.sources ??
+    (options.tier
+      ? selectSourcesForTier(SOURCES, options.tier, options.selectOptions)
+      : selectSourcesForTier(SOURCES, 'vertical', { includeDisabled: false, ...options.selectOptions }));
+  const useBreaker = options.useCircuitBreaker ?? true;
+  const breakers = options.circuitBreakers ?? defaultCircuitBreakers;
+  const now = options.now ?? Date.now();
+  const concurrency = options.concurrency ?? FETCH_CONCURRENCY;
+
+  const outcomes = await runWithConcurrency(selectedSources, concurrency, async (source) => {
+    if (useBreaker && shouldSkipSource(breakers.get(source.id), now)) {
+      return {
+        articles: [] as Article[],
+        status: {
+          id: source.id,
+          name: source.name,
+          ok: false,
+          count: 0,
+          latencyMs: 0,
+          usedFallback: false,
+          isOfficial: source.isOfficial,
+          ...(source.badge ? { badge: source.badge } : {}),
+          error: 'Circuit open (cooldown)',
+        } satisfies SourceStatus,
+      };
+    }
+
+    const outcome = await fetchSource(source);
+    if (useBreaker) {
+      const outcomeAt = options.now !== undefined ? options.now : Date.now();
+      const nextState = recordSourceOutcome(
+        breakers.get(source.id),
+        outcome.status.ok,
+        outcomeAt,
+        outcome.status.error,
+        options.circuitConfig,
+      );
+      breakers.set(source.id, nextState);
+    }
+    return outcome;
+  });
+
   const byCanonicalUrl = new Map<string, Article>();
   const sourceStatuses: SourceStatus[] = [];
 
@@ -942,5 +1289,5 @@ export async function fetchAll(): Promise<{ articles: Article[]; sourceStatuses:
     }
   }
 
-  return { articles: rank([...byCanonicalUrl.values()]), sourceStatuses };
+  return { articles: rank([...byCanonicalUrl.values()], now), sourceStatuses };
 }

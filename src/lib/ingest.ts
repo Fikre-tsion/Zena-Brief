@@ -1,7 +1,7 @@
 import { clusterStories, mergePreservedGeminiStories } from './cluster';
-import { fetchAll, normalizeUrl, rank } from './fetcher';
+import { enrichMissingImages, fetchAll, normalizeUrl, rank } from './fetcher';
 import { trainCorpusModel } from './ml/retrieval';
-import type { Article, FeedSnapshot } from './sources';
+import type { Article, FeedSnapshot, SourceStatus, SourceTier } from './sources';
 import {
   HISTORY_WINDOW_MS,
   acquireIngestLock,
@@ -17,19 +17,18 @@ const LOCK_WAIT_ATTEMPTS = 5;
 const LOCK_WAIT_INTERVAL_MS = 700;
 
 const globalIngest = globalThis as typeof globalThis & {
-  zenaIngestPromise?: Promise<FeedSnapshot>;
+  zenaIngestPromises?: Map<string, Promise<FeedSnapshot>>;
 };
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function mergeWithRecentCarriedArticles(
+export function mergePartialTierSnapshot(
   fetchedArticles: Article[],
-  failedSourceIds: Set<string>,
+  polledStatuses: SourceStatus[],
   previous: FeedSnapshot | null,
   now: number,
-): Article[] {
+  isPartialTier: boolean,
+): { articles: Article[]; sourceStatuses: SourceStatus[] } {
+  const polledIds = new Set(polledStatuses.map((s) => s.id));
+  const failedIds = new Set(polledStatuses.filter((s) => !s.ok).map((s) => s.id));
   const byId = new Map<string, Article>();
 
   for (const a of fetchedArticles) {
@@ -38,11 +37,12 @@ function mergeWithRecentCarriedArticles(
     byId.set(a.id, cleanUrl === a.url ? a : { ...a, url: cleanUrl });
   }
 
-  // Carry forward failed-source items ONLY if published within the last 7 days.
-  if (previous && failedSourceIds.size > 0) {
+  // Carry forward failed-source items (within 7d) AND preserve non-polled sources on partial `?tier=` ingests (H-6).
+  if (previous) {
     const cutoff = now - HISTORY_WINDOW_MS;
     for (const a of previous.articles) {
-      if (!failedSourceIds.has(a.sourceId) || byId.has(a.id)) continue;
+      const shouldCarry = failedIds.has(a.sourceId) || (isPartialTier && !polledIds.has(a.sourceId));
+      if (!shouldCarry || byId.has(a.id)) continue;
       const pubMs = Date.parse(a.publishedAt);
       const cleanUrl = normalizeUrl(a.url);
       if (cleanUrl && !Number.isNaN(pubMs) && pubMs >= cutoff) {
@@ -51,7 +51,18 @@ function mergeWithRecentCarriedArticles(
     }
   }
 
-  return [...byId.values()];
+  const mergedStatuses = isPartialTier && previous
+    ? [
+        ...polledStatuses,
+        ...previous.sourceStatuses.filter((s) => !polledIds.has(s.id)),
+      ]
+    : polledStatuses;
+
+  return { articles: [...byId.values()], sourceStatuses: mergedStatuses };
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 async function waitForPeerSnapshot(previous: FeedSnapshot | null): Promise<FeedSnapshot | null> {
@@ -66,7 +77,10 @@ async function waitForPeerSnapshot(previous: FeedSnapshot | null): Promise<FeedS
   return null;
 }
 
-async function executeIngest(providedPrevious?: FeedSnapshot | null): Promise<FeedSnapshot> {
+async function executeIngest(
+  providedPrevious?: FeedSnapshot | null,
+  tier?: SourceTier,
+): Promise<FeedSnapshot> {
   const previous = providedPrevious !== undefined ? providedPrevious : await getLatest();
 
   const lockToken = await acquireIngestLock(INGEST_LOCK_TTL_SECONDS);
@@ -81,13 +95,18 @@ async function executeIngest(providedPrevious?: FeedSnapshot | null): Promise<Fe
 
   try {
     const now = Date.now();
-    const { articles: fetched, sourceStatuses } = await fetchAll();
-    const failedSourceIds = new Set(sourceStatuses.filter((s) => !s.ok).map((s) => s.id));
-
-    const merged = mergeWithRecentCarriedArticles(fetched, failedSourceIds, previous, now);
+    const { articles: fetched, sourceStatuses: polledStatuses } = await fetchAll(tier ? { tier } : undefined);
+    const { articles: merged, sourceStatuses } = mergePartialTierSnapshot(
+      fetched,
+      polledStatuses,
+      previous,
+      now,
+      Boolean(tier),
+    );
+    const enriched = await enrichMissingImages(merged, previous?.articles ?? []);
 
     // Never cache an empty outage snapshot as fresh if all sources failed.
-    if (merged.length === 0) {
+    if (enriched.length === 0) {
       console.warn('All news sources returned zero articles; refusing to overwrite cache.');
       if (previous && previous.articles.length > 0) {
         return { ...previous, sourceStatuses };
@@ -101,7 +120,7 @@ async function executeIngest(providedPrevious?: FeedSnapshot | null): Promise<Fe
       };
     }
 
-    const ranked = rank(merged, now);
+    const ranked = rank(enriched, now);
     const clustered = await clusterStories(ranked, now);
 
     let stories = clustered.stories;
@@ -153,14 +172,20 @@ async function executeIngest(providedPrevious?: FeedSnapshot | null): Promise<Fe
 /**
  * Single-flight ingest across both the current Node process and Redis-backed instances.
  */
-export async function runIngest(previous?: FeedSnapshot | null): Promise<FeedSnapshot> {
-  if (globalIngest.zenaIngestPromise) {
-    return globalIngest.zenaIngestPromise;
+export async function runIngest(
+  previous?: FeedSnapshot | null,
+  tier?: SourceTier,
+): Promise<FeedSnapshot> {
+  const key = tier ?? 'default';
+  const promises = (globalIngest.zenaIngestPromises ??= new Map());
+  const existing = promises.get(key);
+  if (existing) {
+    return existing;
   }
 
-  const task = executeIngest(previous).finally(() => {
-    globalIngest.zenaIngestPromise = undefined;
+  const task = executeIngest(previous, tier).finally(() => {
+    promises.delete(key);
   });
-  globalIngest.zenaIngestPromise = task;
+  promises.set(key, task);
   return task;
 }
